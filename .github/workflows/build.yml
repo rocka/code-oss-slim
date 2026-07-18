@@ -137,6 +137,9 @@ jobs:
         shell: bash
         working-directory: vscode
         env:
+          # older versions of @vscode/ripgrep need GITHUB_TOKEN to download platform binary
+          # https://github.com/microsoft/vscode-ripgrep/blob/v1.17.1/lib/postinstall.js#L107
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           npm_config_arch: ${{ matrix.vscode_arch }}
         run: npm ci
 

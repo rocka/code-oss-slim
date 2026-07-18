@@ -1,0 +1,215 @@
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Upstream VS Code tag to build (blank = pinned submodule)"
+        required: false
+        default: ""
+      run_postpack:
+        description: "Run postpack slimming (locale strip + tunnel removal)"
+        required: true
+        type: boolean
+        default: true
+  push:
+    branches: [master]
+    tags: ["*-slim.*"]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            vscode_platform: darwin
+            vscode_arch: arm64
+          - runner: macos-26-intel
+            vscode_platform: darwin
+            vscode_arch: x64
+          - runner: ubuntu-24.04
+            vscode_platform: linux
+            vscode_arch: x64
+          - runner: ubuntu-24.04-arm
+            vscode_platform: linux
+            vscode_arch: arm64
+          - runner: windows-2022
+            vscode_platform: win32
+            vscode_arch: x64
+          - runner: windows-2022
+            vscode_platform: win32
+            vscode_arch: arm64
+    name: ${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout code-oss-slim
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Install Linux target build deps
+        if: matrix.vscode_platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev fakeroot rpm
+
+      - name: Configure Windows runner toolchain
+        if: matrix.vscode_platform == 'win32'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vs2022 = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          if (-not (Test-Path $vs2022)) {
+            throw "Visual Studio 2022 not found at $vs2022"
+          }
+          "vs2022_install=$vs2022" >> $env:GITHUB_ENV
+
+          $sdkRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
+          $signtool = Get-ChildItem -Path $sdkRoot -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName |
+            Select-Object -Last 1
+          if (-not $signtool) {
+            throw "Windows SDK signtool.exe not found under $sdkRoot"
+          }
+          "WINDOWS_SDK_BIN=$($signtool.DirectoryName)" >> $env:GITHUB_ENV
+          $signtool.DirectoryName >> $env:GITHUB_PATH
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: latest
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install slim script deps
+        shell: bash
+        run: npm ci
+
+      - name: Sync upstream source
+        id: source
+        shell: bash
+        run: npm run source:sync -- "${{ inputs.tag }}"
+
+      - name: Setup VS Code Node
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: vscode/.nvmrc
+
+      - name: Apply slim patches
+        shell: bash
+        run: npm run source:prepare
+
+      - name: Compute target node_modules cache key
+        id: nm-key
+        shell: bash
+        working-directory: vscode
+        run: |
+          mkdir -p .build
+          node build/azure-pipelines/common/computeNodeModulesCacheKey.ts \
+            ${{ matrix.vscode_platform }} ${{ matrix.vscode_arch }} "$(node -p process.arch)" \
+            > .build/packagelockhash
+          HASH=$(cat .build/packagelockhash)
+          echo "key=node-modules-${{ runner.os }}-${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }}-$HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Restore target node_modules cache
+        id: nm-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: vscode/.build/node_modules_cache
+          key: ${{ steps.nm-key.outputs.key }}
+
+      - name: Extract target node_modules cache
+        if: steps.nm-cache.outputs.cache-hit == 'true'
+        shell: bash
+        working-directory: vscode
+        run: ./.github/workflows/node_modules_cache/cache.sh extract
+
+      - name: Install target dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: vscode
+        env:
+          npm_config_arch: ${{ matrix.vscode_arch }}
+        run: npm ci
+
+      - name: Archive target node_modules cache
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: vscode
+        run: ./.github/workflows/node_modules_cache/cache.sh archive
+
+      - name: Save target node_modules cache
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: vscode/.build/node_modules_cache
+          key: ${{ steps.nm-key.outputs.key }}
+
+      - name: Build target
+        shell: bash
+        env:
+          SKIP_NPM_INSTALL: "1"
+        run: npm run build:product -- ${{ matrix.vscode_platform }} ${{ matrix.vscode_arch }}
+
+      - name: Post-package slimming (locale + tunnel)
+        if: github.event_name != 'workflow_dispatch' || inputs.run_postpack
+        shell: bash
+        run: |
+          OUT="VSCode-${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }}"
+          if [ "${{ matrix.vscode_platform }}" = "darwin" ]; then
+            APP=$(find "$OUT" -maxdepth 1 -name '*.app' | head -1)
+          else
+            APP="$OUT"
+          fi
+          [ -n "$APP" ] && [ -e "$APP" ] && npm run postpack -- "$APP" || echo "app not found under $OUT (skipping postpack)"
+
+      - name: Package artifact
+        id: package
+        shell: bash
+        run: |
+          OUT="VSCode-${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }}"
+          ARTIFACT="Code-OSS-Slim-${{ steps.source.outputs.release_version }}-${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }}"
+          if [ "${{ matrix.vscode_platform }}" = "win32" ]; then
+            7z a "${ARTIFACT}.zip" "$OUT"
+            ARTIFACT_FILE="${ARTIFACT}.zip"
+          else
+            tar -czf "${ARTIFACT}.tar.gz" "$OUT"
+            ARTIFACT_FILE="${ARTIFACT}.tar.gz"
+          fi
+          echo "artifact_file=$ARTIFACT_FILE" >> "$GITHUB_OUTPUT"
+          echo "artifact:" && du -sh "$ARTIFACT_FILE"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.artifact_file }}
+          archive: false
+          if-no-files-found: warn
+
+      - name: Audit product
+        id: audit
+        continue-on-error: true
+        shell: bash
+        env:
+          VSCODE_ARCH: ${{ matrix.vscode_arch }}
+        run: |
+          OUT="VSCode-${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }}"
+          if [ "${{ matrix.vscode_platform }}" = "darwin" ]; then
+            APP=$(find "$OUT" -maxdepth 1 -name '*.app' | head -1)
+          else
+            APP="$OUT"
+          fi
+
+          set +e
+          npm run audit -- "$APP"
+          STATUS=$?
+          set -e
+          exit "$STATUS"

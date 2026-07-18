@@ -1,0 +1,61 @@
+{
+  "comment": "Merged by scripts/prepare.mjs. null deletes top-level keys.",
+  "builtInExtensionsEnabledWithAutoUpdates": [],
+  "nameShort": "Code - OSS Slim",
+  "nameLong": "Code - OSS Slim",
+  "defaultChatAgent": {
+    "extensionId": "GitHub.copilot",
+    "chatExtensionId": "GitHub.copilot-chat",
+    "chatExtensionOutputId": "",
+    "chatExtensionOutputExtensionStateCommand": "",
+    "documentationUrl": "",
+    "termsStatementUrl": "",
+    "privacyStatementUrl": "",
+    "skusDocumentationUrl": "",
+    "optimizeUsageDocumentationUrl": "",
+    "publicCodeMatchesUrl": "",
+    "managePlanUrl": "",
+    "upgradePlanUrl": "",
+    "signUpUrl": "",
+    "provider": {
+      "default": {
+        "id": "github",
+        "name": "GitHub"
+      },
+      "enterprise": {
+        "id": "github-enterprise",
+        "name": "GHE"
+      },
+      "google": {
+        "id": "",
+        "name": ""
+      },
+      "apple": {
+        "id": "",
+        "name": ""
+      }
+    },
+    "providerExtensionId": "vscode.github-authentication",
+    "providerUriSetting": "",
+    "providerScopes": [],
+    "chatQuotaExceededContext": "",
+    "completionsQuotaExceededContext": "",
+    "walkthroughCommand": "",
+    "completionsMenuCommand": "",
+    "chatRefreshTokenCommand": "",
+    "generateCommitMessageCommand": "",
+    "resolveMergeConflictsCommand": "",
+    "completionsAdvancedSetting": "",
+    "completionsEnablementSetting": "",
+    "nextEditSuggestionsSetting": ""
+  },
+  "extensionsGallery": {
+    "serviceUrl": "https://open-vsx.org/vscode/gallery",
+    "itemUrl": "https://open-vsx.org/vscode/item",
+    "latestUrlTemplate": "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
+    "controlUrl": "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/refs/heads/master/extension-control/extensions.json"
+  },
+  "linkProtectionTrustedDomains": [
+    "https://open-vsx.org"
+  ]
+}

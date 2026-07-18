@@ -1,0 +1,18 @@
+{
+  "name": "code-oss-slim",
+  "version": "1.129.0-slim.1",
+  "private": true,
+  "description": "Build scripts for a slim Code - OSS distribution.",
+  "type": "module",
+  "scripts": {
+    "source:sync": "zx scripts/sync-source.mjs",
+    "source:prepare": "zx scripts/prepare.mjs",
+    "build:product": "zx scripts/build.mjs",
+    "postpack": "zx scripts/postpack.mjs",
+    "audit": "zx scripts/audit-product.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "zx": "8.8.5"
+  }
+}

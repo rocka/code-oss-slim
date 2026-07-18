@@ -1,0 +1,297 @@
+diff --git a/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts b/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
+index c045a3de..3c0b2440 100644
+--- a/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
+@@ -3,7 +3,6 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import './experiments/agentSessionsExperiments.contribution.js';
+ import { Codicon } from '../../../../../base/common/codicons.js';
+ import { localize, localize2 } from '../../../../../nls.js';
+ import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+@@ -18,9 +17,6 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../../comm
+ import { ISubmenuItem, MenuId, MenuRegistry, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+ import { ArchiveAgentSessionAction, ArchiveAgentSessionSectionAction, UnarchiveAgentSessionAction, OpenAgentSessionInEditorGroupAction, OpenAgentSessionInNewEditorGroupAction, OpenAgentSessionInNewWindowAction, ShowAgentSessionsSidebar, HideAgentSessionsSidebar, ToggleAgentSessionsSidebar, RefreshAgentSessionsViewerAction, FindAgentSessionInViewerAction, MarkAgentSessionUnreadAction, MarkAgentSessionReadAction, FocusAgentSessionsAction, SetAgentSessionsOrientationStackedAction, SetAgentSessionsOrientationSideBySideAction, PickAgentSessionAction, ArchiveAllAgentSessionsAction, MarkAllAgentSessionsReadAction, RenameAgentSessionAction, DeleteAgentSessionAction, DeleteAllLocalSessionsAction, MarkAgentSessionSectionReadAction, ToggleShowAgentSessionsAction, UnarchiveAgentSessionSectionAction, PinAgentSessionAction, UnpinAgentSessionAction, CollapseAllAgentSessionSectionsAction } from './agentSessionsActions.js';
+ import { AgentSessionsQuickAccessProvider, AGENT_SESSIONS_QUICK_ACCESS_PREFIX } from './agentSessionsQuickAccess.js';
+-import { AgentHostPermissionUiContribution } from './agentHost/agentHostPermissionUiContribution.js';
+-import './agentHost/agentHostChatInputPicker.contribution.js';
+-import './agentHost/agentHostModeSynchronizer.js';
+ 
+ //#region Actions and Menus
+ 
+@@ -176,7 +172,6 @@ Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess).registerQui
+ //#region Workbench Contributions
+ 
+ registerWorkbenchContribution2(LocalAgentsSessionsController.ID, LocalAgentsSessionsController, WorkbenchPhase.AfterRestored);
+-registerWorkbenchContribution2(AgentHostPermissionUiContribution.ID, AgentHostPermissionUiContribution, WorkbenchPhase.BlockRestore);
+ 
+ registerSingleton(IAgentSessionsService, AgentSessionsService, InstantiationType.Delayed);
+ 
+diff --git a/src/vs/workbench/contrib/chat/browser/agentSessions/sessionTypeAvailability.ts b/src/vs/workbench/contrib/chat/browser/agentSessions/sessionTypeAvailability.ts
+index 2f84fa58..a29290ad 100644
+--- a/src/vs/workbench/contrib/chat/browser/agentSessions/sessionTypeAvailability.ts
++++ b/src/vs/workbench/contrib/chat/browser/agentSessions/sessionTypeAvailability.ts
+@@ -5,7 +5,6 @@
+ 
+ import { IMarkdownString, MarkdownString } from '../../../../../base/common/htmlContent.js';
+ import { localize } from '../../../../../nls.js';
+-import { ChatEntitlement, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
+ import { IChatSessionsService } from '../../common/chatSessionsService.js';
+ import { ILanguageModelsService } from '../../common/languageModels.js';
+ import { hasModelsTargetingSession } from '../widget/input/chatModelSelectionLogic.js';
+@@ -17,11 +16,7 @@ import { hasModelsTargetingSession } from '../widget/input/chatModelSelectionLog
+ export enum SessionTypeAvailability {
+ 	/** Selectable — has an Auto fallback or at least one targeted/BYOK model. */
+ 	Available,
+-	/** Unusable until the user signs in (the type needs a Copilot account; BYOK is not supported here). */
+-	SignInRequired,
+-	/** Unusable, but the user can resolve it by upgrading (Copilot Free / Student). */
+-	UpgradeRequired,
+-	/** Unusable with no upgrade path — no models target it and the user is already on a paid plan. */
++	/** Unusable because no models target it. */
+ 	NoModels,
+ }
+ 
+@@ -32,16 +27,9 @@ export enum SessionTypeAvailability {
+  * least one model targeting it (e.g. a user-configured BYOK model). A type that
+  * does not require its own models ({@link IChatSessionsService.requiresCustomModelsForSessionType})
+  * — e.g. the cloud delegation agent, which runs remotely without a local model —
+- * also stays usable on a paid plan even with neither an Auto fallback nor a
+- * targeted model. When a type is not usable, Copilot Free / Student (EDU) users
+- * see an Upgrade affordance ({@link SessionTypeAvailability.UpgradeRequired});
+- * paid users whose type genuinely requires its own models but has none simply
+- * have no models ({@link SessionTypeAvailability.NoModels}) and are shown an
+- * explanation with no upgrade button. A signed-out user gets a Sign-in
+- * affordance ({@link SessionTypeAvailability.SignInRequired}) for Copilot-backed
+- * types ({@link IChatSessionsService.requiresCopilotSignInForSessionType}), unless
+- * anonymous access is enabled; types that don't depend on Copilot stay usable
+- * while signed out. Unavailable types are greyed out in the picker either way.
++ * also stays usable even with neither an Auto fallback nor a targeted model.
++ * A type that genuinely requires its own models but has none is shown as
++ * unavailable.
+  *
+  * While the type's contribution isn't registered yet (e.g. during a window
+  * reload before the extension host re-registers), this returns
+@@ -54,7 +42,6 @@ export enum SessionTypeAvailability {
+  */
+ export function getSessionTypeAvailability(
+ 	chatSessionsService: IChatSessionsService,
+-	chatEntitlementService: IChatEntitlementService,
+ 	languageModelsService: ILanguageModelsService,
+ 	type: string,
+ ): SessionTypeAvailability {
+@@ -63,25 +50,9 @@ export function getSessionTypeAvailability(
+ 	if (!chatSessionsService.getChatSessionContribution(type)) {
+ 		return SessionTypeAvailability.Available;
+ 	}
+-	// Copilot-backed types need a Copilot account (BYOK isn't supported here), so a signed-out user can't use them —
+-	// unless anonymous access is enabled, which grants access without signing in.
+-	const entitlement = chatEntitlementService.entitlement;
+-	if (entitlement === ChatEntitlement.Unknown && !chatEntitlementService.anonymous && chatSessionsService.requiresCopilotSignInForSessionType(type)) {
+-		return SessionTypeAvailability.SignInRequired;
+-	}
+-	// Signed in: a model targeting the type (e.g. BYOK) or an "Auto" fallback
+-	// (e.g. the Copilot CLI harness) makes it usable.
+ 	if (hasModelsTargetingSessionType(languageModelsService, type) || chatSessionsService.supportsAutoModelForSessionType(type)) {
+ 		return SessionTypeAvailability.Available;
+ 	}
+-	// No Auto fallback and no targeted models: Free / Student users must upgrade
+-	// to unlock the type (e.g. the cloud delegation agent is a paid feature).
+-	const canUpgrade = entitlement === ChatEntitlement.Free || entitlement === ChatEntitlement.EDU;
+-	if (canUpgrade) {
+-		return SessionTypeAvailability.UpgradeRequired;
+-	}
+-	// On a paid plan only types that genuinely need their own models are unusable.
+-	// A type not requiring custom models (e.g. the remote cloud agent) stays usable.
+ 	return chatSessionsService.requiresCustomModelsForSessionType(type)
+ 		? SessionTypeAvailability.NoModels
+ 		: SessionTypeAvailability.Available;
+@@ -106,16 +77,6 @@ function hasModelsTargetingSessionType(languageModelsService: ILanguageModelsSer
+  */
+ export function getSessionTypeUnavailableDescription(availability: SessionTypeAvailability): IMarkdownString | undefined {
+ 	switch (availability) {
+-		case SessionTypeAvailability.SignInRequired:
+-			return new MarkdownString(
+-				localize('chat.sessionType.signInLink', "[Sign in](command:workbench.action.chat.triggerSetup)"),
+-				{ isTrusted: { enabledCommands: ['workbench.action.chat.triggerSetup'] } }
+-			);
+-		case SessionTypeAvailability.UpgradeRequired:
+-			return new MarkdownString(
+-				localize('chat.sessionType.upgradeLink', "[Upgrade](command:workbench.action.chat.upgradePlan)"),
+-				{ isTrusted: { enabledCommands: ['workbench.action.chat.upgradePlan'] } }
+-			);
+ 		case SessionTypeAvailability.NoModels:
+ 			return new MarkdownString(localize('chat.sessionType.noModels', "No models available"));
+ 		default:
+@@ -130,16 +91,6 @@ export function getSessionTypeUnavailableDescription(availability: SessionTypeAv
+  */
+ export function getSessionTypeUnavailableHover(availability: SessionTypeAvailability): IMarkdownString | undefined {
+ 	switch (availability) {
+-		case SessionTypeAvailability.SignInRequired: {
+-			const hover = new MarkdownString('', { isTrusted: { enabledCommands: ['workbench.action.chat.triggerSetup'] }, supportThemeIcons: true });
+-			hover.appendMarkdown(localize('chat.sessionType.signInHover', "[Sign in to GitHub Copilot](command:workbench.action.chat.triggerSetup) to use this agent."));
+-			return hover;
+-		}
+-		case SessionTypeAvailability.UpgradeRequired: {
+-			const hover = new MarkdownString('', { isTrusted: { enabledCommands: ['workbench.action.chat.upgradePlan'] }, supportThemeIcons: true });
+-			hover.appendMarkdown(localize('chat.sessionType.upgradeHover', "[Upgrade to GitHub Copilot Pro](command:workbench.action.chat.upgradePlan) to use this agent."));
+-			return hover;
+-		}
+ 		case SessionTypeAvailability.NoModels:
+ 			return new MarkdownString(localize('chat.sessionType.noModelsHover', "No models are available for this agent."));
+ 		default:
+@@ -153,10 +104,6 @@ export function getSessionTypeUnavailableHover(availability: SessionTypeAvailabi
+  */
+ export function getSessionTypeUnavailableLabel(availability: SessionTypeAvailability): string | undefined {
+ 	switch (availability) {
+-		case SessionTypeAvailability.SignInRequired:
+-			return localize('chat.sessionType.signInMobile', "Requires sign in");
+-		case SessionTypeAvailability.UpgradeRequired:
+-			return localize('chat.sessionType.upgradeMobile', "Requires GitHub Copilot Pro");
+ 		case SessionTypeAvailability.NoModels:
+ 			return localize('chat.sessionType.noModels', "No models available");
+ 		default:
+diff --git a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
+index 95c932f5..e3992318 100644
+--- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
+@@ -94,7 +94,7 @@ import './voiceClient/voiceToolDispatchService.js';
+ import './voiceClient/voiceSessionController.js';
+ import { registerChatAccessibilityActions } from './actions/chatAccessibilityActions.js';
+ import { AgentChatAccessibilityHelp, EditsChatAccessibilityHelp, PanelChatAccessibilityHelp, QuickChatAccessibilityHelp } from './actions/chatAccessibilityHelp.js';
+-import { ModeOpenChatGlobalAction, registerChatActions } from './actions/chatActions.js';
++import { CHAT_SETUP_ACTION_ID, CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID, ModeOpenChatGlobalAction, registerChatActions } from './actions/chatActions.js';
+ import { CodeBlockActionRendering, registerChatCodeBlockActions, registerChatCodeCompareBlockActions } from './actions/chatCodeblockActions.js';
+ import { ChatContextContributions } from './actions/chatContext.js';
+ import { registerChatContextActions } from './actions/chatContextActions.js';
+@@ -158,11 +158,8 @@ import { ChatPasteProvidersFeature } from './widget/input/editor/chatPasteProvid
+ import { QuickChatService } from './widgetHosts/chatQuick.js';
+ import { ChatResponseAccessibleView } from './accessibility/chatResponseAccessibleView.js';
+ import { ChatTerminalOutputAccessibleView } from './accessibility/chatTerminalOutputAccessibleView.js';
+-import { ChatSetupContribution, ChatTeardownContribution } from './chatSetup/chatSetupContributions.js';
+-import { ChatQuotaNotificationContribution } from './chatQuotaNotification.js';
+ import { ChatPromoNotificationContribution } from './chatPromoNotification.js';
+ import { HasByokModelsContribution } from './hasByokModelsContribution.js';
+-import { ChatStatusBarEntry } from './chatStatus/chatStatusEntry.js';
+ import { ChatVariablesService } from './attachments/chatVariables.js';
+ import { ChatWidget } from './widget/chatWidget.js';
+ import { ChatCodeBlockContextProviderService } from './codeBlockContextProviderService.js';
+@@ -218,6 +215,9 @@ CommandsRegistry.registerCommand('_chat.notifyQuestionCarouselAnswer', (accessor
+ 	accessor.get(IChatService).notifyQuestionCarouselAnswer('', resolveId, answers);
+ });
+ 
++CommandsRegistry.registerCommand(CHAT_SETUP_ACTION_ID, () => false);
++CommandsRegistry.registerCommand(CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID, () => false);
++
+ const toolReferenceNameEnumValues: string[] = [];
+ const toolReferenceNameEnumDescriptions: string[] = [];
+ 
+@@ -277,30 +277,6 @@ configurationRegistry.registerConfiguration({
+ 			description: nls.localize('interactiveSession.editor.lineHeight', "Controls the line height in pixels in chat codeblocks. Use 0 to compute the line height from the font size."),
+ 			default: 0
+ 		},
+-		[ChatConfiguration.AgentStatusEnabled]: {
+-			type: 'string',
+-			enum: ['hidden', 'badge', 'compact'],
+-			enumDescriptions: [
+-				nls.localize('chat.agentsControl.hidden', "The agent status indicator is hidden from the title bar."),
+-				nls.localize('chat.agentsControl.badge', "Shows the agent status as a badge next to the command center."),
+-				nls.localize('chat.agentsControl.compact', "Replaces the command center search box with a compact agent status indicator and unified chat widget."),
+-			],
+-			markdownDescription: nls.localize('chat.agentsControl.enabled', "Controls how the 'Agent Status' indicator appears in the title bar command center. When set to `hidden`, the indicator is not shown. Other values show the indicator and automatically enable {0}. The unread and in-progress session indicators require {1} to be enabled.", '`#window.commandCenter#`', '`#chat.viewSessions.enabled#`'),
+-			default: 'compact',
+-			tags: ['experimental']
+-		},
+-		[ChatConfiguration.UnifiedAgentsBar]: {
+-			type: 'boolean',
+-			markdownDescription: nls.localize('chat.unifiedAgentsBar.enabled', "Replaces the command center search box with a unified chat and search widget."),
+-			default: false,
+-			tags: ['experimental']
+-		},
+-		[ChatConfiguration.AgentSessionProjectionEnabled]: {
+-			type: 'boolean',
+-			markdownDescription: nls.localize('chat.agentSessionProjection.enabled', "Controls whether Agent Session Projection mode is enabled for reviewing agent sessions in a focused workspace."),
+-			default: false,
+-			tags: ['experimental'],
+-		},
+ 		'chat.implicitContext.enabled': {
+ 			type: 'object',
+ 			description: nls.localize('chat.implicitContext.enabled.1', "Enables automatically using the active editor as chat context for specified chat locations."),
+@@ -2549,12 +2525,8 @@ registerWorkbenchContribution2(ChatCopyActionRendering.ID, ChatCopyActionRenderi
+ registerWorkbenchContribution2(ChatImplicitContextContribution.ID, ChatImplicitContextContribution, WorkbenchPhase.Eventually);
+ registerWorkbenchContribution2(ChatViewsWelcomeHandler.ID, ChatViewsWelcomeHandler, WorkbenchPhase.BlockStartup);
+ registerWorkbenchContribution2(ChatGettingStartedContribution.ID, ChatGettingStartedContribution, WorkbenchPhase.Eventually);
+-registerWorkbenchContribution2(ChatSetupContribution.ID, ChatSetupContribution, WorkbenchPhase.BlockRestore);
+-registerWorkbenchContribution2(ChatQuotaNotificationContribution.ID, ChatQuotaNotificationContribution, WorkbenchPhase.AfterRestored);
+ registerWorkbenchContribution2(ChatPromoNotificationContribution.ID, ChatPromoNotificationContribution, WorkbenchPhase.AfterRestored);
+ registerWorkbenchContribution2(HasByokModelsContribution.ID, HasByokModelsContribution, WorkbenchPhase.BlockRestore);
+-registerWorkbenchContribution2(ChatTeardownContribution.ID, ChatTeardownContribution, WorkbenchPhase.AfterRestored);
+-registerWorkbenchContribution2(ChatStatusBarEntry.ID, ChatStatusBarEntry, WorkbenchPhase.BlockRestore);
+ registerWorkbenchContribution2(BuiltinToolsContribution.ID, BuiltinToolsContribution, WorkbenchPhase.Eventually);
+ registerWorkbenchContribution2(ClientToolSetsContribution.ID, ClientToolSetsContribution, WorkbenchPhase.Eventually);
+ registerWorkbenchContribution2(UsagesToolContribution.ID, UsagesToolContribution, WorkbenchPhase.BlockRestore);
+diff --git a/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts b/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
+index 8fb472b3..70b9ebfb 100644
+--- a/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
+@@ -68,17 +68,7 @@ const chatViewDescriptor: IViewDescriptor = {
+ 		order: 1
+ 	},
+ 	ctorDescriptor: new SyncDescriptor(ChatViewPane),
+-	when: ContextKeyExpr.and(
+-		ChatContextKeys.accountPolicyGateActive.negate(),
+-		ContextKeyExpr.or(
+-			ContextKeyExpr.and(
+-				ChatContextKeys.Setup.hidden.negate(),
+-				ChatContextKeys.Setup.disabledInWorkspace.negate(),
+-			),
+-			ChatContextKeys.panelParticipantRegistered,
+-			ChatContextKeys.extensionInvalid
+-		)
+-	)
++	when: ContextKeyExpr.false()
+ };
+ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([chatViewDescriptor], chatViewContainer);
+ 
+diff --git a/src/vs/workbench/contrib/chat/common/chatSessionsService.ts b/src/vs/workbench/contrib/chat/common/chatSessionsService.ts
+index 9ca1c96a..91f30e3f 100644
+--- a/src/vs/workbench/contrib/chat/common/chatSessionsService.ts
++++ b/src/vs/workbench/contrib/chat/common/chatSessionsService.ts
+@@ -11,10 +11,8 @@ import { IObservable } from '../../../../base/common/observable.js';
+ import { ThemeIcon } from '../../../../base/common/themables.js';
+ import { URI } from '../../../../base/common/uri.js';
+ import { IPosition } from '../../../../editor/common/core/position.js';
+-import { isRemoteAgentHostSessionType } from '../../../../platform/agentHost/common/agentHostSessionType.js';
+ import { createDecorator, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+ import { Registry } from '../../../../platform/registry/common/platform.js';
+-import { LOCAL_AGENT_HOST_SCHEME_PREFIX } from '../../../../platform/agentHost/common/agentHostConnectionsService.js';
+ import { IChatAgentAttachmentCapabilities, IChatAgentRequest } from './participants/chatAgents.js';
+ import { IChatEditingSession } from './editing/chatEditingService.js';
+ import { IChatRequestModeInstructions, IChatRequestVariableData, ISerializableChatModelInputState } from './model/chatModel.js';
+@@ -338,21 +336,15 @@ export namespace SessionType {
+ /**
+  * Returns whether the given session type is a local agent host target.
+  */
+-export function isLocalAgentHostTarget(target: string): boolean {
+-	return target === SessionType.AgentHostCopilot ||
+-		target.startsWith(LOCAL_AGENT_HOST_SCHEME_PREFIX);
++export function isLocalAgentHostTarget(_target: string): boolean {
++	return false;
+ }
+ 
+ /**
+  * Returns whether the given session type is a remote agent host target.
+- *
+- * Note: The `remote-` prefix convention is established by
+- * `RemoteAgentHostContribution` which generates session types as
+- * `remote-{sanitizedAddress}-{provider}`. If future remote providers that
+- * are NOT agent hosts need a different prefix, this function must be updated.
+  */
+-export function isRemoteAgentHostTarget(target: string): boolean {
+-	return isRemoteAgentHostSessionType(target);
++export function isRemoteAgentHostTarget(_target: string): boolean {
++	return false;
+ }
+ 
+ /**

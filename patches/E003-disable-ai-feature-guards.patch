@@ -1,0 +1,147 @@
+diff --git a/src/vs/workbench/browser/actions/quickAccessActions.ts b/src/vs/workbench/browser/actions/quickAccessActions.ts
+index 734412e7..2a0cbbbd 100644
+--- a/src/vs/workbench/browser/actions/quickAccessActions.ts
++++ b/src/vs/workbench/browser/actions/quickAccessActions.ts
+@@ -9,16 +9,13 @@ import { KeyMod, KeyCode } from '../../../base/common/keyCodes.js';
+ import { KeybindingsRegistry, KeybindingWeight, IKeybindingRule } from '../../../platform/keybinding/common/keybindingsRegistry.js';
+ import { IQuickInputService, ItemActivation, QuickInputHideReason } from '../../../platform/quickinput/common/quickInput.js';
+ import { IKeybindingService } from '../../../platform/keybinding/common/keybinding.js';
+-import { CommandsRegistry, ICommandService } from '../../../platform/commands/common/commands.js';
+-import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
++import { CommandsRegistry } from '../../../platform/commands/common/commands.js';
+ import { ServicesAccessor } from '../../../platform/instantiation/common/instantiation.js';
+ import { inQuickPickContext, defaultQuickAccessContext, getQuickNavigateHandler } from '../quickaccess.js';
+ import { ILocalizedString } from '../../../platform/action/common/action.js';
+ import { AnythingQuickAccessProviderRunOptions } from '../../../platform/quickinput/common/quickAccess.js';
+ import { Codicon } from '../../../base/common/codicons.js';
+ 
+-const UNIFIED_AGENTS_BAR_SETTING = 'chat.unifiedAgentsBar.enabled';
+-
+ //#region Quick access management commands and keys
+ 
+ const globalQuickAccessKeybinding = {
+@@ -177,19 +174,6 @@ registerAction2(class QuickAccessAction extends Action2 {
+ 			});
+ 		};
+ 
+-		const configurationService = accessor.get(IConfigurationService);
+-		const commandService = accessor.get(ICommandService);
+-		const aiFeaturesDisabled = configurationService.getValue<boolean>('chat.disableAIFeatures') === true;
+-		const useUnifiedQuickAccess = !aiFeaturesDisabled && configurationService.getValue<boolean>(UNIFIED_AGENTS_BAR_SETTING) === true;
+-		if (useUnifiedQuickAccess) {
+-			try {
+-				await commandService.executeCommand('workbench.action.unifiedQuickAccess');
+-			} catch {
+-				openClassicQuickAccess();
+-			}
+-			return;
+-		}
+-
+ 		openClassicQuickAccess();
+ 	}
+ });
+diff --git a/src/vs/workbench/browser/layout.ts b/src/vs/workbench/browser/layout.ts
+index b51ca0f2..6c3ff97f 100644
+--- a/src/vs/workbench/browser/layout.ts
++++ b/src/vs/workbench/browser/layout.ts
+@@ -127,8 +127,6 @@ interface IInitialEditorsState {
+ }
+ 
+ const COMMAND_CENTER_SETTINGS = [
+-	'chat.agentsControl.enabled',
+-	'chat.unifiedAgentsBar.enabled',
+ 	'workbench.navigationControl.enabled',
+ 	'workbench.experimental.share.enabled',
+ ];
+@@ -3000,15 +2998,6 @@ class LayoutStateModel extends Disposable {
+ 				return true;
+ 			}
+ 
+-			// New users: Show auxiliary bar even in empty workspaces,
+-			// but not if the user explicitly hides it or AI features are disabled.
+-			if (
+-				this.isNew[StorageScope.APPLICATION] &&
+-				configuration.value !== 'hidden' &&
+-				!this.configurationService.getValue<boolean>('chat.disableAIFeatures')
+-			) {
+-				return false;
+-			}
+ 
+ 			// Existing users: respect visibility setting
+ 			switch (configuration.value) {
+diff --git a/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts b/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts
+index 65215360..d493b7a9 100644
+--- a/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts
++++ b/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts
+@@ -23,10 +23,6 @@ import { IQuickInputService } from '../../../../platform/quickinput/common/quick
+ import { WindowTitle } from './windowTitle.js';
+ import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+ import { IHoverService } from '../../../../platform/hover/browser/hover.js';
+-import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+-
+-const AI_DISABLED_SETTING = 'chat.disableAIFeatures';
+-const AGENT_STATUS_ENABLED_SETTING = 'chat.agentsControl.enabled';
+ 
+ export class CommandCenterControl {
+ 
+@@ -104,7 +100,6 @@ class CommandCenterCenterViewItem extends BaseActionViewItem {
+ 		@IKeybindingService private _keybindingService: IKeybindingService,
+ 		@IInstantiationService private _instaService: IInstantiationService,
+ 		@IEditorGroupsService private _editorGroupService: IEditorGroupsService,
+-		@IConfigurationService private _configurationService: IConfigurationService,
+ 	) {
+ 		super(undefined, _submenu.actions.find(action => action.id === 'workbench.action.quickOpenWithModes') ?? _submenu.actions[0], options);
+ 		this._hoverDelegate = options.hoverDelegate ?? getDefaultHoverDelegate('mouse');
+@@ -163,19 +158,8 @@ class CommandCenterCenterViewItem extends BaseActionViewItem {
+ 							container.role = 'button';
+ 							container.setAttribute('aria-description', this.getTooltip());
+ 
+-							// When agent control mode is 'compact', hide search icon and left-align the label
+-							// Backward compat: the old boolean setting (true) and the new default (undefined) both map to compact
+-							const aiFeaturesDisabled = that._configurationService.getValue<boolean>(AI_DISABLED_SETTING) === true;
+-							const aiCustomizationsDisabled = that._configurationService.getValue<boolean>('disableAICustomizations') === true
+-								|| that._configurationService.getValue<boolean>('workbench.disableAICustomizations') === true;
+-							const forcedHidden = aiFeaturesDisabled && aiCustomizationsDisabled;
+-							const agentControlValue = that._configurationService.getValue(AGENT_STATUS_ENABLED_SETTING);
+-							const isCompactMode = !forcedHidden && (agentControlValue === true || agentControlValue === undefined || agentControlValue === 'compact');
+-							container.classList.toggle('compact-mode', isCompactMode);
+-
+ 							const action = this.action;
+ 
+-							// icon (search) - hidden in compact mode
+ 							const searchIcon = document.createElement('span');
+ 							searchIcon.ariaHidden = 'true';
+ 							searchIcon.className = action.class ?? '';
+@@ -186,11 +170,7 @@ class CommandCenterCenterViewItem extends BaseActionViewItem {
+ 							const labelElement = document.createElement('span');
+ 							labelElement.classList.add('search-label');
+ 							labelElement.textContent = label;
+-							if (isCompactMode) {
+-								reset(container, labelElement);
+-							} else {
+-								reset(container, searchIcon, labelElement);
+-							}
++							reset(container, searchIcon, labelElement);
+ 
+ 							const hover = this._store.add(that._hoverService.setupManagedHover(that._hoverDelegate, container, this.getTooltip()));
+ 
+diff --git a/src/vs/workbench/services/extensionManagement/browser/extensionEnablementService.ts b/src/vs/workbench/services/extensionManagement/browser/extensionEnablementService.ts
+index 06b68e07..2de0d0fb 100644
+--- a/src/vs/workbench/services/extensionManagement/browser/extensionEnablementService.ts
++++ b/src/vs/workbench/services/extensionManagement/browser/extensionEnablementService.ts
+@@ -168,15 +168,6 @@ export class ExtensionEnablementService extends Disposable implements IWorkbench
+ 		if (context) {
+ 			if (context.value.state.completed) {
+ 				// User has used chat features before
+-				if (this._isDisabledGlobally({ id: this._chatExtensionId })) {
+-					// User had specifically disabled the chat extension to disable AI features
+-					if (this.configurationService.getValue('chat.disableAIFeatures') !== true) {
+-						// Honor that choice by disabling AI features
+-						this.logService.debug('Disabling AI features because builtin chat extension is disabled');
+-						this.configurationService.updateValue('chat.disableAIFeatures', true)
+-							.catch(err => this.logService.error('Failed to update chat.disableAIFeatures setting during builtin chat extension enablement migration', err));
+-					}
+-				}
+ 			} else {
+ 				try {
+ 					// User has not used chat features before so avoid activating the chat extension by disabling it

@@ -1,0 +1,201 @@
+diff --git a/src/vs/platform/agentHost/browser/agentHostEnablementService.ts b/src/vs/platform/agentHost/browser/agentHostEnablementService.ts
+index 0d04f5bb..3d9659f5 100644
+--- a/src/vs/platform/agentHost/browser/agentHostEnablementService.ts
++++ b/src/vs/platform/agentHost/browser/agentHostEnablementService.ts
+@@ -5,7 +5,6 @@
+ 
+ import { IPolicyData } from '../../../base/common/defaultAccount.js';
+ import { Disposable } from '../../../base/common/lifecycle.js';
+-import { isWeb } from '../../../base/common/platform.js';
+ import { PolicyCategory } from '../../../base/common/policy.js';
+ import * as nls from '../../../nls.js';
+ import { IConfigurationService } from '../../configuration/common/configuration.js';
+@@ -57,11 +56,11 @@ export class AgentHostEnablementService extends Disposable implements IAgentHost
+ 	readonly enabled: boolean;
+ 
+ 	constructor(
+-		@IConfigurationService configurationService: IConfigurationService,
++		@IConfigurationService _configurationService: IConfigurationService,
+ 		@IContextKeyService contextKeyService: IContextKeyService,
+ 	) {
+ 		super();
+-		this.enabled = !isWeb && (configurationService.getValue<boolean>(agentHostEnabledSettingId) ?? false);
++		this.enabled = false;
+ 		AGENT_HOST_ENABLED_CONTEXT_KEY.bindTo(contextKeyService).set(this.enabled);
+ 	}
+ }
+diff --git a/src/vs/platform/agentHost/common/agentHostEnablementService.ts b/src/vs/platform/agentHost/common/agentHostEnablementService.ts
+index 751d5fc1..aec751cd 100644
+--- a/src/vs/platform/agentHost/common/agentHostEnablementService.ts
++++ b/src/vs/platform/agentHost/common/agentHostEnablementService.ts
+@@ -46,26 +46,6 @@ configurationRegistry.registerConfiguration({
+ 			tags: ['experimental', 'advanced'],
+ 			experiment: { mode: 'startup' },
+ 		},
+-		'chat.agents.copilotCli.hideExtensionHost': {
+-			type: 'boolean',
+-			markdownDescription: nls.localize('chat.agents.copilotCli.hideExtensionHost', "When enabled, hides the Extension Host Copilot CLI entry from the Agents window picker. Requires `#chat.agentHost.enabled#`.", agentHostEnabledSettingId),
+-			default: false,
+-			tags: ['experimental'],
+-			experiment: { mode: 'startup' },
+-		},
+-		'chat.editor.defaultProvider': {
+-			type: 'string',
+-			enum: ['local', 'copilotEh', 'copilotAh'],
+-			enumDescriptions: [
+-				nls.localize('chat.editor.defaultProvider.local', "Use the built-in VS Code local chat harness"),
+-				nls.localize('chat.editor.defaultProvider.copilotEh', "Use the Extension Host Copilot CLI"),
+-				nls.localize('chat.editor.defaultProvider.copilotAh', "Use the Agent Host Copilot CLI"),
+-			],
+-			description: nls.localize('chat.editor.defaultProvider', "Controls which provider is used as the default for new editor chat sessions."),
+-			default: 'local',
+-			tags: ['experimental'],
+-			experiment: { mode: 'startup' },
+-		},
+ 		'chat.editor.localAgent.enabled': {
+ 			type: 'boolean',
+ 			description: nls.localize('chat.editor.localAgent.enabled', "When enabled, shows the VS Code local chat harness in the chat picker."),
+@@ -73,12 +53,5 @@ configurationRegistry.registerConfiguration({
+ 			tags: ['experimental'],
+ 			experiment: { mode: 'startup' },
+ 		},
+-		'chat.editor.copilotCli.hideExtensionHost': {
+-			type: 'boolean',
+-			description: nls.localize('chat.editor.copilotCli.hideExtensionHost', "When enabled, hides the Extension Host Copilot CLI entry from the editor window chat picker."),
+-			default: false,
+-			tags: ['experimental'],
+-			experiment: { mode: 'startup' },
+-		},
+ 	}
+ });
+diff --git a/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts b/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts
+index 667e3bc8..a56aeeb0 100644
+--- a/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts
++++ b/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts
+@@ -3,13 +3,19 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import type { TelemetryConfig } from '@github/copilot-sdk';
+ import type { URI } from '../../../../base/common/uri.js';
+ import { createDecorator } from '../../../instantiation/common/instantiation.js';
+ 
++export interface IAgentHostSdkTelemetryConfig {
++	readonly exporterType?: 'otlp-http' | 'otlp-grpc' | 'console' | 'file';
++	readonly otlpEndpoint?: string;
++	readonly filePath?: string;
++	readonly sourceName?: string;
++	readonly captureContent?: boolean;
++}
+ 
+ /**
+- * Lean service that wires the @github/copilot-sdk telemetry hook to either:
++ * Lean service that wires agent-host telemetry to either:
+  *
+  *  - **External-only mode**: pass user-configured exporter settings straight through
+  *    so the SDK's spawned CLI exports OTel data directly to the user's sink.
+@@ -29,7 +35,7 @@ export interface IAgentHostOTelService {
+ 	 * starting the loopback receiver + store on first call when in DB mode.
+ 	 * Resolves to `undefined` when telemetry is disabled.
+ 	 */
+-	getSdkTelemetryConfig(): Promise<TelemetryConfig | undefined>;
++	getSdkTelemetryConfig(): Promise<IAgentHostSdkTelemetryConfig | undefined>;
+ 
+ 	/**
+ 	 * Path of the SQLite span store, or `undefined` when DB mode is off.
+diff --git a/src/vs/server/node/serverServices.ts b/src/vs/server/node/serverServices.ts
+index 6094d429..c8137b8e 100644
+--- a/src/vs/server/node/serverServices.ts
++++ b/src/vs/server/node/serverServices.ts
+@@ -77,9 +77,7 @@ import { RemoteExtensionsScannerChannel, RemoteExtensionsScannerService } from '
+ import { RemoteExtensionsScannerChannelName } from '../../platform/remote/common/remoteExtensionsScanner.js';
+ import { RemoteUserDataProfilesServiceChannel } from '../../platform/userDataProfile/common/userDataProfileIpc.js';
+ import { NodePtyHostStarter } from '../../platform/terminal/node/nodePtyHostStarter.js';
+-import { NodeAgentHostStarter } from '../../platform/agentHost/node/nodeAgentHostStarter.js';
+-import { ServerAgentHostManager } from './serverAgentHostManager.js';
+-import { AgentHostChannel, UnavailableAgentHostChannel } from './agentHostChannel.js';
++import { UnavailableAgentHostChannel } from './agentHostChannel.js';
+ import { AgentHostIpcChannels } from '../../platform/agentHost/common/agentService.js';
+ import { IServerLifetimeService, ServerLifetimeService } from './serverLifetimeService.js';
+ import { CSSDevelopmentService, ICSSDevelopmentService } from '../../platform/cssDev/node/cssDevService.js';
+@@ -256,56 +254,8 @@ export async function setupServerServices(connectionToken: ServerConnectionToken
+ 	// The two concerns are deliberately separable so that scenarios with an
+ 	// externally-managed agent host don't accidentally fork a duplicate.
+ 
+-	const spawnPort = args['agent-host-port'];
+-	const spawnPath = args['agent-host-path'];
+-	const spawnAgentHost = !!(spawnPort || spawnPath);
+-	if (spawnAgentHost) {
+-		const agentHostStarter = instantiationService.createInstance(NodeAgentHostStarter);
+-		agentHostStarter.setWebSocketConfig({
+-			port: spawnPort,
+-			socketPath: spawnPath,
+-			host: args.host || 'localhost',
+-			connectionToken: connectionToken.type === ServerConnectionTokenType.Mandatory ? connectionToken.value : undefined,
+-		});
+-		disposables.add(instantiationService.createInstance(ServerAgentHostManager, agentHostStarter));
+-	}
+-
+-	// The bridge upstream defaults to the agent host this server just
+-	// spawned, but ONLY when that endpoint is dialable at configuration
+-	// time — i.e. an explicit non-zero port or a socket path. When
+-	// `--agent-host-port=0` is used the OS picks a port at runtime that
+-	// this server has no way of learning, so we refuse to register a
+-	// bridge against a placeholder `0`; in that case the caller (the CLI
+-	// `code tunnel` flow) is expected to capture the bound port from the
+-	// AH's readiness line and pass it back as `--agent-host-bridge-port`
+-	// on the renderer-serving servers. Explicit `--agent-host-bridge-*`
+-	// always wins over the spawn fallback.
+-	const spawnPortNumber = spawnPort ? parseInt(spawnPort, 10) : NaN;
+-	const hasUsableSpawnPort = Number.isFinite(spawnPortNumber) && spawnPortNumber > 0;
+-	const bridgePort = args['agent-host-bridge-port'] ?? (hasUsableSpawnPort ? spawnPort : undefined);
+-	const bridgePath = args['agent-host-bridge-path'] ?? spawnPath;
+-	const bridgeHost = args['agent-host-bridge-host'] ?? args.host ?? 'localhost';
+-	const bridgeToken = args['agent-host-bridge-connection-token']
+-		?? ((bridgePort || bridgePath) && spawnAgentHost && connectionToken.type === ServerConnectionTokenType.Mandatory
+-			? connectionToken.value
+-			: undefined);
+-	if (bridgePort || bridgePath) {
+-		const agentHostBridge = disposables.add(new AgentHostChannel<RemoteAgentConnectionContext>(
+-			socketServer,
+-			{
+-				host: bridgeHost,
+-				port: bridgePort,
+-				socketPath: bridgePath,
+-				connectionToken: bridgeToken,
+-			},
+-			logService,
+-		));
+-		socketServer.registerChannel(AgentHostIpcChannels.RemoteProxy, agentHostBridge);
+-		logService.info(`[AgentHostChannel] Registered IPC channel '${AgentHostIpcChannels.RemoteProxy}' (upstream: ${bridgePath ?? `${bridgeHost}:${bridgePort}`})`);
+-	} else {
+-		socketServer.registerChannel(AgentHostIpcChannels.RemoteProxy, new UnavailableAgentHostChannel<RemoteAgentConnectionContext>());
+-		logService.info(`[AgentHostChannel] Registered unavailable IPC channel '${AgentHostIpcChannels.RemoteProxy}': no --agent-host-bridge-port / --agent-host-bridge-path set.`);
+-	}
++	socketServer.registerChannel(AgentHostIpcChannels.RemoteProxy, new UnavailableAgentHostChannel<RemoteAgentConnectionContext>());
++	logService.info(`[AgentHostChannel] Registered unavailable IPC channel '${AgentHostIpcChannels.RemoteProxy}': agent host is disabled in this build.`);
+ 
+ 	services.set(IAllowedMcpServersService, new SyncDescriptor(AllowedMcpServersService));
+ 	services.set(IMcpResourceScannerService, new SyncDescriptor(McpResourceScannerService));
+diff --git a/src/vs/workbench/workbench.web.main.ts b/src/vs/workbench/workbench.web.main.ts
+index cd132e8d..2627c95b 100644
+--- a/src/vs/workbench/workbench.web.main.ts
++++ b/src/vs/workbench/workbench.web.main.ts
+@@ -102,7 +102,7 @@ import { IMcpGalleryManifestService } from '../platform/mcp/common/mcpGalleryMan
+ import { WorkbenchMcpGalleryManifestService } from './services/mcp/browser/mcpGalleryManifestService.js';
+ import { UserDataSyncResourceProviderService } from '../platform/userDataSync/common/userDataSyncResourceProvider.js';
+ import { IAgentHostService } from '../platform/agentHost/common/agentService.js';
+-import { EditorRemoteAgentHostServiceClient } from './services/agentHost/browser/editorRemoteAgentHostServiceClient.js';
++import { NullAgentHostService } from '../platform/agentHost/browser/nullAgentHostService.js';
+ import { IRemoteAgentHostService, NullRemoteAgentHostService } from '../platform/agentHost/common/remoteAgentHostService.js';
+ import { BrowserAgentHostDebugLogsExportService, IAgentHostDebugLogsExportService } from './contrib/chat/browser/actions/exportAgentHostDebugLogsAction.js';
+ import '../platform/agentHost/browser/agentHostEnablementService.js';
+@@ -126,7 +126,7 @@ registerSingleton(ILanguagePackService, WebLanguagePacksService, InstantiationTy
+ registerSingleton(IWebContentExtractorService, NullWebContentExtractorService, InstantiationType.Delayed);
+ registerSingleton(ISharedWebContentExtractorService, NullSharedWebContentExtractorService, InstantiationType.Delayed);
+ registerSingleton(IMcpGalleryManifestService, WorkbenchMcpGalleryManifestService, InstantiationType.Delayed);
+-registerSingleton(IAgentHostService, EditorRemoteAgentHostServiceClient, InstantiationType.Delayed);
++registerSingleton(IAgentHostService, NullAgentHostService, InstantiationType.Delayed);
+ registerSingleton(IRemoteAgentHostService, NullRemoteAgentHostService, InstantiationType.Delayed);
+ registerSingleton(IAgentHostDebugLogsExportService, BrowserAgentHostDebugLogsExportService, InstantiationType.Delayed);
+ 

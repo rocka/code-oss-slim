@@ -1,0 +1,393 @@
+diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
+index 3823d3ff..d5878c90 100644
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -127,8 +127,6 @@ import { ipcUtilityProcessWorkerChannelName } from '../../platform/utilityProces
+ import { ILocalPtyService, LocalReconnectConstants, TerminalIpcChannels, TerminalSettingId } from '../../platform/terminal/common/terminal.js';
+ import { ElectronPtyHostStarter } from '../../platform/terminal/electron-main/electronPtyHostStarter.js';
+ import { PtyHostService } from '../../platform/terminal/node/ptyHostService.js';
+-import { ElectronAgentHostStarter } from '../../platform/agentHost/electron-main/electronAgentHostStarter.js';
+-import { AgentHostProcessManager } from '../../platform/agentHost/node/agentHostService.js';
+ import { NODE_REMOTE_RESOURCE_CHANNEL_NAME, NODE_REMOTE_RESOURCE_IPC_METHOD_NAME, NodeRemoteResourceResponse, NodeRemoteResourceRouter } from '../../platform/remote/common/electronRemoteResources.js';
+ import { Lazy } from '../../base/common/lazy.js';
+ import { IAuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/electron-main/auxiliaryWindows.js';
+@@ -1025,11 +1023,6 @@ export class CodeApplication extends Disposable {
+ 
+ 				window?.focus(); // this should help ensuring that the right window gets focus when multiple are opened
+ 
+-				// Open chat session in the target window if requested
+-				if (window && session) {
+-					window.sendWhenReady('vscode:openChatSession', CancellationToken.None, session);
+-				}
+-
+ 				return true;
+ 			}
+ 		}
+@@ -1171,15 +1164,6 @@ export class CodeApplication extends Disposable {
+ 		services.set(ILocalPtyService, ptyHostService);
+ 
+ 		// Agent Host
+-		// Always instantiate the starter + manager. They are cheap (the
+-		// constructors only register an IPC listener and emitters) and the agent
+-		// host utility process is spawned lazily on the first window connection
+-		// request. The renderer is the gate: it only requests a connection when
+-		// `chat.agentHost.enabled` resolves to `true` there (honoring experiment
+-		// overrides + policy + web), which the main process cannot observe since
+-		// experiment overrides are never persisted to `settings.json`.
+-		const agentHostStarter = new ElectronAgentHostStarter({ machineId, sqmId, devDeviceId }, this.configurationService, this.environmentMainService, this.lifecycleMainService, this.logService);
+-		this._register(new AgentHostProcessManager(agentHostStarter, this.logService, this.loggerService));
+ 
+ 		// External terminal
+ 		if (isWindows) {
+@@ -1399,14 +1383,6 @@ export class CodeApplication extends Disposable {
+ 		const context = isLaunchedFromCli(process.env) ? OpenContext.CLI : OpenContext.DESKTOP;
+ 		const args = this.environmentMainService.args;
+ 
+-		// Handle agents window first based on context
+-		if (args['agents']) {
+-			return windowsMainService.openAgentsWindow({
+-				context,
+-				cli: args,
+-				initialStartup: true
+-			});
+-		}
+ 
+ 		// Then check for windows from protocol links to open
+ 		if (initialProtocolUrls) {
+diff --git a/src/vs/platform/native/electron-main/nativeHostMainService.ts b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+index 13ee6139..d76c632d 100644
+--- a/src/vs/platform/native/electron-main/nativeHostMainService.ts
++++ b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+@@ -297,14 +297,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 				forceTempProfile: options.forceTempProfile,
+ 			});
+ 
+-			// Hand off a chat session to the opened window so it restores both the
+-			// folder and the session (e.g. the Agents window "Open in VS Code" flow).
+-			// Only meaningful when exactly one window is opened so the session is
+-			// not sent to an ambiguous target.
+-			const chatSessionToOpen = options.chatSessionToOpen;
+-			if (chatSessionToOpen && windows.length === 1) {
+-				windows[0].sendWhenReady('vscode:openChatSession', CancellationToken.None, URI.revive(chatSessionToOpen).toString());
+-			}
+ 		}
+ 	}
+ 
+diff --git a/src/vs/platform/sandbox/node/sandboxHelper.ts b/src/vs/platform/sandbox/node/sandboxHelper.ts
+index 8d6a8010..e81b0fa6 100644
+--- a/src/vs/platform/sandbox/node/sandboxHelper.ts
++++ b/src/vs/platform/sandbox/node/sandboxHelper.ts
+@@ -58,7 +58,8 @@ export class SandboxHelperService implements ISandboxHelperService {
+ 			return undefined;
+ 		}
+ 
+-		const { getAvailableToolsPolicy, getUserProfilePolicy, getTemporaryFilesPolicy } = await import('@microsoft/mxc-sdk');
++		const mxcSdkModule = '@microsoft/mxc-sdk';
++		const { getAvailableToolsPolicy, getUserProfilePolicy, getTemporaryFilesPolicy } = await import(mxcSdkModule);
+ 		const availableToolsPolicy = getAvailableToolsPolicy(process.env, { containerType: 'processcontainer' });
+ 		const userProfilePolicy = getUserProfilePolicy();
+ 		const temporaryFilesPolicy = getTemporaryFilesPolicy(process.env);
+@@ -106,7 +107,8 @@ export class SandboxHelperService implements ISandboxHelperService {
+ 			return undefined;
+ 		}
+ 
+-		const { buildSandboxPayload } = await import('@microsoft/mxc-sdk');
++		const mxcSdkModule = '@microsoft/mxc-sdk';
++		const { buildSandboxPayload } = await import(mxcSdkModule);
+ 		return buildSandboxPayload(commandLine, policy, workingDirectory, containerName, containment);
+ 	}
+ 
+diff --git a/src/vs/platform/windows/electron-main/windowImpl.ts b/src/vs/platform/windows/electron-main/windowImpl.ts
+index 5dedaecb..50017d10 100644
+--- a/src/vs/platform/windows/electron-main/windowImpl.ts
++++ b/src/vs/platform/windows/electron-main/windowImpl.ts
+@@ -1210,8 +1210,6 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
+ 		let windowUrl: string;
+ 		if (process.env.VSCODE_DEV && process.env.VSCODE_DEV_SERVER_URL) {
+ 			windowUrl = process.env.VSCODE_DEV_SERVER_URL; // support URL override for development
+-		} else if (configuration.isSessionsWindow) {
+-			windowUrl = FileAccess.asBrowserUri(`vs/sessions/electron-browser/sessions${this.environmentMainService.isBuilt ? '' : '-dev'}.html`).toString(true);
+ 		} else {
+ 			windowUrl = FileAccess.asBrowserUri(`vs/code/electron-browser/workbench/workbench${this.environmentMainService.isBuilt ? '' : '-dev'}.html`).toString(true);
+ 		}
+diff --git a/src/vs/platform/windows/electron-main/windowsMainService.ts b/src/vs/platform/windows/electron-main/windowsMainService.ts
+index aa4b8cad..b92cc72a 100644
+--- a/src/vs/platform/windows/electron-main/windowsMainService.ts
++++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
+@@ -58,7 +58,6 @@ import { IAuxiliaryWindowsMainService } from '../../auxiliaryWindow/electron-mai
+ import { IAuxiliaryWindow } from '../../auxiliaryWindow/electron-main/auxiliaryWindow.js';
+ import { ICSSDevelopmentService } from '../../cssDev/node/cssDevService.js';
+ import { ResourceSet } from '../../../base/common/map.js';
+-import { VSBuffer } from '../../../base/common/buffer.js';
+ 
+ //#region Helper Interfaces
+ 
+@@ -287,52 +286,15 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 
+ 		// Handle `<app> --wait`
+ 		this.handleWaitMarkerFile(openConfig, [window]);
+-
+-		// Handle `<app> chat`
+-		this.handleChatRequest(openConfig, [window]);
+ 	}
+ 
+ 	async openAgentsWindow(openConfig: IOpenConfiguration, folderUri?: URI, sessionResource?: URI): Promise<ICodeWindow[]> {
+ 		this.logService.trace('windowsManager#openAgentsWindow');
+ 
+-		// Open in a new browser window with the agent sessions workspace
+-		const windows = await this.open(await this.ensureAgentsWindow(openConfig));
+-
+-		// Single IPC carrying the folder to pre-select and an optional existing-
+-		// session resource to open. The handler in the agents window sequences
+-		// them (folder → open session) so the session-open doesn't race the
+-		// folder-resolve.
+-		if ((folderUri || sessionResource) && windows.length > 0) {
+-			windows[0].sendWhenReady('vscode:selectAgentsFolder', CancellationToken.None, folderUri?.toJSON(), sessionResource?.toJSON());
+-		}
+-
+-		return windows;
++		this.logService.warn('windowsManager#openAgentsWindow: Agents Window is disabled in code-oss-slim; ignoring request.');
++		return [];
+ 	}
+ 
+-	private async ensureAgentsWindow(openConfig: IOpenConfiguration): Promise<IOpenConfiguration> {
+-		const agentSessionsWorkspaceUri = this.environmentMainService.agentSessionsWorkspace;
+-		if (!agentSessionsWorkspaceUri) {
+-			throw new Error('Agents workspace is not configured');
+-		}
+-
+-		// Ensure the workspace file exists
+-		const workspaceExists = await this.fileService.exists(agentSessionsWorkspaceUri);
+-		if (!workspaceExists) {
+-			const emptyWorkspaceContent = JSON.stringify({ folders: [] }, null, '\t');
+-			await this.fileService.writeFile(agentSessionsWorkspaceUri, VSBuffer.fromString(emptyWorkspaceContent));
+-		}
+-
+-		return {
+-			urisToOpen: [{ workspaceUri: agentSessionsWorkspaceUri }],
+-			userEnv: openConfig.userEnv,
+-			cli: openConfig.cli,
+-			noRecentEntry: true,
+-			context: openConfig.context,
+-			contextWindowId: openConfig.contextWindowId,
+-			initialStartup: openConfig.initialStartup,
+-			forceNewWindow: true,
+-		};
+-	}
+ 
+ 	async open(openConfig: IOpenConfiguration): Promise<ICodeWindow[]> {
+ 		this.logService.trace('windowsManager#open');
+@@ -492,9 +454,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 		// Handle `<app> --wait`
+ 		this.handleWaitMarkerFile(openConfig, usedWindows);
+ 
+-		// Handle `<app> chat`
+-		this.handleChatRequest(openConfig, usedWindows);
+-
+ 		return usedWindows;
+ 	}
+ 
+@@ -517,27 +476,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 		}
+ 	}
+ 
+-	private handleChatRequest(openConfig: IOpenConfiguration, usedWindows: ICodeWindow[]): void {
+-		if (openConfig.context !== OpenContext.CLI || !openConfig.cli.chat || usedWindows.length === 0) {
+-			return;
+-		}
+-
+-		let windowHandlingChatRequest: ICodeWindow | undefined;
+-		if (usedWindows.length === 1) {
+-			windowHandlingChatRequest = usedWindows[0];
+-		} else {
+-			const chatRequestFolder = openConfig.cli._[0]; // chat request gets cwd() as folder to open
+-			if (chatRequestFolder) {
+-				windowHandlingChatRequest = findWindowOnWorkspaceOrFolder(usedWindows, URI.file(chatRequestFolder));
+-			}
+-		}
+-
+-		if (windowHandlingChatRequest) {
+-			windowHandlingChatRequest.sendWhenReady('vscode:handleChatRequest', CancellationToken.None, openConfig.cli.chat);
+-			windowHandlingChatRequest.focus();
+-		}
+-	}
+-
+ 	private async doOpen(
+ 		openConfig: IOpenConfiguration,
+ 		workspacesToOpen: IWorkspacePathToOpen[],
+diff --git a/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts b/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts
+index 384efead..78b7bec6 100644
+--- a/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts
++++ b/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts
+@@ -14,7 +14,7 @@ import { IAgentHostConnectionsService, IAgentHostSessionResolution, LOCAL_AGENT_
+ import { getEffectiveAgents } from '../../../../../../platform/agentHost/common/customAgents.js';
+ import { type IAgentSubscription } from '../../../../../../platform/agentHost/common/state/agentSubscription.js';
+ import { ActionType } from '../../../../../../platform/agentHost/common/state/protocol/actions.js';
+-import { CustomizationType, McpServerCustomization, McpServerStatus, type Customization, type RootConfigState, type SessionState } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
++import { CustomizationType, McpServerCustomization, McpServerStatus, type McpServerState, type Customization, type RootConfigState, type SessionState } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
+ import { AgentCustomization, ROOT_STATE_URI, StateComponents } from '../../../../../../platform/agentHost/common/state/sessionState.js';
+ import { InstantiationType, registerSingleton } from '../../../../../../platform/instantiation/common/extensions.js';
+ import { createDecorator, IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
+@@ -23,9 +23,22 @@ import { ILogService } from '../../../../../../platform/log/common/log.js';
+ import { IChatService } from '../../../common/chatService/chatService.js';
+ import { isUntitledChatSession } from '../../../common/model/chatUri.js';
+ import { IAgentHostUntitledProvisionalSessionService } from './agentHostUntitledProvisionalSessionService.js';
+-import { IAgentHostMcpServer } from '../../../../../../sessions/common/agentHostSessionsProvider.js';
+ import { resolveMcpServerAuthentication, agentHostMcpServerId } from './agentHostAuth.js';
+ 
++export interface IAgentHostMcpServer {
++	readonly id: string;
++	readonly name: string;
++	readonly enabled: boolean;
++	readonly status: McpServerStatus;
++	readonly state: McpServerState;
++	readonly logOutputChannelId?: string;
++	/** Starts or restarts the server. Providers that cannot control lifecycle may no-op. */
++	start(): Promise<void>;
++	/** Stops the server. Providers that cannot control lifecycle may no-op. */
++	stop(): Promise<void>;
++	setEnabled(enabled: boolean): void;
++}
++
+ export const IAgentHostCustomizationService = createDecorator<IAgentHostCustomizationService>('agentHostCustomizationService');
+ 
+ export interface IAgentHostCustomizationService {
+diff --git a/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css b/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css
+index 18614e6c..688745fa 100644
+--- a/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css
++++ b/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css
+@@ -20,7 +20,6 @@
+ 	width: 16px;
+ 	height: 16px;
+ 	flex: 0 0 auto;
+-	background-image: url('../../../../../../sessions/browser/media/sessions-icon.svg');
+ 	background-repeat: no-repeat;
+ 	background-position: center center;
+ 	background-size: contain;
+diff --git a/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts b/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
+index c1a71e9e..206c800a 100644
+--- a/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
++++ b/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
+@@ -80,7 +80,7 @@ import { type ContextKeyValue } from '../../../../../../platform/contextkey/comm
+ import { IAgentHostActiveClientService } from '../../../browser/agentSessions/agentHost/agentHostActiveClientService.js';
+ import { SyncedCustomizationBundler } from '../../../browser/agentSessions/agentHost/syncedCustomizationBundler.js';
+ import { IAgentHostCustomizationService, NullAgentHostCustomizationService } from '../../../browser/agentSessions/agentHost/agentHostCustomizationService.js';
+-import { IAgentHostMcpServer } from '../../../../../../sessions/common/agentHostSessionsProvider.js';
++import { IAgentHostMcpServer } from '../../../browser/agentSessions/agentHost/agentHostCustomizationService.js';
+ import { ILanguageModelToolsService, ToolDataSource } from '../../../common/tools/languageModelToolsService.js';
+ import { IPromptsService } from '../../../common/promptSyntax/service/promptsService.js';
+ import { IChatWidgetService } from '../../../browser/chat.js';
+diff --git a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
+index 6964adfc..ebc5b524 100644
+--- a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
++++ b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
+@@ -94,15 +94,7 @@ import { IAnyWorkspaceIdentifier } from '../../../../platform/workspace/common/w
+ import { TestMenuService } from '../workbenchTestServices.js';
+ import { IAccessibilitySignalService } from '../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
+ import { IResolvedTextEditorModel, ITextModelService } from '../../../../editor/common/services/resolverService.js';
+-// eslint-disable-next-line local/code-import-patterns
+-import { IAgentFeedbackService } from '../../../../sessions/contrib/agentFeedback/browser/agentFeedbackService.js';
+ import { IChatEditingService } from '../../../contrib/chat/common/editing/chatEditingService.js';
+-// eslint-disable-next-line local/code-import-patterns
+-import { ISessionsManagementService } from '../../../../sessions/services/sessions/common/sessionsManagement.js';
+-// eslint-disable-next-line local/code-import-patterns
+-import { ISessionsService } from '../../../../sessions/services/sessions/browser/sessionsService.js';
+-// eslint-disable-next-line local/code-import-patterns
+-import { ICodeReviewService, PRReviewStateKind } from '../../../../sessions/contrib/codeReview/browser/codeReviewService.js';
+ import { constObservable } from '../../../../base/common/observable.js';
+ 
+ // Editor
+@@ -590,35 +582,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+ 
+ 	define(ITextModelService, FixtureTextModelService);
+ 
+-	defineInstance(IAgentFeedbackService, {
+-		_serviceBrand: undefined,
+-		onDidChangeFeedback: Event.None,
+-		onDidChangeNavigation: Event.None,
+-		onDidAddFeedback: Event.None,
+-		onDidConvertFeedback: Event.None,
+-		onDidAddReply: Event.None,
+-		onDidSubmitFeedback: Event.None,
+-		addFeedback: () => undefined!,
+-		removeFeedback: () => { },
+-		updateFeedback: () => { },
+-		acceptFeedback: () => { },
+-		addReply: () => { },
+-		getFeedback: () => [],
+-		hasLoadedFeedback: () => true,
+-		getSessionForFile: () => undefined,
+-		getMostRecentSessionForResource: () => undefined,
+-		revealFeedback: async () => { },
+-		revealSessionComment: async () => { },
+-		getNextFeedback: () => undefined,
+-		getNextNavigableItem: () => undefined,
+-		setNavigationAnchor: () => { },
+-		getNavigationBearing: () => ({ activeIdx: -1, totalCount: 0 }),
+-		clearFeedback: () => { },
+-		markFeedbackSubmitted: () => { },
+-		submitFeedback: async () => false,
+-		addFeedbackAndSubmit: async () => { },
+-		setFeedbackResolved: async () => { },
+-	});
+ 
+ 	definePartialInstance(IChatEditingService, {
+ 		_serviceBrand: undefined,
+@@ -627,23 +590,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+ 		getEditingSession: () => undefined,
+ 	});
+ 
+-	definePartialInstance(ISessionsManagementService, {
+-		_serviceBrand: undefined,
+-		getSession: () => undefined,
+-		getSessions: () => [],
+-	});
+-
+-	definePartialInstance(ISessionsService, {
+-		_serviceBrand: undefined,
+-		activeSession: constObservable(undefined),
+-	});
+-
+-	definePartialInstance(ICodeReviewService, {
+-		_serviceBrand: undefined,
+-		getPRReviewState: () => constObservable({ kind: PRReviewStateKind.None }),
+-		resolvePRReviewThread: async () => { },
+-		markPRReviewCommentConverted: () => { },
+-	});
+ 
+ 	// Allow additional services to override defaults
+ 	options?.additionalServices?.({
+diff --git a/src/vs/workbench/workbench.common.main.ts b/src/vs/workbench/workbench.common.main.ts
+index 2683132b..83bb6150 100644
+--- a/src/vs/workbench/workbench.common.main.ts
++++ b/src/vs/workbench/workbench.common.main.ts
+@@ -11,13 +11,7 @@ import './api/browser/extensionHost.contribution.js';
+ import './browser/workbench.contribution.js';
+ import './browser/workbench.zenMode.contribution.js';
+ 
+-// Agent-sessions color tokens — side-effect import so they register in the
+-// global color registry and appear in the color-theme JSON schema.
+-import '../sessions/common/theme.js';
+ 
+-// Agent-sessions size tokens (font ramp) — side-effect import so they register
+-// in the global size registry and appear in the workbench-sizes JSON schema.
+-import '../sessions/common/sizes.js';
+ 
+ //#endregion
+ 
+@@ -229,7 +224,6 @@ import './contrib/chat/browser/chat.view.contribution.js';
+ import './contrib/inlineChat/browser/inlineChat.contribution.js';
+ 
+ // Copilot Voice
+-import './contrib/agentsVoice/browser/agentsVoice.contribution.js';
+ import './contrib/mcp/browser/mcp.contribution.js';
+ import './contrib/mcp/browser/mcp.view.contribution.js';
+ import './contrib/chat/browser/chatSessions/chatSessions.contribution.js';
+@@ -391,7 +385,6 @@ import './contrib/welcomeViews/common/viewsWelcome.contribution.js';
+ import './contrib/welcomeViews/common/newFile.contribution.js';
+ 
+ // Welcome Onboarding
+-import './contrib/welcomeOnboarding/browser/welcomeOnboarding.contribution.js';
+ 
+ // Onboarding (scenario engine)
+ import './contrib/onboarding/browser/onboarding.contribution.js';

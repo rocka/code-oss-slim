@@ -1,0 +1,70 @@
+# Current State
+
+The current upstream baseline and measured artifact size are recorded in
+[README.md](../README.md). Keep those release-level facts there to avoid duplicate
+updates.
+
+## Build-Order Summary
+
+| Area | Current change | Mechanism |
+|---|---|---|
+| Bundled Copilot extension | `extensions/copilot` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
+| Microsoft auth extension | `extensions/microsoft-authentication` is removed. In this OSS product configuration, no core product key currently requests the Microsoft auth provider. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
+| Mermaid markdown features | `extensions/mermaid-markdown-features` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
+| Core agent runtime | `@github/copilot`, `@vscode/sandbox-runtime`, `@vscode/copilot-api`, `@anthropic-ai/*`, and transitive-only runtime deps are stripped from the product. | `A001` packaging filter |
+| `@microsoft/mxc-sdk` | Removed from `package.json` and regenerated lockfile data, so it is not installed. | structured dependency trim in `scripts/prepare.mjs` |
+| Extension marketplace | `extensionsGallery` and `linkProtectionTrustedDomains` point at Open VSX. | `product-overlay.json` |
+| Agents Window | `src/vs/sessions` and related build targets are removed. | `A001` + `B001` + `rm -rf` |
+| Agent host process | `ElectronAgentHostStarter` is not instantiated. | `B001` |
+| Agent host node runtime | `src/vs/platform/agentHost/node` is removed after its build/runtime entrypoints are disabled; `zod` is dropped with the removed Claude provider backend. | `B002` + dependency trim + `rm -rf` |
+| Remote agent hosts | SSH/WSL/tunnel shared-process agent-host services and node implementations are removed. | `B003` + `rm -rf` |
+| Chat core entries | Chat/session/agent-host registrations, entitlement shell, and electron contribution entrypoints are removed or replaced. | `C001` + overrides + `rm -rf` |
+| Copilot chat UX | Copilot settings, quota/setup actions, account/product links, and setup buttons are removed. | `D001` |
+| Copilot onboarding | `chatSetup/`, Copilot walkthrough, AI-focused welcome onboarding, and setup command runtime are removed. | `C001` + `D002` + `rm -rf` |
+| Command-center AI controls | Agent-status, unified-agents-bar, projection command-center control, settings, and Agents Voice UI/native surface are removed. | `C001` + `E003` + `E004` + `rm -rf` |
+| SCM Copilot entries | "Generate Commit Message" and "Resolve Conflicts with AI" entries are removed. | `E001` |
+| Terminal AI entries | Terminal chat-agent tools and initial hint runtime are removed; exported terminal setting shells remain where core terminal still references them. | `E002` + `rm -rf` |
+| Chat entitlement service | Copilot entitlement/account/quota network logic is replaced with a no-op implementation that preserves the internal service contract. | `overrides/**/chatEntitlementService.ts` |
+| Default account service | Built-in default account provider behavior is replaced with an inert implementation. | `overrides/**/defaultAccount.ts` |
+| Slim default settings | Only theme/UX defaults are registered; no `chat.*` defaults are set. | `B004` |
+| Post-package removals | Chromium locale packs are pruned to `en*`; `code-tunnel` is removed if present. | `scripts/postpack.mjs` |
+
+## Kept Framework Code
+
+Some shared framework code remains because it is tied to public extension APIs or
+non-AI workbench services:
+
+- Generic chat and language-model API bridge code.
+- `contrib/mcp`, including `vscode.lm.registerMcpServerDefinitionProvider`.
+- Service shells required by non-AI core features.
+- Low-coupling generic chat context integrations when removal would mainly increase
+  patch churn without removing a built-in provider implementation.
+
+## Sandbox Runtime Status
+
+`@vscode/sandbox-runtime` is the AI agent command sandbox. The workbench can spawn it
+as a standalone `node` subprocess (`cli.js`) for agent/MCP shell commands in a
+restricted environment.
+
+The product package is removed by the `A001` filter, including transitive-only deps
+such as `@pondwader/socks5-server` and `shell-quote`. `zod` is removed from the
+dependency graph after the Claude provider backend is deleted.
+
+The source layer that used to reach it is partially retained only where it is shared
+framework code:
+
+- There are no static imports of `@vscode/sandbox-runtime` in `src`; remaining
+  references are runtime path strings.
+- Agent-host node runtime, remote host services, terminal chat-agent tools, setup
+  runtime, onboarding, command-center AI controls, and electron-side chat
+  contribution entrypoints are removed.
+- `contrib/mcp` remains as framework/API code.
+
+## Deferred Or Retained Areas
+
+- Product overlay simplification for `defaultChatAgent` was deferred. Current overlay
+  content is explicit to avoid masking runtime assumptions about required fields.
+- Generic chat framework files are not removed solely for size reduction when their
+  public API or non-AI service coupling remains.
+- Debug and SCM generic "Add to Chat" context integrations are left close to upstream
+  unless a concrete built-in Copilot/agent-host path is reachable.

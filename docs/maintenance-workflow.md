@@ -143,7 +143,19 @@ Choose the mechanism by how the target behaves across upstream releases.
 
 ## Rebase Workflow
 
-Update the `vscode` submodule gitlink to the target upstream commit, then run:
+Update the `vscode` submodule gitlink to the target upstream commit. To fetch a
+single upstream tag into the local submodule checkout with shallow history:
+
+```bash
+git -C vscode fetch --depth=1 origin tag <tag_name>
+git -C vscode switch --detach <tag_name>
+git add vscode
+```
+
+The `origin tag <tag_name>` form fetches the remote tag into a same-named local tag
+without spelling out `refs/tag/<tag_name>:refs/tag/<tag_name>`.
+
+Then run:
 
 ```bash
 npm run source:sync

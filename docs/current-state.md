@@ -24,9 +24,10 @@ updates.
 | Command-center AI controls | Agent-status, unified-agents-bar, projection command-center control, settings, and Agents Voice UI/native surface are removed. | `C001` + `E003` + `E004` + `rm -rf` |
 | SCM Copilot entries | "Generate Commit Message" and "Resolve Conflicts with AI" entries are removed. | `E001` |
 | Terminal AI entries | Terminal chat-agent tools and initial hint runtime are removed; exported terminal setting shells remain where core terminal still references them. | `E002` + `rm -rf` |
+| Theme size customizations | `workbench.sizeCustomizations` extends the color-customization model for registered size tokens. Current packaged UI wiring covers common corner-radius hardcodes for buttons, inputs, SCM editor, suggest input, extension install labels, editor selections, and quick input rows; finite custom sizes are `px` values and `cornerRadius.circle` defaults to `9999px`. | `features/0002` |
 | Chat entitlement service | Copilot entitlement/account/quota network logic is replaced with a no-op implementation that preserves the internal service contract. | `overrides/**/chatEntitlementService.ts` |
 | Default account service | Built-in default account provider behavior is replaced with an inert implementation. | `overrides/**/defaultAccount.ts` |
-| Slim default settings | Only theme/UX defaults are registered; no `chat.*` defaults are set. | `B004` |
+| Slim default settings | Theme/UX defaults are registered; no `chat.*` defaults are set. | `features/0001` |
 | Post-package removals | Chromium locale packs are pruned to `en*`; `code-tunnel` is removed if present. | `scripts/postpack.mjs` |
 
 ## Kept Framework Code

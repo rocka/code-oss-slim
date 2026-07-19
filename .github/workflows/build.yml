@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: true
+      skip_features:
+        description: "Skip features/ patch set"
+        required: true
+        type: boolean
+        default: false
   push:
     branches: [master]
     tags: ["*-slim.*"]
@@ -103,9 +108,14 @@ jobs:
         with:
           node-version-file: vscode/.nvmrc
 
-      - name: Apply slim patches
+      - name: Prepare source
         shell: bash
-        run: npm run source:prepare
+        run: |
+          args=()
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.skip_features }}" = "true" ]; then
+            args+=(--no-features)
+          fi
+          npm run source:prepare -- "${args[@]}"
 
       - name: Compute target node_modules cache key
         id: nm-key

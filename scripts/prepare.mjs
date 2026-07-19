@@ -8,6 +8,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const sourceArg = process.env.VSCODE_SOURCE ?? 'vscode';
 const src = path.isAbsolute(sourceArg) ? sourceArg : path.join(root, sourceArg);
 const srcForGit = toPosixPath(src);
+const options = parseOptions(argv);
 
 // Source-tree removals are intentionally path-only: add full relative file or
 // directory paths here. Do not delete by content regex; broad matching makes
@@ -116,7 +117,7 @@ async function main() {
   console.log('== [1/5] remove AI source trees ==');
   await removePaths(removedPaths);
 
-  console.log('== [2/5] apply patches ==');
+  console.log(`== [2/5] apply patches${options.applyFeatures ? ' + features' : ''} ==`);
   await applyPatches();
 
   console.log('== [3/5] apply source overrides ==');
@@ -139,14 +140,32 @@ async function removePaths(paths) {
 }
 
 async function applyPatches() {
-  const patchDir = path.join(root, 'patches');
+  await applyPatchDir('patches', 'slim removal patches');
+  if (options.applyFeatures) {
+    await applyPatchDir('features', 'feature patches');
+  }
+}
+
+async function applyPatchDir(relativeDir, label) {
+  const patchDir = path.join(root, relativeDir);
+  if (!await fs.pathExists(patchDir)) {
+    console.log(`  ${relativeDir}/ not found; skipping ${label}`);
+    return;
+  }
+
   const patches = (await fs.readdir(patchDir))
     .filter(name => name.endsWith('.patch'))
     .sort();
 
+  if (patches.length === 0) {
+    console.log(`  no ${label}`);
+    return;
+  }
+
+  console.log(`  ${label}:`);
   for (const patch of patches) {
-    console.log(`  applying ${patch}`);
-    await $({ cwd: srcForGit })`git apply ${toPosixPath(path.join(root, 'patches', patch))}`;
+    console.log(`    applying ${relativeDir}/${patch}`);
+    await $({ cwd: srcForGit })`git apply ${toPosixPath(path.join(patchDir, patch))}`;
   }
 }
 
@@ -256,6 +275,23 @@ function removeKeys(object, keys) {
   for (const key of keys) {
     delete object[key];
   }
+}
+
+function parseOptions(args) {
+  const unknown = Object.keys(args).filter(key => !['_', 'features'].includes(key));
+  if (unknown.length > 0) {
+    throw new Error(`unknown prepare option: ${unknown.map(key => `--${key}`).join(', ')}`);
+  }
+  if (args._.length > 0) {
+    throw new Error(`unknown prepare argument: ${args._.join(' ')}`);
+  }
+  if (args.features !== undefined && args.features !== true && args.features !== false) {
+    throw new Error('prepare option --features/--no-features does not accept a value');
+  }
+
+  return {
+    applyFeatures: args.features !== false,
+  };
 }
 
 await main();

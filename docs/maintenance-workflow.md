@@ -7,12 +7,15 @@ source overrides, and product overlays.
 
 ```text
 vscode/                # shallow submodule pinned by gitlink
-patches/               # git-apply'd patches
+patches/               # slim/removal patches, always git-apply'd
   A001-*.patch         # build/package graph
   B001-*.patch         # platform/runtime subsystem changes
   C001-*.patch         # chat framework core entrypoints
   D001-*.patch         # Copilot chat UX/onboarding affordances
   E001-*.patch         # other workbench integrations
+features/              # product feature patches, applied by default
+  0001-*.patch         # distribution default settings
+  0002-*.patch         # workbench size customizations
 product-overlay.json   # product.json key overlay
 overrides/             # whole-file source replacements copied during prepare
 scripts/*.mjs          # zx scripts: source:sync, source:prepare, build, postpack, audit
@@ -24,6 +27,13 @@ scripts/*.mjs          # zx scripts: source:sync, source:prepare, build, postpac
 npm ci
 npm run source:sync
 npm run source:prepare
+```
+
+Product feature patches are applied after the slim patch set by default. To
+prepare only the slim/removal baseline:
+
+```bash
+npm run source:prepare -- --no-features
 ```
 
 Useful environment variables:
@@ -63,7 +73,7 @@ ELECTRON_ENABLE_LOGGING=1 "<app>/Contents/MacOS/Code - OSS Slim" --user-data-dir
 Expected signal: `<user-data>/logs/*/window1/renderer.log` exists and includes
 `Render performance baseline`.
 
-## Patch Layers
+## Slim Patch Layers
 
 Patches under `patches/` are applied by `scripts/prepare.mjs` in filename order.
 This patch set is the core slim/removal baseline.
@@ -91,6 +101,25 @@ This patch set is the core slim/removal baseline.
 For a new change, name it by the deepest layer it touches. Keep each modified
 upstream file in one patch where practical; this keeps patches mostly
 order-independent and avoids hidden dependencies between patch files.
+
+## Feature Patch Set
+
+Patches under `features/` are product features, not part of the core slim/removal
+baseline. They are applied after all `patches/` entries by default. Use
+`npm run source:prepare -- --no-features` when you need to validate only the
+slim/removal baseline.
+
+Name feature patches with four-digit patchset numbers, similar to `git
+format-patch` output:
+
+```text
+features/0001-add-slim-defaults-contribution.patch
+features/0002-add-size-customizations.patch
+```
+
+Use this area for intentional product behavior additions such as distribution
+default settings or theme/UX capabilities. If a change is required to remove or
+neutralize built-in AI code, keep it in `patches/` instead.
 
 ## Patch, Script, Overlay, Or Override
 

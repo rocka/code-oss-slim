@@ -1,10 +1,12 @@
 #!/usr/bin/env zx
-import { $, cd, fs, path } from 'zx';
+import { $, argv, cd, fs, glob, path } from 'zx';
+import { toPosixPath } from './lib/files.mjs';
 
 $.verbose = true;
 
 const root = path.resolve(import.meta.dirname, '..');
-const src = path.join(root, process.env.VSCODE_SOURCE ?? 'vscode');
+const sourceArg = process.env.VSCODE_SOURCE ?? 'vscode';
+const src = path.isAbsolute(sourceArg) ? sourceArg : path.join(root, sourceArg);
 const srcForGit = toPosixPath(src);
 
 // Source-tree removals are intentionally path-only: add full relative file or
@@ -155,7 +157,7 @@ async function applySourceOverrides() {
     return;
   }
 
-  const files = await listFiles(overridesDir);
+  const files = (await glob('**/*', { cwd: overridesDir, onlyFiles: true })).sort();
   if (files.length === 0) {
     console.log('  no source overrides');
     return;
@@ -182,6 +184,7 @@ async function trimPackageDependencies() {
     '@github/copilot-sdk',
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
+    '@vscode/sandbox-runtime',
     'zod',
   ]);
   const removeLockPackages = new Set([
@@ -191,19 +194,21 @@ async function trimPackageDependencies() {
     '@github/copilot-sdk',
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
+    '@vscode/sandbox-runtime',
   ]);
   const removeLockPackagePrefixes = [
     'node_modules/@anthropic-ai/claude-agent-sdk-',
     'node_modules/@github/copilot-',
+    'node_modules/@vscode/sandbox-runtime/',
   ];
 
-  const packageJson = await readJson(packagePath);
+  const packageJson = await fs.readJson(packagePath);
   for (const section of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     removeKeys(packageJson[section], removeDeps);
   }
-  await writeJson(packagePath, packageJson, 2);
+  await fs.writeJson(packagePath, packageJson, { spaces: 2 });
 
-  const lockJson = await readJson(lockPath);
+  const lockJson = await fs.readJson(lockPath);
   const rootPackage = lockJson.packages?.[''];
   if (rootPackage) {
     for (const section of ['dependencies', 'devDependencies', 'optionalDependencies']) {
@@ -220,7 +225,7 @@ async function trimPackageDependencies() {
       }
     }
   }
-  await writeJson(lockPath, lockJson, 2);
+  await fs.writeJson(lockPath, lockJson, { spaces: 2 });
 
   console.log('  package.json and package-lock.json updated');
 }
@@ -228,8 +233,8 @@ async function trimPackageDependencies() {
 async function mergeProductOverlay() {
   const productPath = path.join(src, 'product.json');
   const overlayPath = path.join(root, 'product-overlay.json');
-  const product = await readJson(productPath);
-  const overlay = await readJson(overlayPath);
+  const product = await fs.readJson(productPath);
+  const overlay = await fs.readJson(overlayPath);
   delete overlay.comment;
 
   for (const [key, value] of Object.entries(overlay)) {
@@ -240,7 +245,7 @@ async function mergeProductOverlay() {
     }
   }
 
-  await writeJson(productPath, product, '\t');
+  await fs.writeJson(productPath, product, { spaces: '\t' });
   console.log('  product.json updated');
 }
 
@@ -251,32 +256,6 @@ function removeKeys(object, keys) {
   for (const key of keys) {
     delete object[key];
   }
-}
-
-async function readJson(file) {
-  return JSON.parse(await fs.readFile(file, 'utf8'));
-}
-
-async function writeJson(file, value, indent) {
-  await fs.writeFile(file, `${JSON.stringify(value, null, indent)}\n`);
-}
-
-async function listFiles(dir, prefix = '') {
-  const entries = await fs.readdir(path.join(dir, prefix), { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const relativePath = path.join(prefix, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...await listFiles(dir, relativePath));
-    } else if (entry.isFile()) {
-      files.push(relativePath);
-    }
-  }
-  return files.sort();
-}
-
-function toPosixPath(value) {
-  return value.replaceAll('\\', '/');
 }
 
 await main();

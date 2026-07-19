@@ -1,8 +1,8 @@
 #!/usr/bin/env zx
-import { fs, path } from 'zx';
-import { scriptArgs } from './lib/args.mjs';
+import { argv, fs, path } from 'zx';
+import { humanSize, pathHumanSize, pathSizeBytes, walk, walkEntries } from './lib/files.mjs';
 
-const [app] = scriptArgs(import.meta.url);
+const [app] = argv._;
 if (!app) {
   console.error('usage: audit-product <path-to-app-or-product-root>');
   process.exit(2);
@@ -219,18 +219,18 @@ async function buildReport() {
     '',
     '| Path | Size |',
     '|---|---:|',
-    `| Product | ${await sizeOf(app)} |`,
+    `| Product | ${await pathHumanSize(app)} |`,
   ];
 
   if (frameworks) {
-    lines.push(`| Frameworks | ${await sizeOf(frameworks)} |`);
+    lines.push(`| Frameworks | ${await pathHumanSize(frameworks)} |`);
   }
   lines.push(
-    `| Resources/app | ${await sizeOf(appRoot)} |`,
-    `| extensions | ${await sizeOf(path.join(appRoot, 'extensions'))} |`,
-    `| out | ${await sizeOf(path.join(appRoot, 'out'))} |`,
-    `| node_modules.asar | ${await sizeOf(path.join(appRoot, 'node_modules.asar'))} |`,
-    `| node_modules.asar.unpacked | ${await sizeOf(path.join(appRoot, 'node_modules.asar.unpacked'))} |`,
+    `| Resources/app | ${await pathHumanSize(appRoot)} |`,
+    `| extensions | ${await pathHumanSize(path.join(appRoot, 'extensions'))} |`,
+    `| out | ${await pathHumanSize(path.join(appRoot, 'out'))} |`,
+    `| node_modules.asar | ${await pathHumanSize(path.join(appRoot, 'node_modules.asar'))} |`,
+    `| node_modules.asar.unpacked | ${await pathHumanSize(path.join(appRoot, 'node_modules.asar.unpacked'))} |`,
     '',
     '### Hard Checks',
     '',
@@ -263,73 +263,12 @@ async function topTable(title, target, limit) {
   const entries = [];
   for (const entry of await fs.readdir(target)) {
     const fullPath = path.join(target, entry);
-    entries.push({ fullPath, size: await sizeKiB(fullPath) });
+    entries.push({ fullPath, size: await pathSizeBytes(fullPath) });
   }
   entries.sort((a, b) => b.size - a.size);
 
   for (const entry of entries.slice(0, limit)) {
-    lines.push(`| ${formatKiB(entry.size)} | \`${path.relative(appRoot, entry.fullPath) || entry.fullPath}\` |`);
+    lines.push(`| ${humanSize(entry.size)} | \`${path.relative(appRoot, entry.fullPath) || entry.fullPath}\` |`);
   }
   return lines;
-}
-
-async function sizeOf(target) {
-  return await fs.pathExists(target) ? formatKiB(await sizeKiB(target)) : '-';
-}
-
-async function sizeKiB(target) {
-  let total = 0;
-  for await (const file of walk(target)) {
-    total += (await fs.lstat(file)).size;
-  }
-  return Math.ceil(total / 1024);
-}
-
-function formatKiB(kib) {
-  if (kib >= 1048576) return `${(kib / 1048576).toFixed(1)} GiB`;
-  if (kib >= 1024) return `${(kib / 1024).toFixed(1)} MiB`;
-  return `${kib} KiB`;
-}
-
-async function* walk(target) {
-  if (!await fs.pathExists(target)) {
-    return;
-  }
-  const stat = await fs.lstat(target);
-  if (stat.isFile()) {
-    yield target;
-    return;
-  }
-  if (stat.isSymbolicLink()) {
-    yield target;
-    return;
-  }
-  if (!stat.isDirectory()) {
-    return;
-  }
-  for (const entry of await fs.readdir(target, { withFileTypes: true })) {
-    const fullPath = path.join(target, entry.name);
-    if (entry.isDirectory()) {
-      yield* walk(fullPath);
-    } else if (entry.isFile()) {
-      yield fullPath;
-    }
-  }
-}
-
-async function* walkEntries(target) {
-  if (!await fs.pathExists(target)) {
-    return;
-  }
-
-  yield target;
-
-  const stat = await fs.lstat(target);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) {
-    return;
-  }
-
-  for (const entry of await fs.readdir(target, { withFileTypes: true })) {
-    yield* walkEntries(path.join(target, entry.name));
-  }
 }

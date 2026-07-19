@@ -11,12 +11,12 @@ updates.
 | Bundled Copilot extension | `extensions/copilot` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
 | Microsoft auth extension | `extensions/microsoft-authentication` is removed. In this OSS product configuration, no core product key currently requests the Microsoft auth provider. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
 | Mermaid markdown features | `extensions/mermaid-markdown-features` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
-| Core agent runtime | `@github/copilot`, `@vscode/sandbox-runtime`, `@vscode/copilot-api`, `@anthropic-ai/*`, and transitive-only runtime deps are stripped from the product. | `A001` packaging filter |
+| Core agent runtime | `@github/copilot`, `@vscode/sandbox-runtime`, `@vscode/copilot-api`, `@anthropic-ai/*`, and transitive-only runtime deps are stripped from the product. | `A001` packaging filter + dependency trim |
 | `@microsoft/mxc-sdk` | Removed from `package.json` and regenerated lockfile data, so it is not installed. | structured dependency trim in `scripts/prepare.mjs` |
 | Extension marketplace | `extensionsGallery` and `linkProtectionTrustedDomains` point at Open VSX. | `product-overlay.json` |
 | Agents Window | `src/vs/sessions` and related build targets are removed. | `A001` + `B001` + `rm -rf` |
 | Agent host process | `ElectronAgentHostStarter` is not instantiated. | `B001` |
-| Agent host node runtime | `src/vs/platform/agentHost/node` is removed after its build/runtime entrypoints are disabled; `zod` is dropped with the removed Claude provider backend. | `B002` + dependency trim + `rm -rf` |
+| Agent host node runtime | `src/vs/platform/agentHost/node` is removed after its build/runtime entrypoints are disabled. | `B002` + `rm -rf` |
 | Remote agent hosts | SSH/WSL/tunnel shared-process agent-host services and node implementations are removed. | `B003` + `rm -rf` |
 | Chat core entries | Chat/session/agent-host registrations, entitlement shell, and electron contribution entrypoints are removed or replaced. | `C001` + overrides + `rm -rf` |
 | Copilot chat UX | Copilot settings, quota/setup actions, account/product links, and setup buttons are removed. | `D001` |
@@ -46,9 +46,14 @@ non-AI workbench services:
 as a standalone `node` subprocess (`cli.js`) for agent/MCP shell commands in a
 restricted environment.
 
-The product package is removed by the `A001` filter, including transitive-only deps
-such as `@pondwader/socks5-server` and `shell-quote`. `zod` is removed from the
-dependency graph after the Claude provider backend is deleted.
+The product package is removed from `package.json` and the root lock package by
+`scripts/prepare.mjs`, then guarded again by the `A001` packaging filter. Its
+production-only transitive deps, including `@pondwader/socks5-server`, fall out of
+the production dependency graph with it. `zod` is also removed as a root dependency:
+after the slim removals, remaining non-dev source imports are limited to test MCP
+automation code, while dev-only tooling keeps its own lockfile references.
+`shell-quote` remains in the lockfile for dev tooling but is no longer pulled into
+the packaged production graph by the sandbox runtime.
 
 The source layer that used to reach it is partially retained only where it is shared
 framework code:

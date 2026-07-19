@@ -32,12 +32,27 @@ Useful environment variables:
 - `VSCODE_SOURCE`: alternate prepared source directory passed to
   `npm run source:prepare`; defaults to `vscode`.
 
-Optional local product build:
+Optional local product build, matching GitHub Actions packaging behavior for the
+current host platform:
 
 ```bash
-npm run build:product -- darwin arm64
-npm run postpack -- "../VSCode-darwin-arm64/Code - OSS Slim.app"
+CI=1 SKIP_NPM_INSTALL=1 npm run build:product -- darwin arm64
+npm run postpack -- "VSCode-darwin-arm64/Code - OSS Slim.app"
+VSCODE_ARCH=arm64 npm run audit -- "VSCode-darwin-arm64/Code - OSS Slim.app"
 ```
+
+`CI=1` is important. VS Code's packaging task uses CI-like environment variables
+(`CI`, `BUILD_ARTIFACTSTAGINGDIRECTORY`, or `GITHUB_WORKSPACE`) to strip packaged
+`*.js.map` and `*.css.map` files from `out`, extensions, and production
+dependencies. Without it, a local macOS `.app` can be much larger than the GitHub
+Actions artifact even when the source and patches are identical.
+
+`SKIP_NPM_INSTALL=1` is only safe when `vscode/node_modules` already exists and
+matches the prepared `package-lock.json`. Omit it when refreshing dependencies.
+
+`postpack` is still required after build to match the workflow artifact. It removes
+post-package payloads that only exist inside the final product, currently Chromium
+locale packs except `en*` and `code-tunnel` when present.
 
 Runtime launch check for a local artifact:
 
@@ -50,7 +65,8 @@ Expected signal: `<user-data>/logs/*/window1/renderer.log` exists and includes
 
 ## Patch Layers
 
-Patches are applied by `scripts/prepare.mjs` in alphabetical order.
+Patches under `patches/` are applied by `scripts/prepare.mjs` in filename order.
+This patch set is the core slim/removal baseline.
 
 - **A — build/package graph**: `build/**`, gulpfiles, `buildfile.ts`,
   `build/next`, `lib/extensions`, and `npm/dirs`. This layer decides what is

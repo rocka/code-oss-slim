@@ -1,10 +1,9 @@
 #!/usr/bin/env zx
-import { $, cd, fs, path } from 'zx';
-import { scriptArgs } from './lib/args.mjs';
+import { $, argv, fs, path, cd } from 'zx';
 
 const root = path.resolve(import.meta.dirname, '..');
 const sourceDir = path.join(root, 'vscode');
-const [argTag = ''] = scriptArgs(import.meta.url);
+const [argTag = ''] = argv._;
 const requestedTag = (process.env.VSCODE_UPSTREAM_TAG ?? argTag).trim();
 
 cd(root);

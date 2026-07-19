@@ -1,10 +1,11 @@
 #!/usr/bin/env zx
-import { $, cd, fs, path } from 'zx';
-import { scriptArgs } from './lib/args.mjs';
+import { $, argv, cd, fs, path } from 'zx';
+
+$.verbose = true;
 
 const root = path.resolve(import.meta.dirname, '..');
 const sourceDir = path.join(root, 'vscode');
-const [platform = 'darwin', arch = 'arm64'] = scriptArgs(import.meta.url);
+const [platform = 'darwin', arch = 'arm64'] = argv._;
 
 cd(sourceDir);
 
@@ -26,9 +27,6 @@ if (process.env.SKIP_NPM_INSTALL === '1'
   }
 }
 
-console.log(`== gulp vscode-${platform}-${arch}-min ==`);
 await $`npx gulp ${`vscode-${platform}-${arch}-min`}`;
 
-console.log('build complete.');
 console.log(`Product at: ${path.join(root, `VSCode-${platform}-${arch}`)}/`);
-console.log('gulp writes to buildRoot = parent of the vscode/ clone = the code-oss-slim/ dir');

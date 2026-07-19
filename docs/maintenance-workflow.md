@@ -222,3 +222,6 @@ Code-OSS-Slim-<distributionVersion>-<platform>-<arch>
   `<package.json version>.dev.g<shortSlimCommit>`. Example:
   `1.129.0-slim.1.dev.g68955d5`.
 
+Packaged `product.json` is stamped with the `code-oss-slim` commit through
+`BUILD_SOURCEVERSION`; the pinned upstream VS Code commit remains available as
+the `source:sync` `commit` output.

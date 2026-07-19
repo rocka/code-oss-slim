@@ -9,10 +9,10 @@ Code - OSS distribution maintained as patches, source overrides, product overlay
 The patch set removes bundled Copilot and adjacent built-in AI implementations while
 keeping public extension API shape where core services depend on it.
 
-Current baseline: `microsoft/vscode` `1.129.0`, pinned by the `vscode` submodule.
+Current baseline: `microsoft/vscode` `1.129.1`, pinned by the `vscode` submodule.
 
-Measured size for the current darwin-arm64 artifact, tar-extracted: stock `834 MB`,
-slim `~405 MB`. Treat this as a point-in-time measurement.
+Measured size for the current linux-x64 artifact, tar-extracted: stock `915 MiB`,
+slim `~450 MiB`. Treat this as a point-in-time measurement.
 
 ## Changes
 

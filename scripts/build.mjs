@@ -5,12 +5,12 @@ $.verbose = true;
 
 const root = path.resolve(import.meta.dirname, '..');
 const sourceDir = path.join(root, 'vscode');
-const [platform = 'darwin', arch = 'arm64'] = argv._;
+const [platform = 'linux', arch = 'x64'] = argv._;
 
 cd(sourceDir);
 
 if (!process.env.BUILD_SOURCEVERSION) {
-  process.env.BUILD_SOURCEVERSION = (await $`git rev-parse HEAD`).stdout.trim();
+  process.env.BUILD_SOURCEVERSION = (await $({ cwd: root })`git rev-parse HEAD`).stdout.trim();
   console.log(`== BUILD_SOURCEVERSION ${process.env.BUILD_SOURCEVERSION} ==`);
 }
 

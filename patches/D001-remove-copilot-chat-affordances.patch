@@ -1,5 +1,3 @@
-diff --git a/src/vs/workbench/contrib/chat/browser/actions/chatActions.ts b/src/vs/workbench/contrib/chat/browser/actions/chatActions.ts
-index fa2d3f51..07c51a8b 100644
 --- a/src/vs/workbench/contrib/chat/browser/actions/chatActions.ts
 +++ b/src/vs/workbench/contrib/chat/browser/actions/chatActions.ts
 @@ -5,15 +5,10 @@
@@ -18,7 +16,7 @@ index fa2d3f51..07c51a8b 100644
  import { basename } from '../../../../../base/common/resources.js';
  import { ThemeIcon } from '../../../../../base/common/themables.js';
  import { URI } from '../../../../../base/common/uri.js';
-@@ -32,20 +27,15 @@ import { IInstantiationService, ServicesAccessor } from '../../../../../platform
+@@ -32,22 +27,17 @@ import { IInstantiationService, ServicesAccessor } from '../../../../../platform
  import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
  import { ILogService } from '../../../../../platform/log/common/log.js';
  import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -27,6 +25,8 @@ index fa2d3f51..07c51a8b 100644
 -import { GitHubPaths, IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
  import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 -import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
+ import { IWorkspace, IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
+ import { IAgentHostEnablementService } from '../../../../../platform/agentHost/common/agentHostEnablementService.js';
  import { ActiveEditorContext } from '../../../../common/contextkeys.js';
  import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 -import { ChatEntitlement, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
@@ -39,15 +39,15 @@ index fa2d3f51..07c51a8b 100644
  import { SCMHistoryItemChangeRangeContentProvider, ScmHistoryItemChangeRangeUriFields } from '../../../scm/browser/scmHistoryChatContext.js';
  import { ISCMService } from '../../../scm/common/scm.js';
  import { IChatAgentResult, IChatAgentService } from '../../common/participants/chatAgents.js';
-@@ -60,7 +50,6 @@ import { IChatWidgetHistoryService } from '../../common/widget/chatWidgetHistory
- import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getDefaultNewChatSessionResource, getDefaultNewChatSessionType } from '../../common/constants.js';
+@@ -63,7 +53,6 @@ import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getDefaultNewChatSe
+ import { markPreferredCopilotHarness } from '../../common/chatSessionTypePreference.js';
  import { AICustomizationManagementCommands } from '../aiCustomization/aiCustomizationManagement.js';
  import { ILanguageModelChatSelector, ILanguageModelsService } from '../../common/languageModels.js';
 -import { CopilotUsageExtensionFeatureId } from '../../common/languageModelStats.js';
  import { ILanguageModelToolsConfirmationService } from '../../common/tools/languageModelToolsConfirmationService.js';
  import { ILanguageModelToolsService, IToolData, IToolSet, isToolSet, ToolAndToolSetEnablementMap } from '../../common/tools/languageModelToolsService.js';
  import { ChatViewId, IChatWidget, IChatWidgetService, isIChatViewViewContext } from '../chat.js';
-@@ -93,12 +82,6 @@ export const GENERATE_HOOK_COMMAND_ID = 'workbench.action.chat.generateHook';
+@@ -96,12 +85,6 @@ export const GENERATE_HOOK_COMMAND_ID = 'workbench.action.chat.generateHook';
  export const INSERT_FORK_CONVERSATION_COMMAND_ID = 'workbench.action.chat.insertForkConversationCommand';
  export const INSERT_TROUBLESHOOT_COMMAND_ID = 'workbench.action.chat.insertTroubleshootCommand';
  
@@ -60,7 +60,7 @@ index fa2d3f51..07c51a8b 100644
  export interface IChatViewOpenOptions {
  	/**
  	 * The query for chat.
-@@ -197,8 +180,6 @@ export interface IChatViewOpenRequestEntry {
+@@ -200,8 +183,6 @@ export interface IChatViewOpenRequestEntry {
  
  export const CHAT_CONFIG_MENU_ID = new MenuId('workbench.chat.menu.config');
  
@@ -69,7 +69,7 @@ index fa2d3f51..07c51a8b 100644
  abstract class OpenChatGlobalAction extends Action2 {
  	constructor(overrides: Pick<ICommandPaletteOptions, 'keybinding' | 'title' | 'id' | 'menu'>, private readonly mode?: IChatMode) {
  		super({
-@@ -1142,146 +1123,6 @@ export function registerChatActions() {
+@@ -1145,146 +1126,6 @@ export function registerChatActions() {
  		}
  	});
  
@@ -216,8 +216,6 @@ index fa2d3f51..07c51a8b 100644
  	registerAction2(class ResetTrustedToolsAction extends Action2 {
  		constructor() {
  			super({
-diff --git a/src/vs/workbench/contrib/chat/browser/actions/chatContinueInAction.ts b/src/vs/workbench/contrib/chat/browser/actions/chatContinueInAction.ts
-index 048bc9e8..fa15e5fd 100644
 --- a/src/vs/workbench/contrib/chat/browser/actions/chatContinueInAction.ts
 +++ b/src/vs/workbench/contrib/chat/browser/actions/chatContinueInAction.ts
 @@ -46,7 +46,6 @@ import { IWorkspaceContextService } from '../../../../../platform/workspace/comm
@@ -264,8 +262,6 @@ index 048bc9e8..fa15e5fd 100644
  	protected override renderLabel(element: HTMLElement): IDisposable | null {
  		if (this.location === ActionLocation.Editor) {
  			const view = h('span.action-widget-delegate-label', [
-diff --git a/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatAnonymousRateLimitedPart.ts b/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatAnonymousRateLimitedPart.ts
-index 874e3493..68101bff 100644
 --- a/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatAnonymousRateLimitedPart.ts
 +++ b/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatAnonymousRateLimitedPart.ts
 @@ -4,15 +4,10 @@
@@ -313,8 +309,6 @@ index 874e3493..68101bff 100644
  	}
  
  	hasSameContent(other: IChatRendererContent): boolean {
-diff --git a/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatQuotaExceededPart.ts b/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatQuotaExceededPart.ts
-index 7f3dab0e..f0f1af72 100644
 --- a/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatQuotaExceededPart.ts
 +++ b/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatQuotaExceededPart.ts
 @@ -4,19 +4,12 @@
@@ -379,15 +373,13 @@ index 7f3dab0e..f0f1af72 100644
  	}
  
  	hasSameContent(other: IChatRendererContent): boolean {
-diff --git a/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatTipContentPart.ts b/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatTipContentPart.ts
-index ef2dae06..106b1645 100644
 --- a/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatTipContentPart.ts
 +++ b/src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatTipContentPart.ts
-@@ -17,14 +17,11 @@ import { MenuWorkbenchToolBar } from '../../../../../../platform/actions/browser
+@@ -17,14 +17,12 @@ import { MenuWorkbenchToolBar } from '../../../../../../platform/actions/browser
  import { Action2, IMenuService, MenuId, registerAction2 } from '../../../../../../platform/actions/common/actions.js';
  import { IContextKey, IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
  import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
--import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
+ import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
  import { IInstantiationService, ServicesAccessor } from '../../../../../../platform/instantiation/common/instantiation.js';
  import { IMarkdownRenderer, openLinkFromMarkdown } from '../../../../../../platform/markdown/browser/markdownRenderer.js';
  import { IOpenerService } from '../../../../../../platform/opener/common/opener.js';

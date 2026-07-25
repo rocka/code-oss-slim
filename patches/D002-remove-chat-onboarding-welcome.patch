@@ -1,5 +1,3 @@
-diff --git a/src/vs/workbench/contrib/welcomeAgentSessions/browser/agentSessionsWelcome.ts b/src/vs/workbench/contrib/welcomeAgentSessions/browser/agentSessionsWelcome.ts
-index 888bd75d..73875d92 100644
 --- a/src/vs/workbench/contrib/welcomeAgentSessions/browser/agentSessionsWelcome.ts
 +++ b/src/vs/workbench/contrib/welcomeAgentSessions/browser/agentSessionsWelcome.ts
 @@ -33,7 +33,7 @@ import { SIDE_BAR_FOREGROUND } from '../../../common/theme.js';
@@ -25,8 +23,6 @@ index 888bd75d..73875d92 100644
  			}
  		};
  
-diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/startupPage.ts b/src/vs/workbench/contrib/welcomeGettingStarted/browser/startupPage.ts
-index 777f3ad8..86eded73 100644
 --- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/startupPage.ts
 +++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/startupPage.ts
 @@ -31,10 +31,6 @@ import { IContextKeyService } from '../../../../platform/contextkey/common/conte
@@ -93,8 +89,6 @@ index 777f3ad8..86eded73 100644
  }
  
  function isStartupPageEnabled(configurationService: IConfigurationService, contextService: IWorkspaceContextService, environmentService: IWorkbenchEnvironmentService) {
-diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/common/gettingStartedContent.ts b/src/vs/workbench/contrib/welcomeGettingStarted/common/gettingStartedContent.ts
-index 168a3d01..b0002ab9 100644
 --- a/src/vs/workbench/contrib/welcomeGettingStarted/common/gettingStartedContent.ts
 +++ b/src/vs/workbench/contrib/welcomeGettingStarted/common/gettingStartedContent.ts
 @@ -225,29 +225,6 @@ export const startEntries: GettingStartedStartEntryContent = [

@@ -12,6 +12,7 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
 import { IObservable, observableValue } from '../../../../base/common/observable.js';
 import { IEntitlementsData } from '../../../../base/common/defaultAccount.js';
+import { Lazy } from '../../../../base/common/lazy.js';
 
 export namespace ChatEntitlementContextKeys {
 	export const Setup = {
@@ -195,13 +196,29 @@ export interface IChatEntitlementContextState extends IChatSentiment {
 	readonly copilotTrackingId: string | undefined;
 }
 
+export class ChatEntitlementContext extends Disposable {
+	readonly state: IChatEntitlementContextState = {
+		entitlement: ChatEntitlement.Unresolved,
+		sku: undefined,
+		organisations: undefined,
+		copilotTrackingId: undefined,
+		hidden: true,
+		disabled: true,
+		completed: true,
+	};
+
+	readonly onDidChange: Event<void> = Event.None;
+}
+
 export class ChatEntitlementService extends Disposable implements IChatEntitlementService {
 	declare _serviceBrand: undefined;
+
+	readonly context: Lazy<ChatEntitlementContext> | undefined = undefined;
 
 	private readonly _onDidChangeQuotaRemaining = this._register(new Emitter<void>());
 	readonly onDidChangeQuotaRemaining = this._onDidChangeQuotaRemaining.event;
 	readonly onDidChangeEntitlement: Event<void> = Event.None;
-	readonly entitlementObs = observableValue<ChatEntitlement>(this, ChatEntitlement.Unknown);
+	readonly entitlementObs = observableValue<ChatEntitlement>(this, ChatEntitlement.Unresolved);
 	readonly onDidChangeQuotaExceeded: Event<void> = Event.None;
 	readonly onDidChangeUsageBasedBilling: Event<void> = Event.None;
 	readonly onDidChangeSentiment: Event<void> = Event.None;
@@ -223,7 +240,7 @@ export class ChatEntitlementService extends Disposable implements IChatEntitleme
 		ChatEntitlementContextKeys.hasByokModels.bindTo(contextKeyService).set(false);
 	}
 
-	get entitlement(): ChatEntitlement { return ChatEntitlement.Unknown; }
+	get entitlement(): ChatEntitlement { return ChatEntitlement.Unresolved; }
 	get clientByokEnabled(): boolean { return false; }
 	get hasByokModels(): boolean { return false; }
 	get organisations(): string[] | undefined { return undefined; }

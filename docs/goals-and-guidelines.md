@@ -70,5 +70,5 @@ npm run source:sync
 npm run source:prepare
 ```
 
-Local builds are optional for targeted debugging, but CI remains the build verification
-path for release artifacts.
+Full platform builds run in GitHub Actions. Local builds are optional for targeted
+debugging, but CI remains the build verification path for release artifacts.

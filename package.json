@@ -1,6 +1,6 @@
 {
   "name": "code-oss-slim",
-  "version": "1.129.1-slim.1",
+  "version": "1.130.0-slim.1",
   "private": true,
   "description": "Build scripts for a slim Code - OSS distribution.",
   "type": "module",

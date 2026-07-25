@@ -1,5 +1,3 @@
-diff --git a/src/vs/platform/agentHost/browser/agentHostEnablementService.ts b/src/vs/platform/agentHost/browser/agentHostEnablementService.ts
-index 0d04f5bb..3d9659f5 100644
 --- a/src/vs/platform/agentHost/browser/agentHostEnablementService.ts
 +++ b/src/vs/platform/agentHost/browser/agentHostEnablementService.ts
 @@ -5,7 +5,6 @@
@@ -24,11 +22,9 @@ index 0d04f5bb..3d9659f5 100644
  		AGENT_HOST_ENABLED_CONTEXT_KEY.bindTo(contextKeyService).set(this.enabled);
  	}
  }
-diff --git a/src/vs/platform/agentHost/common/agentHostEnablementService.ts b/src/vs/platform/agentHost/common/agentHostEnablementService.ts
-index 751d5fc1..aec751cd 100644
 --- a/src/vs/platform/agentHost/common/agentHostEnablementService.ts
 +++ b/src/vs/platform/agentHost/common/agentHostEnablementService.ts
-@@ -46,26 +46,6 @@ configurationRegistry.registerConfiguration({
+@@ -46,27 +46,6 @@ configurationRegistry.registerConfiguration({
  			tags: ['experimental', 'advanced'],
  			experiment: { mode: 'startup' },
  		},
@@ -39,23 +35,24 @@ index 751d5fc1..aec751cd 100644
 -			tags: ['experimental'],
 -			experiment: { mode: 'startup' },
 -		},
--		'chat.editor.defaultProvider': {
--			type: 'string',
--			enum: ['local', 'copilotEh', 'copilotAh'],
--			enumDescriptions: [
--				nls.localize('chat.editor.defaultProvider.local', "Use the built-in VS Code local chat harness"),
--				nls.localize('chat.editor.defaultProvider.copilotEh', "Use the Extension Host Copilot CLI"),
--				nls.localize('chat.editor.defaultProvider.copilotAh', "Use the Agent Host Copilot CLI"),
--			],
--			description: nls.localize('chat.editor.defaultProvider', "Controls which provider is used as the default for new editor chat sessions."),
--			default: 'local',
+-		'chat.editor.preferCopilotHarness': {
+-			type: 'boolean',
+-			description: nls.localize('chat.editor.preferCopilotHarness', "When enabled, prefers the Agent Host Copilot CLI for new editor chat sessions. If the local harness is selected, it is replaced with Copilot once."),
+-			default: false,
+-			tags: ['experimental'],
+-			experiment: { mode: 'startup' },
+-		},
+-		'chat.defaultToCopilotHarness': {
+-			type: 'boolean',
+-			markdownDescription: nls.localize('chat.defaultToCopilotHarness', "When enabled, new editor and panel chat sessions default to the Agent Host Copilot CLI instead of the local harness. Requires `#{0}#`.", agentHostEnabledSettingId),
+-			default: false,
 -			tags: ['experimental'],
 -			experiment: { mode: 'startup' },
 -		},
  		'chat.editor.localAgent.enabled': {
  			type: 'boolean',
- 			description: nls.localize('chat.editor.localAgent.enabled', "When enabled, shows the VS Code local chat harness in the chat picker."),
-@@ -73,12 +53,5 @@ configurationRegistry.registerConfiguration({
+ 			description: nls.localize('chat.editor.localAgent.enabled', "When enabled, shows the VS Code local chat harness in the chat picker. This setting is ignored in virtual workspaces, where the local chat harness is always available."),
+@@ -74,12 +53,5 @@ configurationRegistry.registerConfiguration({
  			tags: ['experimental'],
  			experiment: { mode: 'startup' },
  		},
@@ -68,8 +65,6 @@ index 751d5fc1..aec751cd 100644
 -		},
  	}
  });
-diff --git a/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts b/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts
-index 667e3bc8..a56aeeb0 100644
 --- a/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts
 +++ b/src/vs/platform/agentHost/common/otel/agentHostOTelService.ts
 @@ -3,13 +3,19 @@
@@ -103,8 +98,6 @@ index 667e3bc8..a56aeeb0 100644
  
  	/**
  	 * Path of the SQLite span store, or `undefined` when DB mode is off.
-diff --git a/src/vs/server/node/serverServices.ts b/src/vs/server/node/serverServices.ts
-index 6094d429..c8137b8e 100644
 --- a/src/vs/server/node/serverServices.ts
 +++ b/src/vs/server/node/serverServices.ts
 @@ -77,9 +77,7 @@ import { RemoteExtensionsScannerChannel, RemoteExtensionsScannerService } from '
@@ -177,11 +170,9 @@ index 6094d429..c8137b8e 100644
  
  	services.set(IAllowedMcpServersService, new SyncDescriptor(AllowedMcpServersService));
  	services.set(IMcpResourceScannerService, new SyncDescriptor(McpResourceScannerService));
-diff --git a/src/vs/workbench/workbench.web.main.ts b/src/vs/workbench/workbench.web.main.ts
-index cd132e8d..2627c95b 100644
 --- a/src/vs/workbench/workbench.web.main.ts
 +++ b/src/vs/workbench/workbench.web.main.ts
-@@ -102,7 +102,7 @@ import { IMcpGalleryManifestService } from '../platform/mcp/common/mcpGalleryMan
+@@ -103,7 +103,7 @@ import { IMcpGalleryManifestService } from '../platform/mcp/common/mcpGalleryMan
  import { WorkbenchMcpGalleryManifestService } from './services/mcp/browser/mcpGalleryManifestService.js';
  import { UserDataSyncResourceProviderService } from '../platform/userDataSync/common/userDataSyncResourceProvider.js';
  import { IAgentHostService } from '../platform/agentHost/common/agentService.js';
@@ -190,7 +181,7 @@ index cd132e8d..2627c95b 100644
  import { IRemoteAgentHostService, NullRemoteAgentHostService } from '../platform/agentHost/common/remoteAgentHostService.js';
  import { BrowserAgentHostDebugLogsExportService, IAgentHostDebugLogsExportService } from './contrib/chat/browser/actions/exportAgentHostDebugLogsAction.js';
  import '../platform/agentHost/browser/agentHostEnablementService.js';
-@@ -126,7 +126,7 @@ registerSingleton(ILanguagePackService, WebLanguagePacksService, InstantiationTy
+@@ -127,7 +127,7 @@ registerSingleton(ILanguagePackService, WebLanguagePacksService, InstantiationTy
  registerSingleton(IWebContentExtractorService, NullWebContentExtractorService, InstantiationType.Delayed);
  registerSingleton(ISharedWebContentExtractorService, NullSharedWebContentExtractorService, InstantiationType.Delayed);
  registerSingleton(IMcpGalleryManifestService, WorkbenchMcpGalleryManifestService, InstantiationType.Delayed);

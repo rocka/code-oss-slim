@@ -16,6 +16,7 @@ patches/               # slim/removal patches, always git-apply'd
 features/              # product feature patches, applied by default
   0001-*.patch         # distribution default settings
   0002-*.patch         # workbench size customizations
+  0003-*.patch         # Open VSX signature verification
 product-overlay.json   # product.json key overlay
 overrides/             # whole-file source replacements copied during prepare
 scripts/*.mjs          # zx scripts: source:sync, source:prepare, build, postpack, audit
@@ -42,8 +43,8 @@ Useful environment variables:
 - `VSCODE_SOURCE`: alternate prepared source directory passed to
   `npm run source:prepare`; defaults to `vscode`.
 
-Optional local product build, matching GitHub Actions packaging behavior for the
-current host platform:
+Optional local product verification, matching the GitHub Actions packaging
+pipeline for the current host platform:
 
 ```bash
 CI=1 SKIP_NPM_INSTALL=1 npm run build:product -- darwin arm64
@@ -57,8 +58,8 @@ VSCODE_ARCH=arm64 npm run audit -- "VSCode-darwin-arm64/Code - OSS Slim.app"
 dependencies. Without it, a local macOS `.app` can be much larger than the GitHub
 Actions artifact even when the source and patches are identical.
 
-`SKIP_NPM_INSTALL=1` is only safe when `vscode/node_modules` already exists and
-matches the prepared `package-lock.json`. Omit it when refreshing dependencies.
+Use `SKIP_NPM_INSTALL=1` only when `vscode/node_modules` already exists and matches
+the prepared `package-lock.json`. Omit it when refreshing dependencies.
 
 `postpack` is still required after build to match the workflow artifact. It removes
 post-package payloads that only exist inside the final product, currently Chromium
@@ -102,6 +103,29 @@ For a new change, name it by the deepest layer it touches. Keep each modified
 upstream file in one patch where practical; this keeps patches mostly
 order-independent and avoids hidden dependencies between patch files.
 
+Patch files are stored as minimal unified diffs. Keep only file paths
+(`---`/`+++`), hunk headers (`@@`), and hunk lines. Do not keep Git extended
+headers such as `diff --git`, `index <blob>..<blob>`, or ordinary
+`new file mode 100644`; those blob IDs churn whenever the upstream baseline or
+patch context changes, and `scripts/prepare.mjs` applies patches with plain
+`git apply` rather than `--index`.
+
+Generate or refresh patches through the repository scripts instead of redirecting
+raw `git diff` output:
+
+```bash
+npm run patch:export -- --output patches/A001-build-config-remove-ai.patch -- build/buildfile.ts build/gulpfile.reh.ts
+npm run patch:normalize
+npm run patch:check
+```
+
+`patch:export` reads from `VSCODE_SOURCE` or `vscode`, supports `--cached` for
+staged changes, and writes the clean format directly. `patch:normalize` rewrites
+existing `patches/*.patch` and `features/*.patch` into the same format. The
+normalizer refuses binary patches, renames/copies, or non-`100644` mode metadata,
+because those cases carry semantics that cannot be represented by the minimal
+format without a different maintenance mechanism.
+
 ## Feature Patch Set
 
 Patches under `features/` are product features, not part of the core slim/removal
@@ -115,11 +139,25 @@ format-patch` output:
 ```text
 features/0001-add-slim-defaults-contribution.patch
 features/0002-add-size-customizations.patch
+features/0003-add-open-vsx-signature-verification.patch
 ```
 
 Use this area for intentional product behavior additions such as distribution
 default settings or theme/UX capabilities. If a change is required to remove or
 neutralize built-in AI code, keep it in `patches/` instead.
+
+`features/0003-add-open-vsx-signature-verification.patch` adds a small delegation
+from the upstream extension signature service to a standalone Open VSX verifier.
+The signature archive shape chooses the verifier: `.signature.sig` uses the Open
+VSX verifier, while `.signature.p7s` continues to use the Microsoft/vsce-sign
+path. Because real Open VSX sigzip archives can include an empty `.signature.p7s`
+compatibility marker, `.signature.sig` must take precedence when both entries
+exist. Open VSX public-key resolution still derives the registry base URL from an
+OpenVSX-compatible `extensionsGallery.serviceUrl`, which keeps self-hosted
+OpenVSX-compatible registries possible without hard-coding `open-vsx.org`. The
+Open VSX path uses local Node crypto and existing VS Code request/zip helpers; it
+intentionally does not add `node-ovsx-sign`, `@vscode/vsce`, or
+`@vscode/vsce-sign` as dependencies.
 
 ## Patch, Script, Overlay, Or Override
 
@@ -216,11 +254,11 @@ Code-OSS-Slim-<distributionVersion>-<platform>-<arch>
 
 - The root `package.json` version is the distribution base version. For a formal
   release, tag the same commit as `<package.json version>`. Example:
-  `package.json` version `1.129.0-slim.1` plus tag `1.129.0-slim.1` produces
-  distribution version `1.129.0-slim.1`.
+  `package.json` version `1.129.1-slim.1` plus tag `1.129.1-slim.1` produces
+  distribution version `1.129.1-slim.1`.
 - Otherwise, CI artifacts are development builds named
   `<package.json version>.dev.g<shortSlimCommit>`. Example:
-  `1.129.0-slim.1.dev.g68955d5`.
+  `1.129.1-slim.1.dev.g68955d5`.
 
 Packaged `product.json` is stamped with the `code-oss-slim` commit through
 `BUILD_SOURCEVERSION`; the pinned upstream VS Code commit remains available as

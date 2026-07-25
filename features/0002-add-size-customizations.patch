@@ -1,5 +1,3 @@
-diff --git a/src/vs/base/browser/ui/button/button.css b/src/vs/base/browser/ui/button/button.css
-index f8f02ab615..c6665def9a 100644
 --- a/src/vs/base/browser/ui/button/button.css
 +++ b/src/vs/base/browser/ui/button/button.css
 @@ -8,7 +8,7 @@
@@ -29,8 +27,6 @@ index f8f02ab615..c6665def9a 100644
  }
  
  .monaco-description-button {
-diff --git a/src/vs/base/browser/ui/inputbox/inputBox.css b/src/vs/base/browser/ui/inputbox/inputBox.css
-index dc5e637f6e..212e27b6c1 100644
 --- a/src/vs/base/browser/ui/inputbox/inputBox.css
 +++ b/src/vs/base/browser/ui/inputbox/inputBox.css
 @@ -8,7 +8,7 @@
@@ -42,8 +38,6 @@ index dc5e637f6e..212e27b6c1 100644
  
  	/* Customizable */
  	font-size: inherit;
-diff --git a/src/vs/editor/browser/viewParts/selections/selections.css b/src/vs/editor/browser/viewParts/selections/selections.css
-index bf9cf40272..02cf4a80ac 100644
 --- a/src/vs/editor/browser/viewParts/selections/selections.css
 +++ b/src/vs/editor/browser/viewParts/selections/selections.css
 @@ -19,10 +19,10 @@
@@ -61,8 +55,6 @@ index bf9cf40272..02cf4a80ac 100644
  
  .monaco-editor.hc-black .top-left-radius		{ border-top-left-radius: 0; }
  .monaco-editor.hc-black .bottom-left-radius		{ border-bottom-left-radius: 0; }
-diff --git a/src/vs/platform/quickinput/browser/media/quickInput.css b/src/vs/platform/quickinput/browser/media/quickInput.css
-index d6403f12e6..f48f0255f6 100644
 --- a/src/vs/platform/quickinput/browser/media/quickInput.css
 +++ b/src/vs/platform/quickinput/browser/media/quickInput.css
 @@ -218,7 +218,7 @@
@@ -74,8 +66,6 @@ index d6403f12e6..f48f0255f6 100644
  }
  
  .quick-input-list .monaco-list-row[data-index="0"] .quick-input-list-entry.quick-input-list-separator-border {
-diff --git a/src/vs/platform/theme/common/sizeUtils.ts b/src/vs/platform/theme/common/sizeUtils.ts
-index 0ac56dbca0..bfe2ec9b19 100644
 --- a/src/vs/platform/theme/common/sizeUtils.ts
 +++ b/src/vs/platform/theme/common/sizeUtils.ts
 @@ -19,7 +19,7 @@ export type SizeIdentifier = string;
@@ -103,8 +93,6 @@ index 0ac56dbca0..bfe2ec9b19 100644
  			};
  
  		if (deprecationMessage) {
-diff --git a/src/vs/platform/theme/common/sizes/baseSizes.ts b/src/vs/platform/theme/common/sizes/baseSizes.ts
-index bb583270dd..f20236fdd4 100644
 --- a/src/vs/platform/theme/common/sizes/baseSizes.ts
 +++ b/src/vs/platform/theme/common/sizes/baseSizes.ts
 @@ -112,6 +112,14 @@ export const cornerRadiusCircle = registerSize('cornerRadius.circle',
@@ -122,8 +110,6 @@ index bb583270dd..f20236fdd4 100644
  // ------ Stroke Thickness
  
  export const strokeThickness = registerSize('strokeThickness',
-diff --git a/src/vs/platform/theme/test/common/sizeRegistry.test.ts b/src/vs/platform/theme/test/common/sizeRegistry.test.ts
-index eb2138790b..d6e04beb98 100644
 --- a/src/vs/platform/theme/test/common/sizeRegistry.test.ts
 +++ b/src/vs/platform/theme/test/common/sizeRegistry.test.ts
 @@ -6,8 +6,10 @@
@@ -192,8 +178,6 @@ index eb2138790b..d6e04beb98 100644
  		assert.strictEqual(id, 'test.allThemes');
  
  		const sizes = getSizeRegistry().getSizes();
-diff --git a/src/vs/workbench/contrib/codeEditor/browser/suggestEnabledInput/suggestEnabledInput.css b/src/vs/workbench/contrib/codeEditor/browser/suggestEnabledInput/suggestEnabledInput.css
-index 7b5530e7fa..e36998940c 100644
 --- a/src/vs/workbench/contrib/codeEditor/browser/suggestEnabledInput/suggestEnabledInput.css
 +++ b/src/vs/workbench/contrib/codeEditor/browser/suggestEnabledInput/suggestEnabledInput.css
 @@ -5,7 +5,7 @@
@@ -205,8 +189,6 @@ index 7b5530e7fa..e36998940c 100644
  }
  
  .suggest-input-container .monaco-editor-background,
-diff --git a/src/vs/workbench/contrib/extensions/browser/media/extensionEditor.css b/src/vs/workbench/contrib/extensions/browser/media/extensionEditor.css
-index 7b5cb760b3..cb5ac7d134 100644
 --- a/src/vs/workbench/contrib/extensions/browser/media/extensionEditor.css
 +++ b/src/vs/workbench/contrib/extensions/browser/media/extensionEditor.css
 @@ -268,17 +268,17 @@
@@ -230,8 +212,6 @@ index 7b5cb760b3..cb5ac7d134 100644
  	padding: 0 2px;
  }
  
-diff --git a/src/vs/workbench/contrib/scm/browser/media/scm.css b/src/vs/workbench/contrib/scm/browser/media/scm.css
-index 408b771f84..a47a1f9ded 100644
 --- a/src/vs/workbench/contrib/scm/browser/media/scm.css
 +++ b/src/vs/workbench/contrib/scm/browser/media/scm.css
 @@ -379,11 +379,11 @@
@@ -257,8 +237,6 @@ index 408b771f84..a47a1f9ded 100644
  }
  
  .scm-view .button-container {
-diff --git a/src/vs/workbench/contrib/webview/browser/themeing.ts b/src/vs/workbench/contrib/webview/browser/themeing.ts
-index fd4af39d74..b96e5fcb0a 100644
 --- a/src/vs/workbench/contrib/webview/browser/themeing.ts
 +++ b/src/vs/workbench/contrib/webview/browser/themeing.ts
 @@ -10,7 +10,7 @@ import { IEditorOptions, EditorFontLigatures } from '../../../../editor/common/c
@@ -307,8 +285,6 @@ index fd4af39d74..b96e5fcb0a 100644
  enum ApiThemeClassName {
  	light = 'vscode-light',
  	dark = 'vscode-dark',
-diff --git a/src/vs/workbench/services/themes/browser/colorThemeCss.ts b/src/vs/workbench/services/themes/browser/colorThemeCss.ts
-index 0d597784a9..b33c13ff7e 100644
 --- a/src/vs/workbench/services/themes/browser/colorThemeCss.ts
 +++ b/src/vs/workbench/services/themes/browser/colorThemeCss.ts
 @@ -5,7 +5,7 @@
@@ -381,8 +357,6 @@ index 0d597784a9..b33c13ff7e 100644
  /**
   * A typed wrapper for CSS content
   */
-diff --git a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
-index 44f587aeb6..00b47e7c44 100644
 --- a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
 +++ b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
 @@ -361,6 +361,10 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
@@ -396,8 +370,6 @@ index 44f587aeb6..00b47e7c44 100644
  				if (e.affectsConfiguration(ThemeSettings.TOKEN_COLOR_CUSTOMIZATIONS)) {
  					this.currentColorTheme.setCustomTokenColors(this.settings.tokenColorCustomizations);
  					hasColorChanges = true;
-diff --git a/src/vs/workbench/services/themes/common/colorThemeData.ts b/src/vs/workbench/services/themes/common/colorThemeData.ts
-index 314dac4411..b9ccd06dc2 100644
 --- a/src/vs/workbench/services/themes/common/colorThemeData.ts
 +++ b/src/vs/workbench/services/themes/common/colorThemeData.ts
 @@ -6,12 +6,13 @@
@@ -515,8 +487,6 @@ index 314dac4411..b9ccd06dc2 100644
  	public setCustomTokenColors(customTokenColors: ITokenColorCustomizations) {
  		this.customTokenColors = [];
  		this.customSemanticHighlightingDeprecated = undefined;
-diff --git a/src/vs/workbench/services/themes/common/themeConfiguration.ts b/src/vs/workbench/services/themes/common/themeConfiguration.ts
-index 4e2a83c10d..582c5aba05 100644
 --- a/src/vs/workbench/services/themes/common/themeConfiguration.ts
 +++ b/src/vs/workbench/services/themes/common/themeConfiguration.ts
 @@ -11,8 +11,9 @@ import { IConfigurationRegistry, Extensions as ConfigurationExtensions, IConfigu
@@ -595,8 +565,6 @@ index 4e2a83c10d..582c5aba05 100644
  	public get tokenColorCustomizations(): ITokenColorCustomizations {
  		const tokenColorCustomization = this.configurationService.getValue<ITokenColorCustomizations>(ThemeSettings.TOKEN_COLOR_CUSTOMIZATIONS) || {};
  		const textMateRules = tokenColorCustomization.textMateRules;
-diff --git a/src/vs/workbench/services/themes/common/workbenchThemeService.ts b/src/vs/workbench/services/themes/common/workbenchThemeService.ts
-index 88deb0af32..602649c38b 100644
 --- a/src/vs/workbench/services/themes/common/workbenchThemeService.ts
 +++ b/src/vs/workbench/services/themes/common/workbenchThemeService.ts
 @@ -25,6 +25,7 @@ export enum ThemeSettings {

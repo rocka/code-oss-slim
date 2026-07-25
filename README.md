@@ -4,12 +4,12 @@
 # code-oss-slim
 
 Code - OSS distribution maintained as patches, source overrides, product overlays, and
-[zx](https://github.com/google/zx) scripts against a pinned upstream submodule.
+[`zx`](https://github.com/google/zx) scripts against a pinned upstream submodule.
 
 The patch set removes bundled Copilot and adjacent built-in AI implementations while
 keeping public extension API shape where core services depend on it.
 
-Current baseline: `microsoft/vscode` `1.129.1`, pinned by the `vscode` submodule.
+Current baseline: `microsoft/vscode` `1.130.0`, pinned by the `vscode` submodule.
 
 Measured size for the current linux-x64 artifact, tar-extracted: stock `915 MiB`,
 slim `~450 MiB`. Treat this as a point-in-time measurement.
@@ -26,6 +26,8 @@ slim `~450 MiB`. Treat this as a point-in-time measurement.
   extension APIs or non-AI workbench services.
 - Uses Open VSX as the extension gallery, with Open VSX signature verification
   derived from the configured product gallery endpoint.
+- Provides a small `vsda` compatibility package so Microsoft extensions that only
+  check VS Code authenticity can run in this OSS distribution.
 
 ## Local Flow
 
@@ -36,6 +38,12 @@ npm ci
 npm run source:sync
 npm run source:prepare
 ```
+
+Product feature patches under `features/` are applied by default. To prepare only
+the slim/removal baseline, run `npm run source:prepare -- --no-features`.
+
+Local work usually stops after `source:prepare`. Full platform builds run in GitHub
+Actions.
 
 ## Documentation
 

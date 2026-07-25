@@ -1,8 +1,6 @@
-diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
-index 3823d3ff..d5878c90 100644
 --- a/src/vs/code/electron-main/app.ts
 +++ b/src/vs/code/electron-main/app.ts
-@@ -127,8 +127,6 @@ import { ipcUtilityProcessWorkerChannelName } from '../../platform/utilityProces
+@@ -128,8 +128,6 @@ import { ipcUtilityProcessWorkerChannelName } from '../../platform/utilityProces
  import { ILocalPtyService, LocalReconnectConstants, TerminalIpcChannels, TerminalSettingId } from '../../platform/terminal/common/terminal.js';
  import { ElectronPtyHostStarter } from '../../platform/terminal/electron-main/electronPtyHostStarter.js';
  import { PtyHostService } from '../../platform/terminal/node/ptyHostService.js';
@@ -11,7 +9,7 @@ index 3823d3ff..d5878c90 100644
  import { NODE_REMOTE_RESOURCE_CHANNEL_NAME, NODE_REMOTE_RESOURCE_IPC_METHOD_NAME, NodeRemoteResourceResponse, NodeRemoteResourceRouter } from '../../platform/remote/common/electronRemoteResources.js';
  import { Lazy } from '../../base/common/lazy.js';
  import { IAuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/electron-main/auxiliaryWindows.js';
-@@ -1025,11 +1023,6 @@ export class CodeApplication extends Disposable {
+@@ -1086,11 +1084,6 @@ export class CodeApplication extends Disposable {
  
  				window?.focus(); // this should help ensuring that the right window gets focus when multiple are opened
  
@@ -23,7 +21,7 @@ index 3823d3ff..d5878c90 100644
  				return true;
  			}
  		}
-@@ -1171,15 +1164,6 @@ export class CodeApplication extends Disposable {
+@@ -1232,15 +1225,6 @@ export class CodeApplication extends Disposable {
  		services.set(ILocalPtyService, ptyHostService);
  
  		// Agent Host
@@ -39,7 +37,7 @@ index 3823d3ff..d5878c90 100644
  
  		// External terminal
  		if (isWindows) {
-@@ -1399,14 +1383,6 @@ export class CodeApplication extends Disposable {
+@@ -1460,14 +1444,6 @@ export class CodeApplication extends Disposable {
  		const context = isLaunchedFromCli(process.env) ? OpenContext.CLI : OpenContext.DESKTOP;
  		const args = this.environmentMainService.args;
  
@@ -54,8 +52,6 @@ index 3823d3ff..d5878c90 100644
  
  		// Then check for windows from protocol links to open
  		if (initialProtocolUrls) {
-diff --git a/src/vs/platform/native/electron-main/nativeHostMainService.ts b/src/vs/platform/native/electron-main/nativeHostMainService.ts
-index 13ee6139..d76c632d 100644
 --- a/src/vs/platform/native/electron-main/nativeHostMainService.ts
 +++ b/src/vs/platform/native/electron-main/nativeHostMainService.ts
 @@ -297,14 +297,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
@@ -73,11 +69,9 @@ index 13ee6139..d76c632d 100644
  		}
  	}
  
-diff --git a/src/vs/platform/sandbox/node/sandboxHelper.ts b/src/vs/platform/sandbox/node/sandboxHelper.ts
-index 8d6a8010..e81b0fa6 100644
 --- a/src/vs/platform/sandbox/node/sandboxHelper.ts
 +++ b/src/vs/platform/sandbox/node/sandboxHelper.ts
-@@ -58,7 +58,8 @@ export class SandboxHelperService implements ISandboxHelperService {
+@@ -98,7 +98,8 @@ export class SandboxHelperService implements ISandboxHelperService {
  			return undefined;
  		}
  
@@ -87,7 +81,7 @@ index 8d6a8010..e81b0fa6 100644
  		const availableToolsPolicy = getAvailableToolsPolicy(process.env, { containerType: 'processcontainer' });
  		const userProfilePolicy = getUserProfilePolicy();
  		const temporaryFilesPolicy = getTemporaryFilesPolicy(process.env);
-@@ -106,7 +107,8 @@ export class SandboxHelperService implements ISandboxHelperService {
+@@ -146,7 +147,8 @@ export class SandboxHelperService implements ISandboxHelperService {
  			return undefined;
  		}
  
@@ -97,8 +91,6 @@ index 8d6a8010..e81b0fa6 100644
  		return buildSandboxPayload(commandLine, policy, workingDirectory, containerName, containment);
  	}
  
-diff --git a/src/vs/platform/windows/electron-main/windowImpl.ts b/src/vs/platform/windows/electron-main/windowImpl.ts
-index 5dedaecb..50017d10 100644
 --- a/src/vs/platform/windows/electron-main/windowImpl.ts
 +++ b/src/vs/platform/windows/electron-main/windowImpl.ts
 @@ -1210,8 +1210,6 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
@@ -110,8 +102,6 @@ index 5dedaecb..50017d10 100644
  		} else {
  			windowUrl = FileAccess.asBrowserUri(`vs/code/electron-browser/workbench/workbench${this.environmentMainService.isBuilt ? '' : '-dev'}.html`).toString(true);
  		}
-diff --git a/src/vs/platform/windows/electron-main/windowsMainService.ts b/src/vs/platform/windows/electron-main/windowsMainService.ts
-index aa4b8cad..b92cc72a 100644
 --- a/src/vs/platform/windows/electron-main/windowsMainService.ts
 +++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
 @@ -58,7 +58,6 @@ import { IAuxiliaryWindowsMainService } from '../../auxiliaryWindow/electron-mai
@@ -215,25 +205,19 @@ index aa4b8cad..b92cc72a 100644
  	private async doOpen(
  		openConfig: IOpenConfiguration,
  		workspacesToOpen: IWorkspacePathToOpen[],
-diff --git a/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts b/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts
-index 384efead..78b7bec6 100644
 --- a/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts
 +++ b/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts
-@@ -14,7 +14,7 @@ import { IAgentHostConnectionsService, IAgentHostSessionResolution, LOCAL_AGENT_
- import { getEffectiveAgents } from '../../../../../../platform/agentHost/common/customAgents.js';
- import { type IAgentSubscription } from '../../../../../../platform/agentHost/common/state/agentSubscription.js';
- import { ActionType } from '../../../../../../platform/agentHost/common/state/protocol/actions.js';
--import { CustomizationType, McpServerCustomization, McpServerStatus, type Customization, type RootConfigState, type SessionState } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
-+import { CustomizationType, McpServerCustomization, McpServerStatus, type McpServerState, type Customization, type RootConfigState, type SessionState } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
- import { AgentCustomization, ROOT_STATE_URI, StateComponents } from '../../../../../../platform/agentHost/common/state/sessionState.js';
- import { InstantiationType, registerSingleton } from '../../../../../../platform/instantiation/common/extensions.js';
- import { createDecorator, IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
-@@ -23,9 +23,22 @@ import { ILogService } from '../../../../../../platform/log/common/log.js';
+@@ -27,7 +27,6 @@ import { localize } from '../../../../../../nls.js';
  import { IChatService } from '../../../common/chatService/chatService.js';
  import { isUntitledChatSession } from '../../../common/model/chatUri.js';
  import { IAgentHostUntitledProvisionalSessionService } from './agentHostUntitledProvisionalSessionService.js';
 -import { IAgentHostMcpServer } from '../../../../../../sessions/common/agentHostSessionsProvider.js';
  import { resolveMcpServerAuthentication, agentHostMcpServerId } from './agentHostAuth.js';
+ import { IOutputService } from '../../../../../services/output/common/output.js';
+
+@@ -39,6 +38,20 @@ interface IMcpServerTrackingEntry {
+ 	readonly durableState: ContributionEnablementState;
+ }
  
 +export interface IAgentHostMcpServer {
 +	readonly id: string;
@@ -252,8 +236,6 @@ index 384efead..78b7bec6 100644
  export const IAgentHostCustomizationService = createDecorator<IAgentHostCustomizationService>('agentHostCustomizationService');
  
  export interface IAgentHostCustomizationService {
-diff --git a/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css b/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css
-index 18614e6c..688745fa 100644
 --- a/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css
 +++ b/src/vs/workbench/contrib/chat/electron-browser/agentSessions/media/openInAgents.css
 @@ -20,7 +20,6 @@
@@ -264,11 +246,9 @@ index 18614e6c..688745fa 100644
  	background-repeat: no-repeat;
  	background-position: center center;
  	background-size: contain;
-diff --git a/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts b/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
-index c1a71e9e..206c800a 100644
 --- a/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
 +++ b/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
-@@ -80,7 +80,7 @@ import { type ContextKeyValue } from '../../../../../../platform/contextkey/comm
+@@ -83,7 +83,7 @@ import { type ContextKeyValue } from '../../../../../../platform/contextkey/comm
  import { IAgentHostActiveClientService } from '../../../browser/agentSessions/agentHost/agentHostActiveClientService.js';
  import { SyncedCustomizationBundler } from '../../../browser/agentSessions/agentHost/syncedCustomizationBundler.js';
  import { IAgentHostCustomizationService, NullAgentHostCustomizationService } from '../../../browser/agentSessions/agentHost/agentHostCustomizationService.js';
@@ -277,8 +257,6 @@ index c1a71e9e..206c800a 100644
  import { ILanguageModelToolsService, ToolDataSource } from '../../../common/tools/languageModelToolsService.js';
  import { IPromptsService } from '../../../common/promptSyntax/service/promptsService.js';
  import { IChatWidgetService } from '../../../browser/chat.js';
-diff --git a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
-index 6964adfc..ebc5b524 100644
 --- a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
 +++ b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
 @@ -94,15 +94,7 @@ import { IAnyWorkspaceIdentifier } from '../../../../platform/workspace/common/w
@@ -297,7 +275,7 @@ index 6964adfc..ebc5b524 100644
  import { constObservable } from '../../../../base/common/observable.js';
  
  // Editor
-@@ -590,35 +582,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+@@ -607,35 +599,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
  
  	define(ITextModelService, FixtureTextModelService);
  
@@ -333,7 +311,7 @@ index 6964adfc..ebc5b524 100644
  
  	definePartialInstance(IChatEditingService, {
  		_serviceBrand: undefined,
-@@ -627,23 +590,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+@@ -644,23 +607,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
  		getEditingSession: () => undefined,
  	});
  
@@ -357,8 +335,6 @@ index 6964adfc..ebc5b524 100644
  
  	// Allow additional services to override defaults
  	options?.additionalServices?.({
-diff --git a/src/vs/workbench/workbench.common.main.ts b/src/vs/workbench/workbench.common.main.ts
-index 2683132b..83bb6150 100644
 --- a/src/vs/workbench/workbench.common.main.ts
 +++ b/src/vs/workbench/workbench.common.main.ts
 @@ -11,13 +11,7 @@ import './api/browser/extensionHost.contribution.js';
@@ -375,7 +351,7 @@ index 2683132b..83bb6150 100644
  
  //#endregion
  
-@@ -229,7 +224,6 @@ import './contrib/chat/browser/chat.view.contribution.js';
+@@ -232,7 +226,6 @@ import './contrib/chat/browser/chat.view.contribution.js';
  import './contrib/inlineChat/browser/inlineChat.contribution.js';
  
  // Copilot Voice
@@ -383,7 +359,7 @@ index 2683132b..83bb6150 100644
  import './contrib/mcp/browser/mcp.contribution.js';
  import './contrib/mcp/browser/mcp.view.contribution.js';
  import './contrib/chat/browser/chatSessions/chatSessions.contribution.js';
-@@ -391,7 +385,6 @@ import './contrib/welcomeViews/common/viewsWelcome.contribution.js';
+@@ -394,7 +387,6 @@ import './contrib/welcomeViews/common/viewsWelcome.contribution.js';
  import './contrib/welcomeViews/common/newFile.contribution.js';
  
  // Welcome Onboarding

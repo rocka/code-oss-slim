@@ -27,6 +27,13 @@ if (process.env.SKIP_NPM_INSTALL === '1'
   }
 }
 
-await $`npx gulp ${`vscode-${platform}-${arch}-min`}`;
+console.log('== mixin distro npm dependencies ==');
+await $`node build/azure-pipelines/distro/mixin-npm.ts`;
+
+console.log('== compile core-ci ==');
+await $`npm run gulp core-ci`;
+
+console.log(`== package vscode-${platform}-${arch}-min-ci ==`);
+await $`npm run gulp ${`vscode-${platform}-${arch}-min-ci`}`;
 
 console.log(`Product at: ${path.join(root, `VSCode-${platform}-${arch}`)}/`);

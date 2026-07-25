@@ -32,6 +32,7 @@ const removedPaths = [
   'src/vs/workbench/contrib/chat/test/browser/chatStatusDashboard.test.ts',
   'src/vs/workbench/contrib/chat/test/browser/chatQuotaNotification.integrationTest.ts',
   'src/vs/workbench/contrib/chat/test/browser/chatQuotaNotification.test.ts',
+  'src/vs/workbench/contrib/chat/test/browser/chatQuotaExceededPart.test.ts',
   'src/vs/workbench/contrib/chat/browser/chatSetup',
   'src/vs/workbench/contrib/chat/test/browser/chatSetup',
   'src/vs/workbench/contrib/chat/test/common/constants.test.ts',
@@ -105,6 +106,13 @@ const removedPaths = [
   'src/vs/workbench/contrib/chat/electron-browser/builtInTools',
   'src/vs/workbench/contrib/chat/test/electron-browser/actions/voiceChatActions.test.ts',
   'src/vs/workbench/contrib/chat/test/electron-browser/tools/builtinTools/fetchPageTool.test.ts',
+
+  // On-device chat dictation / local speech-to-text runtime.
+  'build/npm/stubs/sharp',
+  'src/vs/platform/localTranscription',
+  'src/vs/workbench/services/localTranscription',
+  'src/vs/workbench/contrib/chat/browser/actions/chatSpeechToTextActions.ts',
+  'src/vs/workbench/contrib/chat/browser/speechToText',
 ];
 
 async function main() {
@@ -201,9 +209,11 @@ async function trimPackageDependencies() {
     '@anthropic-ai/sdk',
     '@github/copilot',
     '@github/copilot-sdk',
+    '@huggingface/transformers',
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
     '@vscode/sandbox-runtime',
+    'onnxruntime-node',
     'zod',
   ]);
   const removeLockPackages = new Set([
@@ -211,20 +221,41 @@ async function trimPackageDependencies() {
     '@anthropic-ai/sdk',
     '@github/copilot',
     '@github/copilot-sdk',
+    '@huggingface/jinja',
+    '@huggingface/tokenizers',
+    '@huggingface/transformers',
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
     '@vscode/sandbox-runtime',
+    'flatbuffers',
+    'onnxruntime-common',
+    'onnxruntime-node',
+    'onnxruntime-web',
+    'protobufjs',
+    'sharp',
   ]);
   const removeLockPackagePrefixes = [
     'node_modules/@anthropic-ai/claude-agent-sdk-',
     'node_modules/@github/copilot-',
+    'node_modules/@huggingface/',
+    'node_modules/@protobufjs/',
     'node_modules/@vscode/sandbox-runtime/',
+    'node_modules/onnxruntime-web/',
   ];
+  const removePackageOverrides = new Set([
+    'sharp',
+  ]);
+  const removeAllowScripts = new Set([
+    'onnxruntime-node@1.24.3',
+    'protobufjs@7.6.5',
+  ]);
 
   const packageJson = await fs.readJson(packagePath);
   for (const section of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     removeKeys(packageJson[section], removeDeps);
   }
+  removeKeys(packageJson.overrides, removePackageOverrides);
+  removeKeys(packageJson.allowScripts, removeAllowScripts);
   await fs.writeJson(packagePath, packageJson, { spaces: 2 });
 
   const lockJson = await fs.readJson(lockPath);

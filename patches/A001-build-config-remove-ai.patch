@@ -1,10 +1,8 @@
-diff --git a/build/buildfile.ts b/build/buildfile.ts
-index 8920d123..48c65fd1 100644
 --- a/build/buildfile.ts
 +++ b/build/buildfile.ts
-@@ -24,16 +24,12 @@ export const workbenchDesktop = [
- 	createModuleDescription('vs/workbench/contrib/debug/node/telemetryApp'),
+@@ -25,16 +25,12 @@ export const workbenchDesktop = [
  	createModuleDescription('vs/platform/files/node/watcher/watcherMain'),
+ 	createModuleDescription('vs/platform/localTranscription/node/localTranscriptionMain'),
  	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
 -	createModuleDescription('vs/platform/agentHost/node/agentHostMain'),
 -	createModuleDescription('vs/platform/agentHost/node/diffWorkerMain'),
@@ -19,7 +17,7 @@ index 8920d123..48c65fd1 100644
  
  export const keyboardMaps = [
  	createModuleDescription('vs/workbench/services/keybinding/browser/keyboardLayouts/layout.contribution.linux'),
-@@ -47,7 +43,6 @@ export const code = [
+@@ -48,7 +44,6 @@ export const code = [
  	createModuleDescription('vs/code/node/cliProcessMain'),
  	createModuleDescription('vs/code/electron-utility/sharedProcess/sharedProcessMain'),
  	createModuleDescription('vs/code/electron-browser/workbench/workbench'),
@@ -27,7 +25,7 @@ index 8920d123..48c65fd1 100644
  ];
  
  export const codeWeb = createModuleDescription('vs/code/browser/workbench/workbench');
-@@ -58,8 +53,6 @@ export const codeServer = [
+@@ -59,8 +54,6 @@ export const codeServer = [
  	createModuleDescription('vs/workbench/api/node/extensionHostProcess'),
  	createModuleDescription('vs/platform/files/node/watcher/watcherMain'),
  	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
@@ -36,7 +34,7 @@ index 8920d123..48c65fd1 100644
  ];
  
  export const entrypoint = createModuleDescription;
-@@ -75,7 +68,6 @@ const buildfile = {
+@@ -76,7 +69,6 @@ const buildfile = {
  	workerBackgroundTokenization,
  	workbenchDesktop,
  	workbenchWeb,
@@ -44,8 +42,6 @@ index 8920d123..48c65fd1 100644
  	keyboardMaps,
  	code,
  	codeWeb,
-diff --git a/build/gulpfile.extensions.ts b/build/gulpfile.extensions.ts
-index dafca7f2..f2183f1b 100644
 --- a/build/gulpfile.extensions.ts
 +++ b/build/gulpfile.extensions.ts
 @@ -74,9 +74,7 @@ const compilations = [
@@ -58,11 +54,78 @@ index dafca7f2..f2183f1b 100644
  	'extensions/notebook-renderers/tsconfig.json',
  	'extensions/npm/tsconfig.json',
  	'extensions/php-language-features/tsconfig.json',
-diff --git a/build/gulpfile.vscode.ts b/build/gulpfile.vscode.ts
-index f3669ff6..1f3568ee 100644
+--- a/build/gulpfile.reh.ts
++++ b/build/gulpfile.reh.ts
+@@ -23,7 +23,7 @@ import glob from 'glob';
+ import { promisify } from 'util';
+ import rceditCallback from 'rcedit';
+ import { compileBuildWithManglingTask } from './gulpfile.compile.ts';
+-import { cleanExtensionsBuildTask, compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileExtensionMediaBuildTask, compileCopilotExtensionBuildTask } from './gulpfile.extensions.ts';
++import { cleanExtensionsBuildTask, compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileExtensionMediaBuildTask } from './gulpfile.extensions.ts';
+ import { vscodeWebResourceIncludes, createVSCodeWebFileContentMapper } from './gulpfile.vscode.web.ts';
+ import * as cp from 'child_process';
+ import crypto from 'crypto';
+@@ -31,7 +31,7 @@ import log from 'fancy-log';
+ import buildfile from './buildfile.ts';
+ import { fetchUrls } from './lib/fetch.ts';
+ import { downloadFeedPackage } from './lib/azureFeed.ts';
+-import { ensureCopilotPlatformPackage, getCopilotExcludeFilter, getCopilotRuntimePrebuildFiles, getCopilotTgrepExcludeFilter, getMxcExcludeFilter, getRipgrepExcludeFilter, prepareBuiltInCopilotRipgrepShim } from './lib/copilot.ts';
++import { getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
+ import { readAgentSdkResults } from './agent-sdk/common.ts';
+ 
+ 
+@@ -442,11 +442,8 @@ function packageTask(type: string, platform: string, arch: string, sourceFolderN
+ 			.pipe(filter(['**', '!**/package-lock.json', '!**/*.{js,css}.map']))
+ 			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, '.moduleignore')))
+ 			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, `.moduleignore.${process.platform}`)));
+-		ensureCopilotPlatformPackage(platform, arch, 'remote/node_modules');
+-		const copilotRuntimePrebuilds = gulp.src(getCopilotRuntimePrebuildFiles(platform, arch, 'remote/node_modules'), { base: 'remote', dot: true, allowEmpty: true });
+-		const deps = es.merge(cleanedDeps, copilotRuntimePrebuilds)
+-			.pipe(filter(getCopilotExcludeFilter(platform, arch)))
+-			.pipe(filter(getCopilotTgrepExcludeFilter(platform, arch)))
++		const deps = cleanedDeps
++			.pipe(filter(['**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@pondwader/socks5-server/**', '!**/node_modules/shell-quote/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@anthropic-ai/**']))
+ 			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
+ 			.pipe(filter(getMxcExcludeFilter(arch)))
+ 			.pipe(jsFilter)
+@@ -602,16 +599,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+ 	};
+ }
+ 
+-function prepareCopilotRipgrepShimTaskREH(platform: string, arch: string, destinationFolderName: string) {
+-	return async () => {
+-		const outputDir = path.join(BUILD_ROOT, destinationFolderName);
+-		const nodeModulesDir = path.join(outputDir, 'node_modules');
+-
+-		const builtInCopilotExtensionDir = path.join(outputDir, 'extensions', 'copilot');
+-		prepareBuiltInCopilotRipgrepShim(platform, arch, builtInCopilotExtensionDir, nodeModulesDir);
+-	};
+-}
+-
+ /**
+  * @param product The parsed product.json file contents
+  */
+@@ -660,8 +647,7 @@ function tweakProductForServerWeb(product: typeof import('../product.json')) {
+ 				compileNativeExtensionsBuildTask,
+ 				task.task(`node-${platform}-${arch}`) as task.Task,
+ 				util.rimraf(path.join(BUILD_ROOT, destinationFolderName)),
+-				packageTask(type, platform, arch, sourceFolderName, destinationFolderName),
+-				prepareCopilotRipgrepShimTaskREH(platform, arch, destinationFolderName)
++				packageTask(type, platform, arch, sourceFolderName, destinationFolderName)
+ 			];
+ 
+ 			if (platform === 'win32') {
+@@ -675,7 +661,6 @@ function tweakProductForServerWeb(product: typeof import('../product.json')) {
+ 				compileBuildWithManglingTask,
+ 				cleanExtensionsBuildTask,
+ 				compileNonNativeExtensionsBuildTask,
+-				compileCopilotExtensionBuildTask,
+ 				compileExtensionMediaBuildTask,
+ 				minified ? minifyTask : bundleTask,
+ 				serverTaskCI
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
-@@ -26,9 +26,9 @@ import { config } from './lib/electron.ts';
+@@ -26,10 +26,10 @@ import { config } from './lib/electron.ts';
  import { createAsar } from './lib/asar.ts';
  import minimist from 'minimist';
  import { compileBuildWithoutManglingTask, compileBuildWithManglingTask } from './gulpfile.compile.ts';
@@ -70,11 +133,12 @@ index f3669ff6..1f3568ee 100644
 +import { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask } from './gulpfile.extensions.ts';
  import { copyCodiconsTask } from './lib/compilation.ts';
 -import { ensureCopilotPlatformPackage, getCopilotExcludeFilter, getCopilotRuntimePrebuildFiles, getCopilotTgrepExcludeFilter, getMxcExcludeFilter, getRipgrepExcludeFilter, prepareBuiltInCopilotRipgrepShim } from './lib/copilot.ts';
+ import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
 +import { getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
  import { readAgentSdkResults } from './agent-sdk/common.ts';
  import { useEsbuildTranspile } from './buildConfig.ts';
  import { promisify } from 'util';
-@@ -65,7 +65,6 @@ const vscodeResourceIncludes = [
+@@ -66,7 +66,6 @@ const vscodeResourceIncludes = [
  
  	// Workbench
  	'out-build/vs/code/electron-browser/workbench/workbench.html',
@@ -82,7 +146,7 @@ index f3669ff6..1f3568ee 100644
  
  	// Electron Preload
  	'out-build/vs/base/parts/sandbox/electron-browser/preload.js',
-@@ -95,14 +94,6 @@ const vscodeResourceIncludes = [
+@@ -96,14 +95,6 @@ const vscodeResourceIncludes = [
  
  	// Welcome
  	'out-build/vs/workbench/contrib/welcomeGettingStarted/common/media/**/*.{svg,png}',
@@ -97,7 +161,7 @@ index f3669ff6..1f3568ee 100644
  
  	// Extensions
  	'out-build/vs/workbench/contrib/extensions/browser/media/{theme-icon.png,language-icon.svg}',
-@@ -156,7 +147,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
+@@ -157,7 +148,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
  					...bootstrapEntryPoints
  				],
  				resources: vscodeResources,
@@ -106,7 +170,7 @@ index f3669ff6..1f3568ee 100644
  			}
  		}
  	)
-@@ -249,10 +240,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -270,10 +261,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			'vs/workbench/api/node/extensionHostProcess.js',
  			'vs/code/electron-browser/workbench/workbench.html',
  			'vs/code/electron-browser/workbench/workbench.js',
@@ -117,24 +181,26 @@ index f3669ff6..1f3568ee 100644
  		]);
  
  		const src = gulp.src(out + '/**', { base: '.' })
-@@ -340,11 +327,8 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -361,13 +348,10 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			.pipe(filter(depFilterPattern))
  			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, '.moduleignore')))
  			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, `.moduleignore.${process.platform}`)));
 -		ensureCopilotPlatformPackage(platform, arch);
 -		const copilotRuntimePrebuilds = gulp.src(getCopilotRuntimePrebuildFiles(platform, arch), { base: '.', dot: true, allowEmpty: true });
--		const deps = es.merge(cleanedDeps, copilotRuntimePrebuilds)
+ 		ensureOSProxyResolverPlatformPackage(platform, arch);
+ 		const osProxyResolverPlatformPackage = gulp.src(getOSProxyResolverPlatformFiles(platform, arch), { base: '.', dot: true, allowEmpty: true });
+-		const deps = es.merge(cleanedDeps, copilotRuntimePrebuilds, osProxyResolverPlatformPackage)
 -			.pipe(filter(getCopilotExcludeFilter(platform, arch)))
 -			.pipe(filter(getCopilotTgrepExcludeFilter(platform, arch)))
-+		const deps = es.merge(cleanedDeps)
++		const deps = es.merge(cleanedDeps, osProxyResolverPlatformPackage)
 +			.pipe(filter(['**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@pondwader/socks5-server/**', '!**/node_modules/shell-quote/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@anthropic-ai/**']))
  			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
  			.pipe(filter(getMxcExcludeFilter(arch)))
- 			.pipe(jsFilter)
-@@ -380,13 +364,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			.pipe(filter(getOnnxRuntimeExcludeFilter(platform, arch)))
+@@ -413,13 +397,5 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  				'**/*.mk',
  			], [
- 				'node_modules/vsda/**', // retain copy of `vsda` in node_modules for internal use
+-				'node_modules/vsda/**', // retain copy of `vsda` in node_modules for internal use
 -				// The sandbox runtime is spawned as a standalone Node subprocess (no ASAR
 -				// resolution hook), so it and its transitive JS dependencies must remain as
 -				// real files under `node_modules`. Keep them duplicated out of the archive.
@@ -145,7 +211,7 @@ index f3669ff6..1f3568ee 100644
  			], 'node_modules.asar'));
  
  		const mergeStreams = [
-@@ -625,22 +602,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+@@ -658,22 +635,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
  	};
  }
  
@@ -168,7 +234,7 @@ index f3669ff6..1f3568ee 100644
  
  const buildRoot = path.dirname(root);
  
-@@ -667,7 +628,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -700,7 +661,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  			compileNativeExtensionsBuildTask,
  			util.rimraf(path.join(buildRoot, destinationFolderName)),
  			packageTask(platform, arch, sourceFolderName, destinationFolderName, opts),
@@ -176,7 +242,7 @@ index f3669ff6..1f3568ee 100644
  		];
  
  		if (platform === 'win32') {
-@@ -693,7 +653,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -726,7 +686,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				copyCodiconsTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -184,7 +250,7 @@ index f3669ff6..1f3568ee 100644
  				compileExtensionMediaBuildTask,
  				writeISODate('out-build'),
  				esbuildBundleTask,
-@@ -704,7 +663,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -737,7 +696,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				minified ? compileBuildWithManglingTask : compileBuildWithoutManglingTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -192,8 +258,6 @@ index f3669ff6..1f3568ee 100644
  				compileExtensionMediaBuildTask,
  				minified ? minifyVSCodeTask : bundleVSCodeTask,
  				vscodeTaskCI
-diff --git a/build/gulpfile.vscode.web.ts b/build/gulpfile.vscode.web.ts
-index ee11790b..e0926eda 100644
 --- a/build/gulpfile.vscode.web.ts
 +++ b/build/gulpfile.vscode.web.ts
 @@ -113,7 +113,6 @@ const vscodeWebEntryPoints = [
@@ -204,11 +268,9 @@ index ee11790b..e0926eda 100644
  ].flat();
  
  /**
-diff --git a/build/lib/extensions.ts b/build/lib/extensions.ts
-index e487ff5c..20546c9b 100644
 --- a/build/lib/extensions.ts
 +++ b/build/lib/extensions.ts
-@@ -304,7 +304,6 @@ export function fromGithub({ name, version, repo, sha256, metadata }: IExtension
+@@ -312,7 +312,6 @@ export function fromGithub({ name, version, repo, sha256, metadata }: IExtension
   */
  const nativeExtensions = [
  	'git',
@@ -216,7 +278,7 @@ index e487ff5c..20546c9b 100644
  ];
  
  const excludedExtensions = [
-@@ -624,7 +623,6 @@ const esbuildMediaScripts: { script: string; tsconfig: string }[] = [
+@@ -632,7 +631,6 @@ const esbuildMediaScripts: { script: string; tsconfig: string }[] = [
  	{ script: 'markdown-language-features/esbuild.webview.mts', tsconfig: 'markdown-language-features/preview-src/tsconfig.json' },
  	{ script: 'markdown-language-features/esbuild.markdownEditor.mts', tsconfig: 'markdown-language-features/markdown-editor-src/tsconfig.json' },
  	{ script: 'markdown-math/esbuild.notebook.mts', tsconfig: 'markdown-math/notebook/tsconfig.json' },
@@ -224,8 +286,6 @@ index e487ff5c..20546c9b 100644
  	{ script: 'notebook-renderers/esbuild.notebook.mts', tsconfig: 'notebook-renderers/tsconfig.json' },
  	{ script: 'simple-browser/esbuild.webview.mts', tsconfig: 'simple-browser/preview-src/tsconfig.json' },
  ];
-diff --git a/build/lib/mangle/index.ts b/build/lib/mangle/index.ts
-index b4f4f83a..6c0da837 100644
 --- a/build/lib/mangle/index.ts
 +++ b/build/lib/mangle/index.ts
 @@ -321,7 +321,6 @@ const skippedExportMangledFiles = [
@@ -244,24 +304,23 @@ index b4f4f83a..6c0da837 100644
  	'github-authentication',
  	'html-language-features/server',
  ];
-diff --git a/build/next/index.ts b/build/next/index.ts
-index 7e0ef886..4e852e48 100644
 --- a/build/next/index.ts
 +++ b/build/next/index.ts
-@@ -97,12 +97,9 @@ const desktopWorkerEntryPoints = [
+@@ -97,13 +97,10 @@ const desktopWorkerEntryPoints = [
  // Desktop workbench and code entry points
  const desktopEntryPoints = [
  	'vs/workbench/workbench.desktop.main',
 -	'vs/sessions/sessions.desktop.main',
  	'vs/workbench/contrib/debug/node/telemetryApp',
  	'vs/platform/files/node/watcher/watcherMain',
+ 	'vs/platform/localTranscription/node/localTranscriptionMain',
  	'vs/platform/terminal/node/ptyHostMain',
 -	'vs/platform/agentHost/node/agentHostMain',
 -	'vs/platform/agentHost/node/diffWorkerMain',
  	'vs/workbench/api/node/extensionHostProcess',
  ];
  
-@@ -110,7 +107,6 @@ const codeEntryPoints = [
+@@ -111,7 +108,6 @@ const codeEntryPoints = [
  	'vs/code/node/cliProcessMain',
  	'vs/code/electron-utility/sharedProcess/sharedProcessMain',
  	'vs/code/electron-browser/workbench/workbench',
@@ -269,7 +328,7 @@ index 7e0ef886..4e852e48 100644
  ];
  
  // Web entry points (used in server-web and vscode-web)
-@@ -121,7 +117,6 @@ const webEntryPoints = [
+@@ -122,7 +118,6 @@ const webEntryPoints = [
  
  // Additional web-only entry points (CDN build only, not in server-web)
  const webOnlyEntryPoints = [
@@ -277,7 +336,7 @@ index 7e0ef886..4e852e48 100644
  ];
  
  const keyboardMapEntryPoints = [
-@@ -135,8 +130,6 @@ const serverEntryPoints = [
+@@ -136,8 +131,6 @@ const serverEntryPoints = [
  	'vs/workbench/api/node/extensionHostProcess',
  	'vs/platform/files/node/watcher/watcherMain',
  	'vs/platform/terminal/node/ptyHostMain',
@@ -286,7 +345,7 @@ index 7e0ef886..4e852e48 100644
  ];
  
  // Bootstrap files per target
-@@ -213,8 +206,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
+@@ -214,8 +207,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
  			return new Set([
  				'vs/workbench/workbench.desktop.main',
  				'vs/code/electron-browser/workbench/workbench',
@@ -295,7 +354,7 @@ index 7e0ef886..4e852e48 100644
  			]);
  		case 'server':
  			return new Set(); // Server has no UI
-@@ -226,7 +217,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
+@@ -227,7 +218,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
  		case 'web':
  			return new Set([
  				'vs/workbench/workbench.web.main.internal',
@@ -303,7 +362,7 @@ index 7e0ef886..4e852e48 100644
  			]);
  		default:
  			throw new Error(`Unknown target: ${target}`);
-@@ -246,8 +236,6 @@ const commonResourcePatterns = [
+@@ -247,8 +237,6 @@ const commonResourcePatterns = [
  	// SVGs referenced from CSS (needed for transpile/dev builds where CSS is copied as-is)
  	'vs/workbench/browser/media/code-icon.svg',
  	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
@@ -312,7 +371,7 @@ index 7e0ef886..4e852e48 100644
  ];
  
  // Resources for desktop target
-@@ -257,8 +245,6 @@ const desktopResourcePatterns = [
+@@ -258,8 +246,6 @@ const desktopResourcePatterns = [
  	// HTML
  	'vs/code/electron-browser/workbench/workbench.html',
  	'vs/code/electron-browser/workbench/workbench-dev.html',
@@ -321,7 +380,7 @@ index 7e0ef886..4e852e48 100644
  	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
  	'vs/workbench/contrib/webview/browser/pre/*.html',
  
-@@ -292,10 +278,6 @@ const desktopResourcePatterns = [
+@@ -293,10 +279,6 @@ const desktopResourcePatterns = [
  	'vs/workbench/services/extensionManagement/common/media/*.png',
  	'vs/workbench/browser/parts/editor/media/*.png',
  	'vs/workbench/contrib/debug/browser/media/*.png',
@@ -332,8 +391,6 @@ index 7e0ef886..4e852e48 100644
  ];
  
  // Resources for server target (minimal - no UI)
-diff --git a/build/npm/dirs.ts b/build/npm/dirs.ts
-index 289a4697..fad730b5 100644
 --- a/build/npm/dirs.ts
 +++ b/build/npm/dirs.ts
 @@ -15,7 +15,6 @@ export const dirs = [

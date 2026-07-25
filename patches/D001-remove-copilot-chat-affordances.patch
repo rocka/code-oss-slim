@@ -16,12 +16,12 @@
  import { basename } from '../../../../../base/common/resources.js';
  import { ThemeIcon } from '../../../../../base/common/themables.js';
  import { URI } from '../../../../../base/common/uri.js';
-@@ -32,22 +27,17 @@ import { IInstantiationService, ServicesAccessor } from '../../../../../platform
+@@ -32,22 +27,16 @@ import { IInstantiationService, ServicesAccessor } from '../../../../../platform
  import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
  import { ILogService } from '../../../../../platform/log/common/log.js';
  import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 -import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
- import product from '../../../../../platform/product/common/product.js';
+-import product from '../../../../../platform/product/common/product.js';
 -import { GitHubPaths, IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
  import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 -import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';

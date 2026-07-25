@@ -100,6 +100,15 @@
  	 * Path of the SQLite span store, or `undefined` when DB mode is off.
 --- a/src/vs/server/node/serverServices.ts
 +++ b/src/vs/server/node/serverServices.ts
+@@ -56,7 +56,7 @@ import { ServerTelemetryChannel } from '../../platform/telemetry/common/remoteTe
+ import { IServerTelemetryService, ServerNullTelemetryService, ServerTelemetryService } from '../../platform/telemetry/common/serverTelemetryService.js';
+ import { RemoteTerminalChannel } from './remoteTerminalChannel.js';
+ import { createURITransformer } from '../../base/common/uriTransformer.js';
+-import { ServerConnectionToken, ServerConnectionTokenType } from './serverConnectionToken.js';
++import { ServerConnectionToken } from './serverConnectionToken.js';
+ import { ServerEnvironmentService, ServerParsedArgs } from './serverEnvironmentService.js';
+ import { REMOTE_TERMINAL_CHANNEL_NAME } from '../../workbench/contrib/terminal/common/remote/remoteTerminalChannel.js';
+ import { REMOTE_FILE_SYSTEM_CHANNEL_NAME } from '../../workbench/services/remote/common/remoteFileSystemProviderClient.js';
 @@ -77,9 +77,7 @@ import { RemoteExtensionsScannerChannel, RemoteExtensionsScannerService } from '
  import { RemoteExtensionsScannerChannelName } from '../../platform/remote/common/remoteExtensionsScanner.js';
  import { RemoteUserDataProfilesServiceChannel } from '../../platform/userDataProfile/common/userDataProfileIpc.js';

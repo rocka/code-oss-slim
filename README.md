@@ -24,7 +24,8 @@ slim `~450 MiB`. Treat this as a point-in-time measurement.
   `@microsoft/mxc-sdk`, and `extensions/mermaid-markdown-features`.
 - Keeps generic chat/language-model/MCP framework shape where it is tied to public
   extension APIs or non-AI workbench services.
-- Uses Open VSX as the extension gallery.
+- Uses Open VSX as the extension gallery, with Open VSX signature verification
+  derived from the configured product gallery endpoint.
 
 ## Local Flow
 

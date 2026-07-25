@@ -13,7 +13,7 @@ updates.
 | Mermaid markdown features | `extensions/mermaid-markdown-features` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
 | Core agent runtime | `@github/copilot`, `@vscode/sandbox-runtime`, `@vscode/copilot-api`, `@anthropic-ai/*`, and transitive-only runtime deps are stripped from the product. | `A001` packaging filter + dependency trim |
 | `@microsoft/mxc-sdk` | Removed from `package.json` and regenerated lockfile data, so it is not installed. | structured dependency trim in `scripts/prepare.mjs` |
-| Extension marketplace | `extensionsGallery` and `linkProtectionTrustedDomains` point at Open VSX. | `product-overlay.json` |
+| Extension marketplace | `extensionsGallery` and `linkProtectionTrustedDomains` point at Open VSX. Signature verification chooses the verifier by signature archive shape: `.signature.sig` uses the Open VSX verifier, while `.signature.p7s` stays on the Microsoft/vsce-sign path. Open VSX sigzip archives can also carry an empty `.signature.p7s` compatibility marker, so `.signature.sig` must take precedence when both entries exist. The Open VSX verifier derives the registry base URL from an OpenVSX-compatible `extensionsGallery.serviceUrl` and does not add `node-ovsx-sign`, `@vscode/vsce`, or `@vscode/vsce-sign` dependencies for that path. | `product-overlay.json` + `features/0003` |
 | Agents Window | `src/vs/sessions` and related build targets are removed. | `A001` + `B001` + `rm -rf` |
 | Agent host process | `ElectronAgentHostStarter` is not instantiated. | `B001` |
 | Agent host node runtime | `src/vs/platform/agentHost/node` is removed after its build/runtime entrypoints are disabled. | `B002` + `rm -rf` |

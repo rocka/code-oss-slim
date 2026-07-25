@@ -1,0 +1,124 @@
+--- /dev/null
++++ b/.build/distro/npm/package-lock.json
+@@ -0,0 +1,23 @@
++{
++  "name": "vscode-slim-distro-npm",
++  "version": "0.0.0",
++  "lockfileVersion": 3,
++  "requires": true,
++  "packages": {
++    "": {
++      "name": "vscode-slim-distro-npm",
++      "version": "0.0.0",
++      "dependencies": {
++        "vsda": "file:vsda"
++      }
++    },
++    "node_modules/vsda": {
++      "resolved": "vsda",
++      "link": true
++    },
++    "vsda": {
++      "version": "0.0.0-local-mock",
++      "license": "MIT"
++    }
++  }
++}
+--- /dev/null
++++ b/.build/distro/npm/package.json
+@@ -0,0 +1,8 @@
++{
++  "name": "vscode-slim-distro-npm",
++  "version": "0.0.0",
++  "private": true,
++  "dependencies": {
++    "vsda": "file:vsda"
++  }
++}
+--- /dev/null
++++ b/.build/distro/npm/remote/package-lock.json
+@@ -0,0 +1,12 @@
++{
++  "name": "vscode-slim-distro-remote-npm",
++  "version": "0.0.0",
++  "lockfileVersion": 3,
++  "requires": true,
++  "packages": {
++    "": {
++      "name": "vscode-slim-distro-remote-npm",
++      "version": "0.0.0"
++    }
++  }
++}
+--- /dev/null
++++ b/.build/distro/npm/remote/package.json
+@@ -0,0 +1,6 @@
++{
++  "name": "vscode-slim-distro-remote-npm",
++  "version": "0.0.0",
++  "private": true,
++  "dependencies": {}
++}
+--- /dev/null
++++ b/.build/distro/npm/remote/web/package-lock.json
+@@ -0,0 +1,12 @@
++{
++  "name": "vscode-slim-distro-remote-web-npm",
++  "version": "0.0.0",
++  "lockfileVersion": 3,
++  "requires": true,
++  "packages": {
++    "": {
++      "name": "vscode-slim-distro-remote-web-npm",
++      "version": "0.0.0"
++    }
++  }
++}
+--- /dev/null
++++ b/.build/distro/npm/remote/web/package.json
+@@ -0,0 +1,6 @@
++{
++  "name": "vscode-slim-distro-remote-web-npm",
++  "version": "0.0.0",
++  "private": true,
++  "dependencies": {}
++}
+--- /dev/null
++++ b/.build/distro/npm/vsda/index.js
+@@ -0,0 +1,27 @@
++'use strict';
++
++// Minimal VSDA-compatible surface for Microsoft extensions that only check
++// product authenticity before enabling OSS-safe functionality.
++class signer {
++  sign(value) {
++    return typeof value === 'string' ? value : String(value ?? '');
++  }
++}
++
++class validator {
++  createNewMessage(value) {
++    return typeof value === 'string' ? value : String(value ?? '');
++  }
++
++  validate() {
++    return 'ok';
++  }
++
++  dispose() {
++  }
++}
++
++module.exports = {
++  signer,
++  validator
++};
+--- /dev/null
++++ b/.build/distro/npm/vsda/package.json
+@@ -0,0 +1,6 @@
++{
++  "name": "vsda",
++  "version": "0.0.0-local-mock",
++  "license": "MIT",
++  "main": "index.js"
++}

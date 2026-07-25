@@ -17,6 +17,7 @@ features/              # product feature patches, applied by default
   0001-*.patch         # distribution default settings
   0002-*.patch         # workbench size customizations
   0003-*.patch         # Open VSX signature verification
+  0004-*.patch         # VSDA compatibility package for selected Microsoft extensions
 product-overlay.json   # product.json key overlay
 overrides/             # whole-file source replacements copied during prepare
 scripts/*.mjs          # zx scripts: source:sync, source:prepare, build, postpack, audit
@@ -140,6 +141,7 @@ format-patch` output:
 features/0001-add-slim-defaults-contribution.patch
 features/0002-add-size-customizations.patch
 features/0003-add-open-vsx-signature-verification.patch
+features/0004-add-vsda-mock-distro-npm.patch
 ```
 
 Use this area for intentional product behavior additions such as distribution
@@ -158,6 +160,21 @@ OpenVSX-compatible registries possible without hard-coding `open-vsx.org`. The
 Open VSX path uses local Node crypto and existing VS Code request/zip helpers; it
 intentionally does not add `node-ovsx-sign`, `@vscode/vsce`, or
 `@vscode/vsce-sign` as dependencies.
+
+`features/0004-add-vsda-mock-distro-npm.patch` injects a small local `vsda`
+package through upstream's `.build/distro/npm` mechanism. This avoids changing the
+upstream root `package.json` or `package-lock.json` while still letting
+`build/npm/dirs.ts`, `npm install`, `getProductionDependencies`, and
+`mixin-npm.ts` treat the package as a normal distribution dependency. Product and
+REH build scripts run `node build/azure-pipelines/distro/mixin-npm.ts` after
+install so the package is copied into the target `node_modules` trees before gulp
+computes production dependencies.
+
+The mock is pure CommonJS and intentionally minimal. It is loaded through the
+normal Electron/Node module resolver, so it can stay inside `node_modules.asar`.
+Do not keep `node_modules/vsda/**` in the ASAR duplicate list for this product:
+that upstream exception is useful for the real private package shape, but it adds
+an unnecessary loose copy for this JS-only compatibility package.
 
 ## Patch, Script, Overlay, Or Override
 

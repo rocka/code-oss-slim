@@ -3,6 +3,7 @@
   "builtInExtensionsEnabledWithAutoUpdates": [],
   "nameShort": "Code - OSS Slim",
   "nameLong": "Code - OSS Slim",
+  "quality": "stable",
   "defaultChatAgent": {
     "extensionId": "GitHub.copilot",
     "chatExtensionId": "GitHub.copilot-chat",

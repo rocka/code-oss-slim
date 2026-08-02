@@ -9,9 +9,9 @@
  import { ChatContextKeys } from '../../chat/common/actions/chatContextKeys.js';
  import { ChatWidget } from '../../chat/browser/widget/chatWidget.js';
  import { IAgentSessionsService } from '../../chat/browser/agentSessions/agentSessionsService.js';
-@@ -566,11 +566,8 @@ export class AgentSessionsWelcomePage extends EditorPane {
- 			trackActiveEditorSession: () => false,
- 			source: 'welcomeView',
+@@ -569,11 +569,8 @@ export class AgentSessionsWelcomePage extends EditorPane {
+ 			itemHeight: AgentSessionsListDelegate.ITEM_HEIGHT,
+ 			sectionHeight: AgentSessionsListDelegate.SECTION_HEIGHT,
  			notifySessionOpened: () => {
 -				const isProjectionEnabled = this.configurationService.getValue<boolean>(ChatConfiguration.AgentSessionProjectionEnabled);
 -				if (!isProjectionEnabled) {

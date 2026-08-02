@@ -108,11 +108,21 @@ const removedPaths = [
   'src/vs/workbench/contrib/chat/test/electron-browser/tools/builtinTools/fetchPageTool.test.ts',
 
   // On-device chat dictation / local speech-to-text runtime.
+  'build/dictation-runtime',
   'build/npm/stubs/sharp',
   'src/vs/platform/localTranscription',
   'src/vs/workbench/services/localTranscription',
+  'src/vs/workbench/contrib/codeEditor/browser/dictation',
+  'src/vs/workbench/contrib/terminalContrib/voice',
   'src/vs/workbench/contrib/chat/browser/actions/chatSpeechToTextActions.ts',
   'src/vs/workbench/contrib/chat/browser/speechToText',
+  'src/vs/workbench/contrib/chat/browser/voiceClient',
+  'src/vs/workbench/contrib/chat/browser/voiceInputMode',
+  'src/vs/workbench/contrib/chat/test/browser/actions/chatSpeechToTextActions.test.ts',
+  'src/vs/workbench/contrib/chat/test/browser/chatSpeechToTextService.test.ts',
+  'src/vs/workbench/contrib/chat/test/browser/dictationSession.test.ts',
+  'src/vs/workbench/contrib/chat/test/browser/voiceClient',
+  'src/vs/workbench/contrib/chat/test/browser/voiceInputMode.test.ts',
 ];
 
 async function main() {
@@ -213,6 +223,7 @@ async function trimPackageDependencies() {
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
     '@vscode/sandbox-runtime',
+    'foundry-local-sdk',
     'onnxruntime-node',
     'zod',
   ]);
@@ -227,7 +238,9 @@ async function trimPackageDependencies() {
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
     '@vscode/sandbox-runtime',
+    'adm-zip',
     'flatbuffers',
+    'foundry-local-sdk',
     'onnxruntime-common',
     'onnxruntime-node',
     'onnxruntime-web',
@@ -246,6 +259,7 @@ async function trimPackageDependencies() {
     'sharp',
   ]);
   const removeAllowScripts = new Set([
+    'foundry-local-sdk@1.2.3',
     'onnxruntime-node@1.24.3',
     'protobufjs@7.6.5',
   ]);

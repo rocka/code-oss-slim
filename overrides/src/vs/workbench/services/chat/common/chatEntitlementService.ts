@@ -7,12 +7,18 @@ import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
-import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
+import { createDecorator, IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
+import { ILogService } from '../../../../platform/log/common/log.js';
+import { IProductService } from '../../../../platform/product/common/productService.js';
+import { IStorageService } from '../../../../platform/storage/common/storage.js';
+import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { IObservable, observableValue } from '../../../../base/common/observable.js';
 import { IEntitlementsData } from '../../../../base/common/defaultAccount.js';
 import { Lazy } from '../../../../base/common/lazy.js';
+import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
 
 export namespace ChatEntitlementContextKeys {
 	export const Setup = {
@@ -229,7 +235,14 @@ export class ChatEntitlementService extends Disposable implements IChatEntitleme
 	private _quotas: IQuotas = {};
 
 	constructor(
+		@IInstantiationService _instantiationService: IInstantiationService,
+		@IProductService _productService: IProductService,
+		@IWorkbenchEnvironmentService _environmentService: IWorkbenchEnvironmentService,
 		@IContextKeyService contextKeyService: IContextKeyService,
+		@IConfigurationService _configurationService: IConfigurationService,
+		@ITelemetryService _telemetryService: ITelemetryService,
+		@ILogService _logService: ILogService,
+		@IStorageService _storageService: IStorageService,
 	) {
 		super();
 		ChatEntitlementContextKeys.Setup.hidden.bindTo(contextKeyService).set(true);

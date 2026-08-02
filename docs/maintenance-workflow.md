@@ -267,16 +267,8 @@ Artifact names follow:
 Code-OSS-Slim-<distributionVersion>-<platform>-<arch>
 ```
 
-`distributionVersion` is derived by `scripts/sync-source.mjs`:
-
-- The root `package.json` version is the distribution base version. For a formal
-  release, tag the same commit as `<package.json version>`. Example:
-  `package.json` version `1.129.1-slim.1` plus tag `1.129.1-slim.1` produces
-  distribution version `1.129.1-slim.1`.
-- Otherwise, CI artifacts are development builds named
-  `<package.json version>.dev.g<shortSlimCommit>`. Example:
-  `1.129.1-slim.1.dev.g68955d5`.
-
-Packaged `product.json` is stamped with the `code-oss-slim` commit through
-`BUILD_SOURCEVERSION`; the pinned upstream VS Code commit remains available as
-the `source:sync` `commit` output.
+`distributionVersion` is derived by `scripts/sync-source.mjs`: tagged releases use
+the root `package.json` version, while untagged development builds append
+`.dev.g<shortSlimCommit>`. Packaged `product.json` is stamped with the
+`code-oss-slim` commit through `BUILD_SOURCEVERSION`; the pinned upstream VS Code
+commit remains available as the `source:sync` `commit` output.

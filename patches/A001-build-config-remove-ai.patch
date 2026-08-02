@@ -88,7 +88,7 @@
  			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
  			.pipe(filter(getMxcExcludeFilter(arch)))
  			.pipe(jsFilter)
-@@ -602,16 +599,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+@@ -604,16 +601,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
  	};
  }
  
@@ -105,7 +105,7 @@
  /**
   * @param product The parsed product.json file contents
   */
-@@ -660,8 +647,7 @@ function tweakProductForServerWeb(product: typeof import('../product.json')) {
+@@ -662,8 +649,7 @@ function tweakProductForServerWeb(product: typeof import('../product.json')) {
  				compileNativeExtensionsBuildTask,
  				task.task(`node-${platform}-${arch}`) as task.Task,
  				util.rimraf(path.join(BUILD_ROOT, destinationFolderName)),
@@ -115,7 +115,7 @@
  			];
  
  			if (platform === 'win32') {
-@@ -675,7 +661,6 @@ function tweakProductForServerWeb(product: typeof import('../product.json')) {
+@@ -677,7 +663,6 @@ function tweakProductForServerWeb(product: typeof import('../product.json')) {
  				compileBuildWithManglingTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -125,7 +125,7 @@
  				serverTaskCI
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
-@@ -26,10 +26,10 @@ import { config } from './lib/electron.ts';
+@@ -26,9 +26,9 @@ import { config } from './lib/electron.ts';
  import { createAsar } from './lib/asar.ts';
  import minimist from 'minimist';
  import { compileBuildWithoutManglingTask, compileBuildWithManglingTask } from './gulpfile.compile.ts';
@@ -133,12 +133,11 @@
 +import { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask } from './gulpfile.extensions.ts';
  import { copyCodiconsTask } from './lib/compilation.ts';
 -import { ensureCopilotPlatformPackage, getCopilotExcludeFilter, getCopilotRuntimePrebuildFiles, getCopilotTgrepExcludeFilter, getMxcExcludeFilter, getRipgrepExcludeFilter, prepareBuiltInCopilotRipgrepShim } from './lib/copilot.ts';
- import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
 +import { getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
+ import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
  import { readAgentSdkResults } from './agent-sdk/common.ts';
- import { useEsbuildTranspile } from './buildConfig.ts';
- import { promisify } from 'util';
-@@ -66,7 +66,6 @@ const vscodeResourceIncludes = [
+ import { readDictationRuntimeResults } from './dictation-runtime/common.ts';
+@@ -67,7 +67,6 @@ const vscodeResourceIncludes = [
  
  	// Workbench
  	'out-build/vs/code/electron-browser/workbench/workbench.html',
@@ -146,22 +145,26 @@
  
  	// Electron Preload
  	'out-build/vs/base/parts/sandbox/electron-browser/preload.js',
-@@ -96,14 +95,6 @@ const vscodeResourceIncludes = [
+@@ -97,18 +96,10 @@ const vscodeResourceIncludes = [
  
  	// Welcome
  	'out-build/vs/workbench/contrib/welcomeGettingStarted/common/media/**/*.{svg,png}',
 -	'out-build/vs/workbench/contrib/welcomeOnboarding/browser/media/*.svg',
--
+ 
+ 	// Chat Pet
+ 	'out-build/vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}',
+ 
 -	// Sessions
 -	'out-build/vs/sessions/contrib/chat/browser/media/*.svg',
 -	'out-build/vs/sessions/contrib/welcome/browser/media/*.svg',
 -	'out-build/vs/sessions/contrib/welcome/browser/media/themePreviews/*.svg',
 -	'out-build/vs/sessions/prompts/*.prompt.md',
 -	'out-build/vs/sessions/skills/**/SKILL.md',
- 
+-
  	// Extensions
  	'out-build/vs/workbench/contrib/extensions/browser/media/{theme-icon.png,language-icon.svg}',
-@@ -157,7 +148,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
+ 	'out-build/vs/workbench/services/extensionManagement/common/media/*.{svg,png}',
+@@ -161,7 +152,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
  					...bootstrapEntryPoints
  				],
  				resources: vscodeResources,
@@ -181,7 +184,7 @@
  		]);
  
  		const src = gulp.src(out + '/**', { base: '.' })
-@@ -361,13 +348,10 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -368,13 +355,10 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			.pipe(filter(depFilterPattern))
  			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, '.moduleignore')))
  			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, `.moduleignore.${process.platform}`)));
@@ -196,8 +199,9 @@
 +			.pipe(filter(['**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@pondwader/socks5-server/**', '!**/node_modules/shell-quote/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@anthropic-ai/**']))
  			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
  			.pipe(filter(getMxcExcludeFilter(arch)))
- 			.pipe(filter(getOnnxRuntimeExcludeFilter(platform, arch)))
-@@ -413,13 +397,5 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			.pipe(filter(getFoundryLocalExcludeFilter()))
+@@ -411,14 +395,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			], [
  				'**/*.mk',
  			], [
 -				'node_modules/vsda/**', // retain copy of `vsda` in node_modules for internal use
@@ -211,7 +215,7 @@
  			], 'node_modules.asar'));
  
  		const mergeStreams = [
-@@ -658,22 +635,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+@@ -659,22 +635,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
  	};
  }
  
@@ -234,7 +238,7 @@
  
  const buildRoot = path.dirname(root);
  
-@@ -700,7 +661,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -701,7 +661,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  			compileNativeExtensionsBuildTask,
  			util.rimraf(path.join(buildRoot, destinationFolderName)),
  			packageTask(platform, arch, sourceFolderName, destinationFolderName, opts),
@@ -242,7 +246,7 @@
  		];
  
  		if (platform === 'win32') {
-@@ -726,7 +686,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -727,7 +686,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				copyCodiconsTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -250,7 +254,7 @@
  				compileExtensionMediaBuildTask,
  				writeISODate('out-build'),
  				esbuildBundleTask,
-@@ -737,7 +696,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -738,7 +696,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				minified ? compileBuildWithManglingTask : compileBuildWithoutManglingTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -260,7 +264,7 @@
  				vscodeTaskCI
 --- a/build/gulpfile.vscode.web.ts
 +++ b/build/gulpfile.vscode.web.ts
-@@ -113,7 +113,6 @@ const vscodeWebEntryPoints = [
+@@ -116,7 +116,6 @@ const vscodeWebEntryPoints = [
  	buildfile.workerBackgroundTokenization,
  	buildfile.keyboardMaps,
  	buildfile.workbenchWeb,
@@ -362,16 +366,18 @@
  			]);
  		default:
  			throw new Error(`Unknown target: ${target}`);
-@@ -247,8 +237,6 @@ const commonResourcePatterns = [
+@@ -247,9 +237,7 @@ const commonResourcePatterns = [
  	// SVGs referenced from CSS (needed for transpile/dev builds where CSS is copied as-is)
  	'vs/workbench/browser/media/code-icon.svg',
  	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
+-	'vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}',
 -	'vs/sessions/contrib/chat/browser/media/*.svg',
 -	'vs/sessions/contrib/welcome/browser/media/themePreviews/*.svg'
++	'vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}'
  ];
  
  // Resources for desktop target
-@@ -258,8 +246,6 @@ const desktopResourcePatterns = [
+@@ -259,8 +247,6 @@ const desktopResourcePatterns = [
  	// HTML
  	'vs/code/electron-browser/workbench/workbench.html',
  	'vs/code/electron-browser/workbench/workbench-dev.html',
@@ -380,7 +386,7 @@
  	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
  	'vs/workbench/contrib/webview/browser/pre/*.html',
  
-@@ -293,10 +279,6 @@ const desktopResourcePatterns = [
+@@ -294,10 +280,6 @@ const desktopResourcePatterns = [
  	'vs/workbench/services/extensionManagement/common/media/*.png',
  	'vs/workbench/browser/parts/editor/media/*.png',
  	'vs/workbench/contrib/debug/browser/media/*.png',

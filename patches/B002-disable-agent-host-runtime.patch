@@ -8,7 +8,15 @@
  import { PolicyCategory } from '../../../base/common/policy.js';
  import * as nls from '../../../nls.js';
  import { IConfigurationService } from '../../configuration/common/configuration.js';
-@@ -57,11 +56,11 @@ export class AgentHostEnablementService extends Disposable implements IAgentHost
+@@ -19,7 +18,6 @@ import { AGENT_HOST_ENABLED_CONTEXT_KEY, IAgentHostEnablementService } from '../
+ // IAgentHostEnablementService. The string is needed here only to register
+ // and apply the policy.
+ const agentHostEnabledSettingId = 'chat.agentHost.enabled';
+-const aiFeaturesDisabledSettingId = 'chat.disableAIFeatures';
+ 
+ // Add the `policy` block to `chat.agentHost.enabled`. The base registration
+ // (type, default, description) is done in the common layer as a side-effect of
+@@ -58,13 +56,11 @@ export class AgentHostEnablementService extends Disposable implements IAgentHost
  	readonly enabled: boolean;
  
  	constructor(
@@ -17,7 +25,9 @@
  		@IContextKeyService contextKeyService: IContextKeyService,
  	) {
  		super();
--		this.enabled = !isWeb && (configurationService.getValue<boolean>(agentHostEnabledSettingId) ?? false);
+-		this.enabled = !isWeb
+-			&& configurationService.getValue<boolean>(agentHostEnabledSettingId) === true
+-			&& configurationService.getValue<boolean>(aiFeaturesDisabledSettingId) !== true;
 +		this.enabled = false;
  		AGENT_HOST_ENABLED_CONTEXT_KEY.bindTo(contextKeyService).set(this.enabled);
  	}

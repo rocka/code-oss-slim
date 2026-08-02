@@ -1,6 +1,6 @@
 --- a/src/vs/code/electron-main/app.ts
 +++ b/src/vs/code/electron-main/app.ts
-@@ -117,7 +117,6 @@ import { ExtensionsScannerService } from '../../platform/extensionManagement/nod
+@@ -118,7 +118,6 @@ import { ExtensionsScannerService } from '../../platform/extensionManagement/nod
  import { UserDataProfilesHandler } from '../../platform/userDataProfile/electron-main/userDataProfilesHandler.js';
  import { ProfileStorageChangesListenerChannel } from '../../platform/userDataProfile/electron-main/userDataProfileStorageIpc.js';
  import { Promises, RunOnceScheduler, runWhenGlobalIdle } from '../../base/common/async.js';
@@ -8,7 +8,7 @@
  import { resolveMachineId, resolveSqmId, resolveDevDeviceId, validateDevDeviceId } from '../../platform/telemetry/electron-main/telemetryUtils.js';
  import { ExtensionsProfileScannerService } from '../../platform/extensionManagement/node/extensionsProfileScannerService.js';
  import { LoggerChannel } from '../../platform/log/electron-main/logIpc.js';
-@@ -128,8 +128,6 @@ import { ipcUtilityProcessWorkerChannelName } from '../../platform/utilityProces
+@@ -129,8 +128,6 @@ import { ipcUtilityProcessWorkerChannelName } from '../../platform/utilityProces
  import { ILocalPtyService, LocalReconnectConstants, TerminalIpcChannels, TerminalSettingId } from '../../platform/terminal/common/terminal.js';
  import { ElectronPtyHostStarter } from '../../platform/terminal/electron-main/electronPtyHostStarter.js';
  import { PtyHostService } from '../../platform/terminal/node/ptyHostService.js';
@@ -17,7 +17,25 @@
  import { NODE_REMOTE_RESOURCE_CHANNEL_NAME, NODE_REMOTE_RESOURCE_IPC_METHOD_NAME, NodeRemoteResourceResponse, NodeRemoteResourceRouter } from '../../platform/remote/common/electronRemoteResources.js';
  import { Lazy } from '../../base/common/lazy.js';
  import { IAuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/electron-main/auxiliaryWindows.js';
-@@ -1086,11 +1084,6 @@ export class CodeApplication extends Disposable {
+@@ -725,17 +722,6 @@ export class CodeApplication extends Disposable {
+ 		// Error telemetry
+ 		appInstantiationService.invokeFunction(accessor => this._register(new ErrorTelemetry(accessor.get(ILogService), accessor.get(ITelemetryService))));
+ 
+-		// Agent Host
+-		// Always instantiate the starter + manager. They are cheap (the
+-		// constructors only register an IPC listener and emitters) and the agent
+-		// host utility process is spawned lazily on the first window connection
+-		// request. The renderer is the gate: it only requests a connection when
+-		// `chat.agentHost.enabled` resolves to `true` and AI features are enabled
+-		// there (honoring experiment overrides + policy + web), which the main
+-		// process cannot fully observe.
+-		const agentHostStarter = new ElectronAgentHostStarter({ machineId, sqmId, devDeviceId }, this.configurationService, this.environmentMainService, this.lifecycleMainService, this.logService);
+-		this._register(appInstantiationService.createInstance(AgentHostProcessManager, agentHostStarter));
+-
+ 		// Metered connection telemetry
+ 		appInstantiationService.invokeFunction(accessor => {
+ 			(accessor.get(IMeteredConnectionService) as MeteredConnectionMainService).setTelemetryService(accessor.get(ITelemetryService));
+@@ -1098,11 +1084,6 @@ export class CodeApplication extends Disposable {
  
  				window?.focus(); // this should help ensuring that the right window gets focus when multiple are opened
  
@@ -29,23 +47,7 @@
  				return true;
  			}
  		}
-@@ -1232,15 +1225,6 @@ export class CodeApplication extends Disposable {
- 		services.set(ILocalPtyService, ptyHostService);
- 
- 		// Agent Host
--		// Always instantiate the starter + manager. They are cheap (the
--		// constructors only register an IPC listener and emitters) and the agent
--		// host utility process is spawned lazily on the first window connection
--		// request. The renderer is the gate: it only requests a connection when
--		// `chat.agentHost.enabled` resolves to `true` there (honoring experiment
--		// overrides + policy + web), which the main process cannot observe since
--		// experiment overrides are never persisted to `settings.json`.
--		const agentHostStarter = new ElectronAgentHostStarter({ machineId, sqmId, devDeviceId }, this.configurationService, this.environmentMainService, this.lifecycleMainService, this.logService);
--		this._register(new AgentHostProcessManager(agentHostStarter, this.logService, this.loggerService));
- 
- 		// External terminal
- 		if (isWindows) {
-@@ -1460,14 +1444,6 @@ export class CodeApplication extends Disposable {
+@@ -1461,14 +1442,6 @@ export class CodeApplication extends Disposable {
  		const context = isLaunchedFromCli(process.env) ? OpenContext.CLI : OpenContext.DESKTOP;
  		const args = this.environmentMainService.args;
  
@@ -97,7 +99,7 @@
  
 --- a/src/vs/platform/sandbox/node/sandboxHelper.ts
 +++ b/src/vs/platform/sandbox/node/sandboxHelper.ts
-@@ -98,7 +98,8 @@ export class SandboxHelperService implements ISandboxHelperService {
+@@ -109,7 +109,8 @@ export class SandboxHelperService implements ISandboxHelperService {
  			return undefined;
  		}
  
@@ -107,7 +109,7 @@
  		const availableToolsPolicy = getAvailableToolsPolicy(process.env, { containerType: 'processcontainer' });
  		const userProfilePolicy = getUserProfilePolicy();
  		const temporaryFilesPolicy = getTemporaryFilesPolicy(process.env);
-@@ -146,7 +147,8 @@ export class SandboxHelperService implements ISandboxHelperService {
+@@ -157,7 +158,8 @@ export class SandboxHelperService implements ISandboxHelperService {
  			return undefined;
  		}
  
@@ -138,7 +140,7 @@
  
  //#region Helper Interfaces
  
-@@ -287,52 +286,15 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+@@ -287,52 +286,13 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
  
  		// Handle `<app> --wait`
  		this.handleWaitMarkerFile(openConfig, [window]);
@@ -147,7 +149,7 @@
 -		this.handleChatRequest(openConfig, [window]);
  	}
  
- 	async openAgentsWindow(openConfig: IOpenConfiguration, folderUri?: URI, sessionResource?: URI): Promise<ICodeWindow[]> {
+ 	async openAgentsWindow(openConfig: IOpenConfiguration, folderUri?: URI, sessionResource?: URI, source?: AgentsWindowOpenSource): Promise<ICodeWindow[]> {
  		this.logService.trace('windowsManager#openAgentsWindow');
  
 -		// Open in a new browser window with the agent sessions workspace
@@ -157,15 +159,14 @@
 -		// session resource to open. The handler in the agents window sequences
 -		// them (folder → open session) so the session-open doesn't race the
 -		// folder-resolve.
--		if ((folderUri || sessionResource) && windows.length > 0) {
--			windows[0].sendWhenReady('vscode:selectAgentsFolder', CancellationToken.None, folderUri?.toJSON(), sessionResource?.toJSON());
+-		if (windows.length > 0) {
+-			const openSource = source ?? (openConfig.cli.agents ? AgentsWindowOpenSource.CommandLine : AgentsWindowOpenSource.Unknown);
+-			windows[0].sendWhenReady('vscode:selectAgentsFolder', CancellationToken.None, folderUri?.toJSON(), sessionResource?.toJSON(), openSource);
 -		}
 -
 -		return windows;
-+		this.logService.warn('windowsManager#openAgentsWindow: Agents Window is disabled in code-oss-slim; ignoring request.');
-+		return [];
- 	}
- 
+-	}
+-
 -	private async ensureAgentsWindow(openConfig: IOpenConfiguration): Promise<IOpenConfiguration> {
 -		const agentSessionsWorkspaceUri = this.environmentMainService.agentSessionsWorkspace;
 -		if (!agentSessionsWorkspaceUri) {
@@ -189,11 +190,12 @@
 -			initialStartup: openConfig.initialStartup,
 -			forceNewWindow: true,
 -		};
--	}
++		this.logService.warn('windowsManager#openAgentsWindow: Agents Window is disabled in code-oss-slim; ignoring request.');
++		return [];
+ 	}
  
  	async open(openConfig: IOpenConfiguration): Promise<ICodeWindow[]> {
- 		this.logService.trace('windowsManager#open');
-@@ -492,9 +454,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+@@ -493,9 +453,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
  		// Handle `<app> --wait`
  		this.handleWaitMarkerFile(openConfig, usedWindows);
  
@@ -203,7 +205,7 @@
  		return usedWindows;
  	}
  
-@@ -517,27 +476,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+@@ -518,27 +475,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
  		}
  	}
  
@@ -240,7 +242,7 @@
 -import { IAgentHostMcpServer } from '../../../../../../sessions/common/agentHostSessionsProvider.js';
  import { resolveMcpServerAuthentication, agentHostMcpServerId } from './agentHostAuth.js';
  import { IOutputService } from '../../../../../services/output/common/output.js';
-
+ 
 @@ -39,6 +38,20 @@ interface IMcpServerTrackingEntry {
  	readonly durableState: ContributionEnablementState;
  }
@@ -274,7 +276,7 @@
  	background-size: contain;
 --- a/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
 +++ b/src/vs/workbench/contrib/chat/test/browser/agentSessions/agentHostChatContribution.test.ts
-@@ -83,7 +83,7 @@ import { type ContextKeyValue } from '../../../../../../platform/contextkey/comm
+@@ -92,7 +92,7 @@ import { type ContextKeyValue } from '../../../../../../platform/contextkey/comm
  import { IAgentHostActiveClientService } from '../../../browser/agentSessions/agentHost/agentHostActiveClientService.js';
  import { SyncedCustomizationBundler } from '../../../browser/agentSessions/agentHost/syncedCustomizationBundler.js';
  import { IAgentHostCustomizationService, NullAgentHostCustomizationService } from '../../../browser/agentSessions/agentHost/agentHostCustomizationService.js';

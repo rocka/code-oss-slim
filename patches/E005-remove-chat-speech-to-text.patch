@@ -8,105 +8,61 @@
  	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
  	createModuleDescription('vs/workbench/api/node/extensionHostProcess'),
  	createModuleDescription('vs/workbench/workbench.desktop.main'),
---- a/build/darwin/create-universal-app.ts
-+++ b/build/darwin/create-universal-app.ts
-@@ -124,11 +124,6 @@ async function main(buildDir?: string) {
- 		// the package includes both arm64 and x64 trees regardless of host arch.
- 		'**/node_modules/@microsoft/mxc-sdk/bin/**',
- 		'**/node_modules.asar.unpacked/@microsoft/mxc-sdk/bin/**',
--		// onnxruntime-node (on-device transcription) ships a darwin/arm64 binary
--		// but not darwin/x64; the x64 build strips the entire bin/ tree. The
--		// universal merger sees bin/ as unique to arm64 — skip it.
--		'**/node_modules/onnxruntime-node/bin/**',
--		'**/node_modules.asar.unpacked/onnxruntime-node/bin/**',
- 	];
- 
- 	await makeUniversalApp({
-@@ -144,7 +139,7 @@ async function main(buildDir?: string) {
- 		// them as arch-unique. Paths here are ASAR-internal (top level, no `node_modules`
- 		// prefix). Over-covering is harmless: the allowlist is only consulted for files
- 		// that are actually unique to one arch.
--		singleArchFiles: '{**/@github/copilot-darwin-*,**/@github/copilot-darwin-*/**,**/@github/copilot/prebuilds/darwin-*,**/@github/copilot/prebuilds/darwin-*/**,**/@github/copilot/tgrep/bin/darwin-*,**/@github/copilot/tgrep/bin/darwin-*/**,**/@github/copilot/sdk/tgrep/bin/darwin-*,**/@github/copilot/sdk/tgrep/bin/darwin-*/**,**/@github/copilot/sdk/prebuilds/darwin-*,**/@github/copilot/sdk/prebuilds/darwin-*/**,**/@github/copilot/sdk/ripgrep/bin/darwin-*,**/@github/copilot/sdk/ripgrep/bin/darwin-*/**,**/@vscode/ripgrep-universal/bin/darwin-*,**/@vscode/ripgrep-universal/bin/darwin-*/**,**/@vscode/os-proxy-resolver-darwin-*,**/@vscode/os-proxy-resolver-darwin-*/**,**/@microsoft/mxc-sdk/bin/*,**/@microsoft/mxc-sdk/bin/*/**,**/onnxruntime-node/bin,**/onnxruntime-node/bin/**}',
-+		singleArchFiles: '{**/@github/copilot-darwin-*,**/@github/copilot-darwin-*/**,**/@github/copilot/prebuilds/darwin-*,**/@github/copilot/prebuilds/darwin-*/**,**/@github/copilot/tgrep/bin/darwin-*,**/@github/copilot/tgrep/bin/darwin-*/**,**/@github/copilot/sdk/tgrep/bin/darwin-*,**/@github/copilot/sdk/tgrep/bin/darwin-*/**,**/@github/copilot/sdk/prebuilds/darwin-*,**/@github/copilot/sdk/prebuilds/darwin-*/**,**/@github/copilot/sdk/ripgrep/bin/darwin-*,**/@github/copilot/sdk/ripgrep/bin/darwin-*/**,**/@vscode/ripgrep-universal/bin/darwin-*,**/@vscode/ripgrep-universal/bin/darwin-*/**,**/@vscode/os-proxy-resolver-darwin-*,**/@vscode/os-proxy-resolver-darwin-*/**,**/@microsoft/mxc-sdk/bin/*,**/@microsoft/mxc-sdk/bin/*/**}',
- 		x64ArchFiles: '{*/kerberos.node,**/extensions/microsoft-authentication/dist/libmsalruntime.dylib,**/extensions/microsoft-authentication/dist/msal-node-runtime.node,**/node_modules/@github/copilot-darwin-*/**,**/node_modules/@github/copilot/prebuilds/darwin-*/*,**/node_modules/@github/copilot/tgrep/bin/darwin-*/*,**/node_modules/@github/copilot/sdk/tgrep/bin/darwin-*/*,**/node_modules.asar.unpacked/@github/copilot-darwin-*/**,**/node_modules.asar.unpacked/@github/copilot/prebuilds/darwin-*/*,**/node_modules.asar.unpacked/@github/copilot/tgrep/bin/darwin-*/*,**/node_modules.asar.unpacked/@github/copilot/sdk/tgrep/bin/darwin-*/*,**/extensions/copilot/node_modules/@github/copilot/sdk/prebuilds/darwin-*/*,**/extensions/copilot/node_modules/@github/copilot/sdk/ripgrep/bin/darwin-*/*,**/extensions/copilot/node_modules/@github/copilot/sdk/tgrep/bin/darwin-*/*,**/extensions/copilot/node_modules/@github/copilot/tgrep/bin/darwin-*/*,**/node_modules/@vscode/ripgrep-universal/bin/darwin-*/*,**/node_modules.asar.unpacked/@vscode/ripgrep-universal/bin/darwin-*/*,**/node_modules/@vscode/os-proxy-resolver-darwin-*/**,**/node_modules.asar.unpacked/@vscode/os-proxy-resolver-darwin-*/**,**/node_modules/@microsoft/mxc-sdk/bin/**,**/node_modules.asar.unpacked/@microsoft/mxc-sdk/bin/**}',
- 		filesToSkipComparison: (file: string) => {
- 			for (const expected of filesToSkip) {
---- a/build/darwin/verify-macho.ts
-+++ b/build/darwin/verify-macho.ts
-@@ -52,9 +52,6 @@ const FILES_TO_SKIP = [
- 	'**/node_modules.asar.unpacked/@github/copilot/tgrep/bin/darwin-*/**',
- 	'**/node_modules/@github/copilot/sdk/tgrep/bin/darwin-*/**',
- 	'**/node_modules.asar.unpacked/@github/copilot/sdk/tgrep/bin/darwin-*/**',
--	// onnxruntime-node (on-device transcription) ships only a darwin/arm64 binary,
--	// not darwin/x64; the universal app carries the arm64 binary as-is.
--	'**/node_modules.asar.unpacked/onnxruntime-node/bin/**',
- ];
- 
- 
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
-@@ -226,26 +226,6 @@ function computeChecksum(filename: string): string {
+@@ -31,7 +31,6 @@ import { copyCodiconsTask } from './lib/compilation.ts';
+ import { getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
+ import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
+ import { readAgentSdkResults } from './agent-sdk/common.ts';
+-import { readDictationRuntimeResults } from './dictation-runtime/common.ts';
+ import { useEsbuildTranspile } from './buildConfig.ts';
+ import { promisify } from 'util';
+ import globCallback from 'glob';
+@@ -230,22 +229,6 @@ function computeChecksum(filename: string): string {
  	return hash;
  }
  
--// onnxruntime-node (direct dependency and transitive via @huggingface/transformers,
--// on-device chat dictation) ships prebuilt binaries for every platform/arch inside its
--// tarball. Keep only the target build's binary so we don't bloat each package
--// with ~170MB of unused native code.
--const onnxRuntimeShippedTargets: readonly [string, string][] = [
--	['darwin', 'arm64'],
--	['linux', 'x64'],
--	['linux', 'arm64'],
--	['win32', 'x64'],
--	['win32', 'arm64'],
--];
--function getOnnxRuntimeExcludeFilter(platform: string, arch: string): string[] {
+-// foundry-local-sdk (on-device chat dictation) ships a prebuilt N-API addon
+-// (`foundry_local_napi.node`) inside its tarball, and its native core libraries
+-// are fetched per-RID into `foundry-local-core/<platform>-<arch>/` at install
+-// time. The addon requires a newer glibc than VS Code's minimum supported Linux
+-// distros, so we deliberately do NOT ship any of this native payload: it is
+-// downloaded on demand at runtime, only on supported platforms, into a per-user
+-// cache (see `src/vs/platform/localTranscription/node/foundryLocalRuntime.ts`).
+-// Exclude every prebuilt addon and core library from the package here.
+-function getFoundryLocalExcludeFilter(): string[] {
 -	return [
 -		'**',
--		...onnxRuntimeShippedTargets
--			.filter(([p, a]) => !(p === platform && a === arch))
--			.map(([p, a]) => `!**/onnxruntime-node/bin/napi-v6/${p}/${a}/**`),
+-		'!**/foundry-local-sdk/prebuilds/**',
+-		'!**/foundry-local-sdk/foundry-local-core/**',
 -	];
 -}
 -
  function packageTask(platform: string, arch: string, sourceFolderName: string, destinationFolderName: string, _opts?: { stats?: boolean }) {
  	const destination = path.join(path.dirname(root), destinationFolderName);
  	platform = platform || process.platform;
-@@ -354,7 +334,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -320,13 +303,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 				if (Object.keys(agentSdks).length > 0) {
+ 					json.agentSdks = agentSdks;
+ 				}
+-				// Stamp dictationRuntime from the per-platform results file
+-				// produced by `build/dictation-runtime/produce.ts`. Local dev /
+-				// unsupported target: file absent → undefined → not stamped.
+-				const dictationRuntime = readDictationRuntimeResults();
+-				if (dictationRuntime) {
+-					json.dictationRuntime = dictationRuntime;
+-				}
+ 				return json;
+ 			}))
+ 			.pipe(es.through(function (file) {
+@@ -361,7 +337,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			.pipe(filter(['**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@pondwader/socks5-server/**', '!**/node_modules/shell-quote/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@anthropic-ai/**']))
  			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
  			.pipe(filter(getMxcExcludeFilter(arch)))
--			.pipe(filter(getOnnxRuntimeExcludeFilter(platform, arch)))
+-			.pipe(filter(getFoundryLocalExcludeFilter()))
  			.pipe(filter(getOSProxyResolverExcludeFilter(platform, arch)))
  			.pipe(jsFilter)
  			.pipe(util.rewriteSourceMappingURL(sourceMappingURLBase))
-@@ -385,14 +364,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
- 				'**/node-pty/package.json',
- 				'**/*.wasm',
- 				'**/@vscode/vsce-sign/bin/*',
--				// onnxruntime-node (direct dependency and transitive via
--				// @huggingface/transformers, used
--				// for on-device chat dictation) ships a prebuilt N-API addon that
--				// dlopen's sibling shared libraries (libonnxruntime.*.dylib / .so /
--				// onnxruntime.dll + DirectML). The OS loader resolves those by
--				// on-disk path relative to the addon, so the whole bin/ tree must
--				// live outside the archive, not just the `.node` file.
--				'**/onnxruntime-node/bin/**',
- 			], [
- 				'**/*.mk',
- 			], [
---- a/build/linux/dependencies-generator.ts
-+++ b/build/linux/dependencies-generator.ts
-@@ -30,8 +30,7 @@ const bundledDeps = [
- 	'libGLESv2.so',
- 	'libvulkan.so.1',
- 	'libvk_swiftshader.so',
--	'libffmpeg.so',
--	'libonnxruntime.so.1'
-+	'libffmpeg.so'
- ];
- 
- export async function getDependencies(packageType: 'deb' | 'rpm', buildDir: string, applicationName: string, arch: string): Promise<string[]> {
 --- a/build/next/index.ts
 +++ b/build/next/index.ts
 @@ -99,7 +99,6 @@ const desktopEntryPoints = [
@@ -117,73 +73,200 @@
  	'vs/platform/terminal/node/ptyHostMain',
  	'vs/workbench/api/node/extensionHostProcess',
  ];
+--- a/build/npm/postinstall.ts
++++ b/build/npm/postinstall.ts
+@@ -350,52 +350,6 @@ async function main() {
+ 		}
+ 	}
+ 
+-	// foundry-local-sdk (on-device chat dictation) resolves its prebuilt N-API
+-	// addon and native core libraries from fixed, package-relative paths. We do
+-	// not ship that native payload (its addon requires a newer glibc than our
+-	// minimum supported Linux distros); it is downloaded on demand at runtime
+-	// into a per-user cache. Patch the SDK loader so it honors the
+-	// `VSCODE_FOUNDRY_LOCAL_NATIVE_DIR` env var (pointing at that cache) for both
+-	// the addon and the core libraries, falling back to the original
+-	// package-relative logic so dev-from-source still works. Idempotent.
+-	for (const dir of ['', 'remote']) {
+-		const coreInteropFile = path.join(root, dir, 'node_modules', 'foundry-local-sdk', 'dist', 'detail', 'coreInterop.js');
+-		if (!fs.existsSync(coreInteropFile)) {
+-			continue;
+-		}
+-		const content = fs.readFileSync(coreInteropFile, 'utf8');
+-		// Apply the addon and core patches independently. They previously shared
+-		// a single `VSCODE_FOUNDRY_LOCAL_NATIVE_DIR` presence check, so if only
+-		// one SDK needle changed the file was left half-patched and every later
+-		// run skipped it entirely — and since packaging removes both native
+-		// fallbacks, a missing half makes shipped dictation unusable. Use a
+-		// distinct marker per half and apply whichever is absent.
+-		const addonMarker = '// VSCODE_PATCH:foundry-addon-native-dir';
+-		const coreMarker = '// VSCODE_PATCH:foundry-core-native-dir';
+-		const addonNeedle = `    const platformKey = \`\${platform}-\${arch}\`;\n    // The prebuilt addon ships inside the SDK package under prebuilds/<platform>/\n    const sdkRoot = path.resolve(__dirname, '..', '..');`;
+-		const addonReplacement = `    const platformKey = \`\${platform}-\${arch}\`;\n    ${addonMarker}: prefer the on-demand native runtime cache when present.\n    const overrideDir = process.env.VSCODE_FOUNDRY_LOCAL_NATIVE_DIR;\n    if (overrideDir) {\n        const overridePath = path.join(overrideDir, 'prebuilds', platformKey, 'foundry_local_napi.node');\n        if (fs.existsSync(overridePath)) {\n            return require(overridePath);\n        }\n    }\n    // The prebuilt addon ships inside the SDK package under prebuilds/<platform>/\n    const sdkRoot = path.resolve(__dirname, '..', '..');`;
+-		const coreNeedle = `        const platformKey = \`\${platform}-\${arch}\`;\n        // Resolve the native binary directory at foundry-local-core/<platform>,`;
+-		const coreReplacement = `        const platformKey = \`\${platform}-\${arch}\`;\n        ${coreMarker}: prefer the on-demand native runtime cache when present.\n        const overrideDir = process.env.VSCODE_FOUNDRY_LOCAL_NATIVE_DIR;\n        if (overrideDir) {\n            const overrideExt = CoreInterop._getLibraryExtension();\n            const overrideCorePath = path.join(overrideDir, 'foundry-local-core', platformKey, \`Microsoft.AI.Foundry.Local.Core\${overrideExt}\`);\n            if (fs.existsSync(overrideCorePath)) {\n                config.params['FoundryLocalCorePath'] = overrideCorePath;\n                return overrideCorePath;\n            }\n        }\n        // Resolve the native binary directory at foundry-local-core/<platform>,`;
+-		let patched = content;
+-		if (!patched.includes(addonMarker)) {
+-			if (patched.includes(addonNeedle)) {
+-				patched = patched.replace(addonNeedle, addonReplacement);
+-			} else {
+-				log(dir || '.', 'WARNING: foundry-local-sdk coreInterop.js loadAddon shape changed; skipped addon override patch');
+-			}
+-		}
+-		if (!patched.includes(coreMarker)) {
+-			if (patched.includes(coreNeedle)) {
+-				patched = patched.replace(coreNeedle, coreReplacement);
+-			} else {
+-				log(dir || '.', 'WARNING: foundry-local-sdk coreInterop.js _resolveDefaultCorePath shape changed; skipped core override patch');
+-			}
+-		}
+-		if (content !== patched) {
+-			fs.writeFileSync(coreInteropFile, patched);
+-			log(dir || '.', 'Patched foundry-local-sdk coreInterop.js (on-demand native runtime override)');
+-		}
+-	}
+ }
+ 
+ main().catch(err => {
 --- a/src/vs/workbench/contrib/chat/browser/actions/chatAccessibilityHelp.ts
 +++ b/src/vs/workbench/contrib/chat/browser/actions/chatAccessibilityHelp.ts
-@@ -80,8 +80,6 @@ export function getAccessibilityHelpText(type: 'panelChat' | 'inlineChat' | 'qui
+@@ -86,11 +86,6 @@ export function getAccessibilityHelpText(type: 'panelChat' | 'inlineChat' | 'qui
+ 			content.push(localize('chat.attachments.inlineReferenceHover', 'To inspect an inline attachment reference, place the cursor on it and invoke Show or Focus Hover{0}. Image references include a preview, while file and folder references include their path.', '<keybinding:editor.action.showHover>'));
  		}
- 		content.push(localize('chat.requestHistory', 'In the input box, use up and down arrows to navigate your request history. Edit input and use enter or the submit button to run a new request.'));
  		content.push(localize('chat.attachments.removal', 'To remove attached contexts, focus an attachment and press Delete or Backspace.'));
--		content.push(localize('workbench.action.chat.toggleSpeechToText', 'To dictate your request into the input box using on-device speech-to-text, invoke the Dictate command{0}. Invoke it again to stop; recording start and stop are indicated by accessibility signals.', '<keybinding:workbench.action.chat.toggleSpeechToText>'));
+-		content.push(localize('workbench.action.chat.toggleSpeechToText', 'To dictate your request into the input box, invoke the Dictate command{0}. Invoke it again to stop; recording start and stop are indicated by accessibility signals.', '<keybinding:workbench.action.chat.toggleSpeechToText>'));
 -		content.push(localize('workbench.action.chat.cancelSpeechToText', 'While dictating, invoke the Cancel Dictation command{0} to stop and discard the dictated text.', '<keybinding:workbench.action.chat.cancelSpeechToText>'));
+-		content.push(localize('chat.speechToText.contextMenu', 'To choose a microphone or turn off dictation or Voice Mode, focus the microphone button in the input toolbar and open its context menu{0} (for example Shift+F10).', '<keybinding:editor.action.showContextMenu>'));
+-		content.push(localize('chat.voiceInputMode.segmented', 'When the segmented voice input control is enabled, the input toolbar offers Dictation, Voice Mode, and, in manual Voice Mode, a Start or Stop Listening button. Stopping listening sends the completed turn. Each button can be focused and activated with Enter or Space.'));
+-		content.push(localize('chat.voiceInputMode.holdToTalk', 'In manual Voice Mode, the Start or Stop Listening button toggles listening when tapped, or you can press and hold it to talk and release to send. You can also hold the Voice Mode: Hold to Talk keybinding{0} to talk and release to send; this interrupts the assistant to barge in.', '<keybinding:workbench.action.chat.voiceInputMode.holdToTalk>'));
  		content.push(localize('chat.inspectResponse', 'In the input box, inspect the last response in the accessible view{0}. Thinking content is included in order by default.', '<keybinding:editor.action.accessibleView>'));
  		content.push(localize('chat.inspectResponseThinkingToggle', 'To include or exclude thinking content in the accessible view, run the Toggle Thinking Content in Accessible View command from the Command Palette.'));
  		content.push(localize('workbench.action.chat.focus', 'To focus the chat request and response list, invoke the Focus Chat command{0}. This will move focus to the most recent response, which you can then navigate using the up and down arrow keys.', getChatFocusKeybindingLabel(keybindingService, type, 'last')));
 --- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
 +++ b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
-@@ -101,8 +101,6 @@ import { registerChatContextActions } from './actions/chatContextActions.js';
+@@ -88,11 +88,6 @@ import { BuiltinToolsContribution } from '../common/tools/builtinTools/tools.js'
+ import { RenameToolContribution } from './tools/renameTool.js';
+ import { UsagesToolContribution } from './tools/usagesTool.js';
+ import { IVoiceChatService, VoiceChatService } from '../common/voiceChatService.js';
+-import './voiceClient/voiceClientService.js';
+-import './voiceClient/micCaptureService.js';
+-import './voiceClient/ttsPlaybackService.js';
+-import './voiceClient/voiceToolDispatchService.js';
+-import './voiceClient/voiceSessionController.js';
+ import { registerChatAccessibilityActions } from './actions/chatAccessibilityActions.js';
+ import { AgentChatAccessibilityHelp, EditsChatAccessibilityHelp, PanelChatAccessibilityHelp, QuickChatAccessibilityHelp } from './actions/chatAccessibilityHelp.js';
+ import { CHAT_SETUP_ACTION_ID, CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID, ModeOpenChatGlobalAction, registerChatActions } from './actions/chatActions.js';
+@@ -102,10 +97,6 @@ import { registerChatContextActions } from './actions/chatContextActions.js';
  import { ChatCopyActionRendering, registerChatCopyActions } from './actions/chatCopyActions.js';
  import { registerChatDeveloperActions } from './actions/chatDeveloperActions.js';
  import { registerChatExecuteActions } from './actions/chatExecuteActions.js';
+-import { ChatVoiceInputModeAction, ChatVoiceInputModeToggleListenAction, registerVoiceInputModeSimulateActions } from './voiceInputMode/voiceInputModeActionViewItem.js';
+-import './voiceInputMode/voiceInputMode.js';
 -import { registerChatSpeechToTextActions } from './actions/chatSpeechToTextActions.js';
 -import { ChatSpeechToTextService, IChatSpeechToTextService } from './speechToText/chatSpeechToTextService.js';
  import { registerChatFileTreeActions } from './actions/chatFileTreeActions.js';
  import { ChatGettingStartedContribution } from './actions/chatGettingStarted.js';
  import { registerChatExportActions } from './actions/chatImportExport.js';
-@@ -253,43 +251,6 @@ configurationRegistry.registerConfiguration({
+@@ -258,47 +249,6 @@ configurationRegistry.registerConfiguration({
  			description: nls.localize('chat.fontFamily', "Controls the font family in chat messages."),
  			default: 'default'
  		},
--		'chat.speechToText.enabled': {
+-		'dictation.enabled': {
 -			type: 'boolean',
--			markdownDescription: nls.localize('chat.speechToText.enabled', "Enables dictating into the chat input using on-device speech-to-text. When enabled on a supported platform, a microphone button appears in the chat input; the transcription model is downloaded on first use and runs locally."),
--			default: product.quality !== 'stable',
--			tags: ['experimental']
+-			markdownDescription: nls.localize('dictation.enabled', "Enables dictation across the product (chat input, editor, and terminal). When enabled on a supported platform, a microphone button appears in the chat input and the dictation shortcut becomes available; the on-device transcription model is downloaded on first use and runs locally."),
+-			default: true,
+-			tags: ['experimental'],
+-			policy: {
+-				name: 'DictationEnabled',
+-				category: PolicyCategory.InteractiveSession,
+-				minimumVersion: '1.131',
+-				localization: {
+-					description: {
+-						key: 'dictation.enabled.policy',
+-						value: nls.localize('dictation.enabled.policy', "Controls whether dictation is available across the product (chat input, editor, and terminal).")
+-					}
+-				},
+-			}
 -		},
--		'chat.speechToText.model': {
+-		'dictation.model': {
 -			type: 'string',
 -			enum: [
--				'onnx-community/whisper-tiny',
--				'onnx-community/whisper-base',
--				'onnx-community/whisper-small',
--				'onnx-community/nemotron-3.5-asr-streaming-0.6b-onnx-int4',
+-				'nemotron-speech-streaming-en-0.6b',
+-				'mai',
 -			],
--			enumItemLabels: ['Tiny', 'Base', 'Small', 'Nemotron (Multilingual)'],
+-			enumItemLabels: [
+-				nls.localize('dictation.model.nemotronStreaming.label', "Nemotron Streaming (English) — On-Device"),
+-				nls.localize('dictation.model.mai.label', "MAI — Cloud"),
+-			],
 -			markdownEnumDescriptions: [
--				nls.localize('chat.speechToText.model.tiny', "Smallest and fastest; lowest accuracy (~75MB download)."),
--				nls.localize('chat.speechToText.model.base', "Balanced speed and accuracy (~145MB download)."),
--				nls.localize('chat.speechToText.model.small', "Most accurate; slower and larger (~465MB download)."),
--				nls.localize('chat.speechToText.model.nemotron', "NVIDIA Nemotron RNN-T: multilingual (35+ languages, auto-detected), high accuracy, matches the GitHub Copilot app (~800MB download)."),
+-				nls.localize('dictation.model.nemotronStreaming', "NVIDIA Nemotron streaming RNN-T (English), run on-device through Microsoft Foundry Local. Works offline; no audio leaves the device. Downloaded on first use and cached on disk."),
+-				nls.localize('dictation.model.mai', "Cloud transcription through the same Microsoft AI voice service used by Voice Mode. Requires a network connection and GitHub sign-in; audio is streamed to the service."),
 -			],
--			markdownDescription: nls.localize('chat.speechToText.model', "The on-device model used for chat dictation. The model is downloaded on first use and cached on disk. Larger models are more accurate but slower and take longer to download."),
--			default: 'onnx-community/nemotron-3.5-asr-streaming-0.6b-onnx-int4',
+-			markdownDescription: nls.localize('dictation.model', "The model used for dictation. On-device models download on first use and run locally through Microsoft Foundry Local; the cloud option streams audio to the Microsoft AI voice service."),
+-			default: 'nemotron-speech-streaming-en-0.6b',
 -			tags: ['experimental']
 -		},
--		'chat.speechToText.mode': {
--			type: 'string',
--			enum: ['auto', 'toggle', 'pushToTalk'],
--			enumDescriptions: [
--				nls.localize('chat.speechToText.mode.auto', "Tap the dictation shortcut to start and stop, or press and hold it to dictate only while held (push-to-talk)."),
--				nls.localize('chat.speechToText.mode.toggle', "Tap the dictation shortcut to start dictating and tap again to stop."),
--				nls.localize('chat.speechToText.mode.pushToTalk', "Press and hold the dictation shortcut to dictate; dictation stops as soon as the shortcut is released."),
--			],
--			markdownDescription: nls.localize('chat.speechToText.mode.description', "Controls how the chat dictation shortcut ({0}) behaves.", '`Cmd/Ctrl+I`'),
--			default: 'auto',
+-		'dictation.experimental.llmCleanup': {
+-			type: 'boolean',
+-			markdownDescription: nls.localize('dictation.experimental.llmCleanup', "Experimental: periodically refine finalized text while dictating, then pass the final transcript through a small language model to restore punctuation, capitalization, paragraphs, and lists. Requires Copilot to be enabled; the transcript is sent to the language model for cleanup. Falls back to the raw transcript when no model is available."),
+-			default: true,
 -			tags: ['experimental']
 -		},
  		'chat.editor.fontSize': {
  			type: 'number',
  			description: nls.localize('interactiveSession.editor.fontSize', "Controls the font size in pixels in chat codeblocks."),
-@@ -2678,23 +2639,6 @@ class ToolReferenceNamesContribution extends Disposable implements IWorkbenchCon
+@@ -2284,50 +2234,6 @@ Registry.as<IConfigurationMigrationRegistry>(Extensions.ConfigurationMigration).
+ 			return pairs;
+ 		}
+ 	},
+-	{
+-		// The on-device dictation runtime moved to Foundry Local; the old
+-		// transformers.js/onnxruntime model IDs no longer resolve and would fail
+-		// with an unknown-model error. Map any explicitly-stored legacy value to
+-		// the new default so existing users keep working. Also migrate the setting
+-		// from its old `chat.speechToText.model` id to `dictation.model`.
+-		key: 'chat.speechToText.model',
+-		migrateFn: (value: unknown, accessor) => {
+-			const legacyModelIds = [
+-				'onnx-community/whisper-tiny',
+-				'onnx-community/whisper-base',
+-				'onnx-community/whisper-small',
+-				'onnx-community/nemotron-3.5-asr-streaming-0.6b-onnx-int4',
+-			];
+-			const migrated = (typeof value === 'string' && legacyModelIds.includes(value))
+-				? 'nemotron-speech-streaming-en-0.6b'
+-				: value;
+-			const pairs: ConfigurationKeyValuePairs = [['chat.speechToText.model', { value: undefined }]];
+-			// Never clobber an explicitly configured new key (e.g. after settings
+-			// sync brought both keys across versions).
+-			if (accessor('dictation.model') === undefined) {
+-				pairs.push(['dictation.model', { value: migrated }]);
+-			}
+-			return pairs;
+-		}
+-	},
+-	{
+-		// Dictation settings were regrouped under the top-level `dictation.*`
+-		// namespace (they govern dictation across chat, editor, and terminal).
+-		key: 'chat.speechToText.enabled',
+-		migrateFn: (value: unknown, accessor) => {
+-			const pairs: ConfigurationKeyValuePairs = [['chat.speechToText.enabled', { value: undefined }]];
+-			if (accessor('dictation.enabled') === undefined) {
+-				pairs.push(['dictation.enabled', { value }]);
+-			}
+-			return pairs;
+-		}
+-	},
+-	{
+-		// `chat.speechToText.mode` was removed (the shortcut is always tap-toggle /
+-		// hold-to-talk); clear it so it does not linger as an unknown setting.
+-		key: 'chat.speechToText.mode',
+-		migrateFn: () => ([['chat.speechToText.mode', { value: undefined }]])
+-	},
+ ]);
+ 
+ class ChatResolverContribution extends Disposable {
+@@ -2746,23 +2652,6 @@ class ToolReferenceNamesContribution extends Disposable implements IWorkbenchCon
  	}
  }
  
@@ -207,7 +290,7 @@
  AccessibleViewRegistry.register(new ChatTerminalOutputAccessibleView());
  AccessibleViewRegistry.register(new ChatResponseAccessibleView());
  AccessibleViewRegistry.register(new PanelChatAccessibilityHelp());
-@@ -2707,7 +2651,6 @@ Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEdit
+@@ -2775,7 +2664,6 @@ Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEdit
  Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(ChatDebugEditorInput.ID, ChatDebugEditorInputSerializer);
  
  registerWorkbenchContribution2(CopilotTelemetryContribution.ID, CopilotTelemetryContribution, WorkbenchPhase.BlockRestore);
@@ -215,15 +298,18 @@
  registerWorkbenchContribution2(ChatResolverContribution.ID, ChatResolverContribution, WorkbenchPhase.BlockStartup);
  registerWorkbenchContribution2(ChatDebugResolverContribution.ID, ChatDebugResolverContribution, WorkbenchPhase.BlockStartup);
  registerWorkbenchContribution2(PromptsDebugContribution.ID, PromptsDebugContribution, WorkbenchPhase.BlockRestore);
-@@ -2764,7 +2707,6 @@ registerChatFileTreeActions();
+@@ -2833,10 +2721,6 @@ registerChatFileTreeActions();
  registerChatPromptNavigationActions();
  registerChatTitleActions();
  registerChatExecuteActions();
+-registerAction2(ChatVoiceInputModeAction);
+-registerAction2(ChatVoiceInputModeToggleListenAction);
+-registerVoiceInputModeSimulateActions();
 -registerChatSpeechToTextActions();
  registerChatQueueActions();
  registerQuickChatActions();
  registerChatExportActions();
-@@ -2787,7 +2729,6 @@ agentPluginDiscoveryRegistry.register(new SyncDescriptor(ExtensionAgentPluginDis
+@@ -2859,7 +2743,6 @@ agentPluginDiscoveryRegistry.register(new SyncDescriptor(ExtensionAgentPluginDis
  agentPluginDiscoveryRegistry.register(new SyncDescriptor(CopilotCliAgentPluginDiscovery), AgentPluginDiscoveryPriority.CopilotCli);
  
  registerSingleton(IChatResponseResourceFileSystemProvider, ChatResponseResourceFileSystemProvider, InstantiationType.Delayed);
@@ -231,6 +317,518 @@
  registerSingleton(IChatTransferService, ChatTransferService, InstantiationType.Delayed);
  registerSingleton(IChatService, ChatService, InstantiationType.Delayed);
  registerSingleton(IChatWidgetService, ChatWidgetService, InstantiationType.Delayed);
+--- a/src/vs/workbench/contrib/chat/browser/widget/input/chatInputPart.ts
++++ b/src/vs/workbench/contrib/chat/browser/widget/input/chatInputPart.ts
+@@ -108,12 +108,6 @@ import { IChatAgentService } from '../../../common/participants/chatAgents.js';
+ import { ILanguageModelToolsService } from '../../../common/tools/languageModelToolsService.js';
+ import { ChatHistoryNavigator } from '../../../common/widget/chatWidgetHistoryService.js';
+ import { ChatEditingSessionSubmitAction, ChatSessionPrimaryPickerAction, ChatSubmitAction, IChatExecuteActionContext, OpenDelegationPickerAction, OpenModelPickerAction, OpenModePickerAction, OpenPermissionPickerAction, OpenSessionTargetPickerAction, OpenWorkspacePickerAction } from '../../actions/chatExecuteActions.js';
+-import { ChatVoiceInputModeAction, VoiceInputModeActionViewItem } from '../../voiceInputMode/voiceInputModeActionViewItem.js';
+-import { ChatSpeechToTextConnectingAction, ChatSpeechToTextPreparingAction, ToggleChatSpeechToTextAction } from '../../actions/chatSpeechToTextActions.js';
+-import { DictationActionViewItem } from '../../speechToText/dictationActionViewItem.js';
+-import { DictationDownloadActionViewItem } from '../../speechToText/dictationDownloadActionViewItem.js';
+-import { notifyDictationSubmitted } from '../../speechToText/dictationSession.js';
+-import { VoiceModeActionViewItem } from '../../voiceClient/voiceModeActionViewItem.js';
+ import { AgentSessionProviders, AgentSessionTarget, getAgentSessionProvider } from '../../agentSessions/agentSessions.js';
+ import { IAgentSessionsService } from '../../agentSessions/agentSessionsService.js';
+ import { ChatAttachmentModel } from '../../attachments/chatAttachmentModel.js';
+@@ -2196,9 +2190,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
+ 		}
+ 
+ 		// Clear attached context, fire event to clear input state, and clear the input editor
+-		// Measure any pending dictation accuracy against the text actually being
+-		// sent, before the editor is cleared below.
+-		notifyDictationSubmitted(this._inputEditor);
+ 		logChangesToStateModel(this._inputModel, `[ACCEPT] acceptInput -> attachmentModel.clear() in ${this._currentSessionKey}`, undefined, this._inputModel?.state.get(), this.logService);
+ 		this.attachmentModel.clear();
+ 		this._onDidLoadInputState.fire();
+@@ -3278,9 +3269,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
+ 			hoverDelegate,
+ 			hiddenItemStrategy: HiddenItemStrategy.NoHide,
+ 			actionViewItemProvider: (action, options) => {
+-				if (action.id === ChatVoiceInputModeAction.ID) {
+-					return this.instantiationService.createInstance(VoiceInputModeActionViewItem, action, undefined);
+-				}
+ 				if ((action.id === ChatSubmitAction.ID || action.id === ChatEditingSessionSubmitAction.ID) && action instanceof MenuItemAction) {
+ 					return this.instantiationService.createInstance(class extends MenuEntryActionViewItem {
+ 						override render(container: HTMLElement): void {
+@@ -3289,19 +3277,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
+ 						}
+ 					}, action, options);
+ 				}
+-				if ((action.id === ChatSpeechToTextPreparingAction.ID || action.id === ChatSpeechToTextConnectingAction.ID) && action instanceof MenuItemAction) {
+-					return this.instantiationService.createInstance(DictationDownloadActionViewItem, action, options);
+-				}
+-				if (action.id === ToggleChatSpeechToTextAction.ID && action instanceof MenuItemAction) {
+-					return this.instantiationService.createInstance(DictationActionViewItem, action, options);
+-				}
+-				// Voice Mode mic button: add a right-click context menu (Select
+-				// Microphone / Disable Voice Mode) mirroring dictation. While
+-				// listening the toolbar swaps the start action for the
+-				// push-to-talk stop action, so cover both so the menu stays put.
+-				if ((action.id === 'agentsVoice.startVoiceInChat' || action.id === 'agentsVoice.pttStopInChat') && action instanceof MenuItemAction) {
+-					return this.instantiationService.createInstance(VoiceModeActionViewItem, action, options);
+-				}
+ 				return undefined;
+ 			},
+ 		}));
+--- a/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
++++ b/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
+@@ -50,7 +50,7 @@ import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
+ import { IChatModel, IChatModelInputState } from '../../../common/model/chatModel.js';
+ import { CHAT_PROVIDER_ID } from '../../../common/participants/chatParticipantContribTypes.js';
+ import { IChatModelReference, IChatService } from '../../../common/chatService/chatService.js';
+ import { IChatSessionsService, localChatSessionType } from '../../../common/chatSessionsService.js';
+-import { LocalChatSessionUri, getChatSessionType, isUntitledChatSession } from '../../../common/model/chatUri.js';
++import { LocalChatSessionUri, getChatSessionType } from '../../../common/model/chatUri.js';
+ import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getDefaultNewChatSessionResource, getDefaultNewChatSessionType } from '../../../common/constants.js';
+ import { AgentSessionsControl } from '../../agentSessions/agentSessionsControl.js';
+ import { ACTION_ID_NEW_CHAT } from '../../actions/chatActions.js';
+--- a/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
++++ b/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
+@@ -8,7 +8,6 @@ import { $, addDisposableListener, append, EventHelper, EventType, getWindow, se
+ import { StandardMouseEvent } from '../../../../../../base/browser/mouseEvent.js';
+ import { Button } from '../../../../../../base/browser/ui/button/button.js';
+ import { Orientation, Sash } from '../../../../../../base/browser/ui/sash/sash.js';
+-import { DomScrollableElement } from '../../../../../../base/browser/ui/scrollbar/scrollableElement.js';
+ import { CancellationToken, CancellationTokenSource } from '../../../../../../base/common/cancellation.js';
+ import { isCancellationError } from '../../../../../../base/common/errors.js';
+ import { Event } from '../../../../../../base/common/event.js';
+@@ -16,12 +15,11 @@ import { MutableDisposable, toDisposable, DisposableStore, IDisposable } from '.
+ import { MarshalledId } from '../../../../../../base/common/marshallingIds.js';
+ import { autorun, IReader, observableValue } from '../../../../../../base/common/observable.js';
+ import { isEqual } from '../../../../../../base/common/resources.js';
+-import { ScrollbarVisibility } from '../../../../../../base/common/scrollable.js';
+ import { URI } from '../../../../../../base/common/uri.js';
+ import { localize } from '../../../../../../nls.js';
+ import { MenuWorkbenchToolBar } from '../../../../../../platform/actions/browser/toolbar.js';
+ import { MenuId } from '../../../../../../platform/actions/common/actions.js';
+-import { CommandsRegistry, ICommandService } from '../../../../../../platform/commands/common/commands.js';
++import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
+ import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+ import { IContextKey, IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
+ import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
+@@ -72,14 +70,7 @@ import { IAgentSession } from '../../agentSessions/agentSessionsModel.js';
+ import { ChatEntitlementContextKeys, IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
+ import { toErrorMessage } from '../../../../../../base/common/errorMessage.js';
+ import { IHostService } from '../../../../../services/host/browser/host.js';
+-import { IMicCaptureService } from '../../voiceClient/micCaptureService.js';
+-import { ITtsPlaybackService } from '../../voiceClient/ttsPlaybackService.js';
+-import { IVoiceSessionController } from '../../voiceClient/voiceSessionController.js';
+-import { IVoiceInputModeService, SimulatedVoiceState } from '../../voiceInputMode/voiceInputMode.js';
+-import { computeVoiceGlowStyle, isGlowingVoiceState, readVoiceGlowIntensity, VoiceGlowState } from '../../voiceClient/voiceGlow.js';
+-import { combineVoiceInput } from '../../voiceClient/voiceInputUtils.js';
+ import { IAgentTitleBarStatusService } from '../../agentSessions/experiments/agentTitleBarStatusService.js';
+-import { IVoicePlaybackService } from '../../../common/voicePlaybackService.js';
+ import { IWorkbenchEnvironmentService } from '../../../../../services/environment/common/environmentService.js';
+ 
+ interface IChatViewPaneState extends Partial<IChatModelInputState> {
+@@ -146,13 +137,8 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate {
+ 		@ICommandService private readonly commandService: ICommandService,
+ 		@IActivityService private readonly activityService: IActivityService,
+ 		@IHostService private readonly hostService: IHostService,
+-		@IMicCaptureService private readonly micCaptureService: IMicCaptureService,
+-		@ITtsPlaybackService private readonly ttsPlaybackService: ITtsPlaybackService,
+-		@IVoiceSessionController private readonly voiceSessionController: IVoiceSessionController,
+-		@IVoiceInputModeService private readonly voiceInputModeService: IVoiceInputModeService,
+ 		@IChatWidgetService _chatWidgetService: IChatWidgetService,
+ 		@IAgentTitleBarStatusService _agentTitleBarStatusService: IAgentTitleBarStatusService,
+-		@IVoicePlaybackService _voicePlaybackService: IVoicePlaybackService,
+ 		@IWorkbenchEnvironmentService _workbenchEnvironmentService: IWorkbenchEnvironmentService,
+ 		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
+ 		@IAgentHostEnablementService private readonly agentHostEnablementService: IAgentHostEnablementService,
+@@ -341,24 +327,6 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate {
+ 		const controlsWrapper = append(parent, $('.voice-agent-controls-wrapper'));
+ 		this.createControls(controlsWrapper);
+ 
+-		// Voice bar — hidden by default, voice is activated via mic button in toolbar.
+-		// The widget is still created for PTT keybinding support and session binding.
+-		this._voiceBarContainer = $('.voice-agent-bar-host');
+-		this._voiceBarContainer.style.display = 'none';
+-		this._updateVoiceBar(this._voiceBarContainer);
+-
+-		// Transcript overlay — shown inside the input container when voice is active
+-		const inputContainerEl = this._widget.inputPart.inputContainerElement;
+-		if (inputContainerEl) {
+-			this._setupVoiceTranscriptOverlay(inputContainerEl);
+-		}
+-
+-		this._register(this.configurationService.onDidChangeConfiguration(e => {
+-			if (e.affectsConfiguration('agents.voice.enabled')) {
+-				this._updateVoiceBar(this._voiceBarContainer!);
+-			}
+-		}));
+-
+ 		this.setupContextMenu(parent);
+ 
+ 		this.applyModel();
+@@ -382,366 +350,6 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate {
+ 		this.updateSessionsControlVisibility();
+ 	}
+ 
+-	//#region Voice Agent Bar
+-
+-	private _voiceBarContainer: HTMLElement | undefined;
+-	private readonly _voiceBarDisposables = this._register(new DisposableStore());
+-
+-	private _updateVoiceBar(container: HTMLElement): void {
+-		this._voiceBarDisposables.clear();
+-		container.replaceChildren();
+-
+-		// Always keep the container hidden — voice UI is now the mic toolbar
+-		// button + transcript overlay. We still register the command bridges
+-		// needed by VoiceSessionController.
+-		container.style.display = 'none';
+-
+-		if (this.configurationService.getValue<boolean>('agents.voice.enabled')) {
+-			// Voice command bridge — lets the VoiceSessionController reach into the chat widget
+-			this._voiceBarDisposables.add(CommandsRegistry.registerCommand('_chat.voice.acceptInput', (accessor, text: string) => {
+-				const chatWidgetService = accessor.get(IChatWidgetService);
+-				// Ignore lastFocusedWidget when its input no longer has focus because blur does not clear it.
+-				const focusedWidget = chatWidgetService.lastFocusedWidget;
+-				const widget = focusedWidget?.hasInputFocus() ? focusedWidget : this._widget;
+-				if (text && widget?.viewModel) {
+-					if (widget.viewModel.editing) {
+-						// When editing an old message, populate the active input
+-						// editor so the user can review before submitting.
+-						widget.input.setValue(text, false);
+-					} else {
+-						// Preserve any text the user already typed in the input.
+-						widget.acceptInput(combineVoiceInput(widget.getInput(), text), { preserveFocus: true });
+-					}
+-				}
+-			}));
+-			this._voiceBarDisposables.add(CommandsRegistry.registerCommand('_chat.voice.switchToSession', async (_accessor, resourceStr: string): Promise<boolean> => {
+-				if (!resourceStr) {
+-					return false;
+-				}
+-				try {
+-					const resource = URI.parse(resourceStr);
+-					this.viewState.sessionResource = resource;
+-					this.applyModel();
+-					await this.restoringSession;
+-					const restoredResource = this._widget?.viewModel?.sessionResource;
+-					return !!restoredResource && isEqual(restoredResource, resource);
+-				} catch {
+-					return false;
+-				}
+-			}));
+-			this._voiceBarDisposables.add(CommandsRegistry.registerCommand('_chat.voice.getCurrentSession', (_accessor): string | undefined => {
+-				return this._widget?.viewModel?.sessionResource?.toString();
+-			}));
+-		}
+-	}
+-
+-	private _setupVoiceTranscriptOverlay(inputContainerEl: HTMLElement): void {
+-		inputContainerEl.style.position = 'relative';
+-		const transcriptOverlay = $('.voice-transcript-overlay');
+-		const transcriptScrollable = this._register(new DomScrollableElement(transcriptOverlay, {
+-			horizontal: ScrollbarVisibility.Hidden,
+-			vertical: ScrollbarVisibility.Auto,
+-		}));
+-		const transcriptOverlayNode = transcriptScrollable.getDomNode();
+-		transcriptOverlayNode.classList.add('voice-transcript-overlay-scrollable');
+-		transcriptOverlayNode.style.display = 'none';
+-		inputContainerEl.append(transcriptOverlayNode);
+-
+-		// Dynamic audio-reactive glow animation (matches aux window behavior)
+-		let animFrameId: number | undefined;
+-		const glowDataArrayRef: { value: Uint8Array | undefined } = { value: undefined };
+-		const win = getWindow(inputContainerEl);
+-		let lastGlowTarget: HTMLElement | undefined;
+-		// The session this pane's voice UI belongs to, kept in sync by the
+-		// transcript ownership autorun below. The glow only renders on the input
+-		// of the session voice is actually bound to, so it never lingers on a
+-		// background/last-focused session in another split or window (#8514).
+-		let voiceUiOwner: URI | undefined;
+-		// Merge the real voice session with any dev/preview simulation so the walkthrough
+-		// commands drive the input-box glow exactly as a live session would.
+-		const getEffectiveVoice = (): { connected: boolean; voiceState: VoiceGlowState; simulating: boolean } => {
+-			const sim: SimulatedVoiceState | undefined = this.voiceInputModeService.simulatedVoiceState.get();
+-			if (sim === 'idle' || sim === 'listening' || sim === 'speaking') {
+-				return { connected: true, voiceState: sim, simulating: true };
+-			}
+-			if (sim === 'off' || sim === 'connecting' || sim === 'dictating') {
+-				return { connected: false, voiceState: 'idle', simulating: true };
+-			}
+-			return {
+-				connected: this.voiceSessionController.isConnected.get(),
+-				voiceState: this.voiceSessionController.voiceState.get() as VoiceGlowState,
+-				simulating: false,
+-			};
+-		};
+-		const startGlowAnimation = () => {
+-			if (animFrameId !== undefined) { return; }
+-			const animate = () => {
+-				animFrameId = win.requestAnimationFrame(animate);
+-				const { connected, voiceState, simulating } = getEffectiveVoice();
+-				// Only glow the input of the session voice is bound to. Mirrors the
+-				// transcript overlay's ownership test (see below) so the glow and
+-				// the "Listening..."/transcript overlay always render on the same
+-				// pane and never on a different split/window (#8514). A dev/preview
+-				// simulation bypasses ownership so the walkthrough can light up here.
+-				const currentSession = this._currentSessionResource.get();
+-				const isOwner = !voiceUiOwner || !currentSession || isEqual(voiceUiOwner, currentSession);
+-				const glowActive = connected && isGlowingVoiceState(voiceState) && (simulating || isOwner);
+-				const target = inputContainerEl;
+-
+-				// If the target changed, clear styling on the old one
+-				if (lastGlowTarget && lastGlowTarget !== target) {
+-					lastGlowTarget.style.borderColor = '';
+-					lastGlowTarget.style.boxShadow = '';
+-					lastGlowTarget.classList.remove('voice-active', 'voice-listening', 'voice-speaking');
+-				}
+-				lastGlowTarget = target;
+-
+-				if (!glowActive) {
+-					target.style.borderColor = '';
+-					target.style.boxShadow = '';
+-					target.classList.remove('voice-active', 'voice-listening', 'voice-speaking');
+-					return;
+-				}
+-
+-				// Get audio intensity from analyser
+-				const analyser = this.ttsPlaybackService.analyserNode
+-					?? (voiceState === 'listening' ? this.micCaptureService.analyserNode : null)
+-					?? null;
+-				let intensity: number;
+-				if (!analyser && simulating) {
+-					// No live audio (a simulation): synthesize a lively pulsing intensity
+-					// so the walkthrough glow behaves like real speech instead of sitting flat.
+-					const t = Date.now() / 1000;
+-					intensity = Math.min(1, 0.28 + 0.34 * Math.abs(Math.sin(t * 6.1)) + 0.22 * Math.abs(Math.sin(t * 11.3 + 1)));
+-				} else {
+-					intensity = readVoiceGlowIntensity(analyser, glowDataArrayRef);
+-				}
+-
+-				const transcriptHidden = this.configurationService.getValue<boolean>('agents.voice.showTranscript') === false;
+-				const { borderColor, boxShadow } = computeVoiceGlowStyle(voiceState, intensity, transcriptHidden);
+-				target.style.borderColor = borderColor;
+-				target.style.boxShadow = boxShadow;
+-				target.classList.add('voice-active');
+-				target.classList.toggle('voice-listening', voiceState === 'listening');
+-				target.classList.toggle('voice-speaking', voiceState === 'speaking');
+-			};
+-			animFrameId = win.requestAnimationFrame(animate);
+-		};
+-		const stopGlowAnimation = () => {
+-			if (animFrameId !== undefined) {
+-				win.cancelAnimationFrame(animFrameId);
+-				animFrameId = undefined;
+-			}
+-			const target = lastGlowTarget ?? inputContainerEl;
+-			target.style.borderColor = '';
+-			target.style.boxShadow = '';
+-			target.classList.remove('voice-active', 'voice-listening', 'voice-speaking');
+-			lastGlowTarget = undefined;
+-		};
+-
+-		this._register(autorun(reader => {
+-			const connected = this.voiceSessionController.isConnected.read(reader);
+-			const voiceState = this.voiceSessionController.voiceState.read(reader);
+-			// Only run the per-frame glow loop for states that actually render a
+-			// glow. Idle renders none, so keeping the loop alive then would burn a
+-			// requestAnimationFrame callback every frame for nothing. React to
+-			// simulated states too, so the walkthrough commands light up the glow.
+-			const sim = this.voiceInputModeService.simulatedVoiceState.read(reader);
+-			const simGlow = sim === 'listening' || sim === 'speaking';
+-			if (simGlow || (connected && isGlowingVoiceState(voiceState))) {
+-				startGlowAnimation();
+-			} else {
+-				stopGlowAnimation();
+-			}
+-		}));
+-		this._register({ dispose: () => stopGlowAnimation() });
+-
+-		// Voice transcript is per-session. The transcript is "owned" by the
+-		// session the user is dictating into (the explicit target session, or the
+-		// focused session when dictation began) and is only shown in that
+-		// session's view. Switching focus to a different session hides the
+-		// transcript here; switching to another existing session stops
+-		// transcription so it isn't misrouted there. Anything already dictated is
+-		// submitted to the original session; an idle hands-free turn may instead
+-		// follow an untitled "New Chat" session before any dictation starts.
+-		let listeningSession: URI | undefined;
+-		let ownerSession: URI | undefined;
+-		this._register(autorun(reader => {
+-			// Dev/preview: when a walkthrough is simulating, drive the overlay hint from the
+-			// simulated state + version so each design shows its own instruction.
+-			const simState = this.voiceInputModeService.simulatedVoiceState.read(reader);
+-			const simVersion = this.voiceInputModeService.simulatedVersion.read(reader);
+-			if (simState !== undefined) {
+-				if (simState === 'idle' && simVersion) {
+-					transcriptOverlayNode.style.display = '';
+-					transcriptOverlayNode.classList.remove('has-transcript');
+-					transcriptOverlay.replaceChildren();
+-					const hint = $('span.partial');
+-					switch (simVersion) {
+-						case 'handsFree':
+-							hint.textContent = localize('voiceMode.simHint.handsFree', "Hands-free \u2014 just start talking");
+-							break;
+-						case 'keyboardHold': {
+-							const kbLabel = this.keybindingService.lookupKeybinding('workbench.action.chat.voiceInputMode.holdToTalk')?.getLabel();
+-							hint.textContent = kbLabel
+-								? localize('voiceMode.pttHint', "Hold {0} to talk", kbLabel)
+-								: localize('voiceMode.simHint.keyboardHold', "Hold Space to talk");
+-							break;
+-						}
+-						case 'buttonHold':
+-							hint.textContent = localize('voiceMode.simHint.buttonHold', "Hold the button to talk, tap to turn off");
+-							break;
+-						case 'clickToggle':
+-							hint.textContent = localize('voiceMode.simHint.clickToggle', "Tap the button to start listening");
+-							break;
+-					}
+-					transcriptOverlay.append(hint);
+-					transcriptScrollable.scanDomNode();
+-				} else {
+-					transcriptOverlayNode.style.display = 'none';
+-					transcriptOverlayNode.classList.remove('has-transcript');
+-				}
+-				return;
+-			}
+-
+-			const turns = this.voiceSessionController.transcriptTurns.read(reader);
+-			const connected = this.voiceSessionController.isConnected.read(reader);
+-			const voiceState = this.voiceSessionController.voiceState.read(reader);
+-			const targetSession = this.voiceSessionController.targetSession.read(reader);
+-			const currentSession = this._currentSessionResource.read(reader);
+-			const showTranscript = this.configurationService.getValue<boolean>('agents.voice.showTranscript') !== false;
+-			const visible = turns.filter(t => t.text.length > 0 || (t.speaker === 'user' && t.isPartial));
+-
+-			if (!connected) {
+-				listeningSession = undefined;
+-				ownerSession = undefined;
+-				voiceUiOwner = undefined;
+-				transcriptOverlayNode.style.display = 'none';
+-				transcriptOverlayNode.classList.remove('has-transcript');
+-				return;
+-			}
+-
+-			// Capture / maintain the session the current transcript belongs to.
+-			if (voiceState === 'listening') {
+-				if (!listeningSession) {
+-					listeningSession = targetSession ?? currentSession;
+-					ownerSession = listeningSession;
+-				} else if (!targetSession && currentSession && !isEqual(currentSession, listeningSession)) {
+-					const dictationSession = listeningSession;
+-					const activelyDictating = turns.some(t => t.speaker === 'user' && t.isPartial && t.text.trim().length > 0);
+-					if (activelyDictating) {
+-						// The user has already spoken — submit their words to the
+-						// session they were dictating into rather than losing them
+-						// or misrouting to the newly focused session.
+-						this.voiceSessionController.finishListeningAndSubmitTo(dictationSession);
+-						listeningSession = undefined;
+-					} else if (isUntitledChatSession(currentSession)) {
+-						// Idle hands-free listen following into a fresh New Chat.
+-						listeningSession = currentSession;
+-						ownerSession = currentSession;
+-					} else {
+-						// Idle listen and the user switched to another existing
+-						// session before saying anything — nothing to submit.
+-						this.voiceSessionController.discardListening();
+-						listeningSession = undefined;
+-					}
+-				}
+-			} else {
+-				// Allow the next dictation to re-capture the owning session.
+-				listeningSession = undefined;
+-			}
+-
+-			// Don't show a transcript that belongs to a different session here.
+-			const effectiveOwner = targetSession ?? ownerSession;
+-			voiceUiOwner = effectiveOwner;
+-			if (effectiveOwner && currentSession && !isEqual(effectiveOwner, currentSession)) {
+-				transcriptOverlayNode.style.display = 'none';
+-				transcriptOverlayNode.classList.remove('has-transcript');
+-				return;
+-			}
+-
+-			// Show hint when connected but no transcript yet
+-			if (visible.length === 0 || !showTranscript) {
+-				const handsFree = this.configurationService.getValue<boolean>('agents.voice.handsFree') === true;
+-				if (!showTranscript && voiceState === 'listening') {
+-					// Transcript is disabled: surface a minimal "Listening..." overlay
+-					// while listening so the user has feedback. Cleared in any other state.
+-					transcriptOverlayNode.style.display = '';
+-					transcriptOverlayNode.classList.remove('has-transcript');
+-					transcriptOverlay.replaceChildren();
+-					const listening = $('span.listening');
+-					listening.textContent = localize('voiceMode.listening', "Listening...");
+-					transcriptOverlay.append(listening);
+-					transcriptScrollable.scanDomNode();
+-				} else if (!showTranscript && voiceState === 'speaking') {
+-					// Transcript is disabled: hint that the user can interrupt playback.
+-					transcriptOverlayNode.style.display = '';
+-					transcriptOverlayNode.classList.remove('has-transcript');
+-					transcriptOverlay.replaceChildren();
+-					const hint = $('span.partial');
+-					const kb = this.keybindingService.lookupKeybinding('workbench.action.chat.voiceInputMode.holdToTalk')
+-						?? this.keybindingService.lookupKeybinding('agentsVoice.pushToTalk');
+-					const kbLabel = kb?.getLabel();
+-					hint.textContent = kbLabel
+-						? localize('voiceMode.bargeInHint', "Press {0} to barge in", kbLabel)
+-						: localize('voiceMode.bargeInHintNoKb', "Speak to barge in");
+-					transcriptOverlay.append(hint);
+-					transcriptScrollable.scanDomNode();
+-				} else if (voiceState === 'idle' && visible.length === 0 && showTranscript && !handsFree) {
+-					transcriptOverlayNode.style.display = '';
+-					transcriptOverlayNode.classList.remove('has-transcript');
+-					transcriptOverlay.replaceChildren();
+-					const hint = $('span.partial');
+-					const kb = this.keybindingService.lookupKeybinding('agentsVoice.pushToTalk');
+-					const kbLabel = kb?.getLabel();
+-					hint.textContent = kbLabel
+-						? localize('voiceMode.pttOrBargeInHint', "Press {0} to talk or barge in", kbLabel)
+-						: localize('voiceMode.clickMicOrBargeInHint', "Click voice mode to talk or barge in");
+-					transcriptOverlay.append(hint);
+-					transcriptScrollable.scanDomNode();
+-				} else {
+-					transcriptOverlayNode.style.display = 'none';
+-					transcriptOverlayNode.classList.remove('has-transcript');
+-				}
+-				return;
+-			}
+-
+-			transcriptOverlayNode.style.display = '';
+-			transcriptOverlayNode.classList.add('has-transcript');
+-			// Show only the latest visible turn
+-			const lastTurn = visible[visible.length - 1];
+-			const contentElements: HTMLElement[] = [];
+-			if (lastTurn.speaker === 'user') {
+-				const span = $('span');
+-				if (lastTurn.isPartial) {
+-					const committedPart = lastTurn.committed || '';
+-					const unsurePart = lastTurn.text.slice(committedPart.length);
+-					if (committedPart) {
+-						const c = $('span.committed');
+-						c.textContent = committedPart;
+-						span.append(c);
+-					}
+-					const u = $('span.partial');
+-					u.textContent = unsurePart + '\u2589';
+-					span.append(u);
+-				} else {
+-					span.className = 'committed';
+-					span.textContent = lastTurn.text;
+-				}
+-				contentElements.push(span);
+-			} else {
+-				const div = $('div.assistant-text');
+-				div.textContent = lastTurn.text;
+-				contentElements.push(div);
+-			}
+-			transcriptOverlay.replaceChildren(...contentElements);
+-			transcriptScrollable.scanDomNode();
+-			transcriptScrollable.setScrollPosition({ scrollTop: 0 });
+-		}));
+-	}
+-
+-	//#endregion
+-
+ 	//#region Sessions Control
+ 
+ 	private static readonly SESSIONS_SIDEBAR_MIN_WIDTH = 200;
 --- a/src/vs/workbench/contrib/chat/common/actions/chatContextKeys.ts
 +++ b/src/vs/workbench/contrib/chat/common/actions/chatContextKeys.ts
 @@ -55,9 +55,6 @@ export namespace ChatContextKeys {
@@ -239,10 +837,42 @@
  	export const chatModelId = new RawContextKey<string>('chatModelId', '', { type: 'string', description: localize('chatModelId', "The short id of the currently selected chat model (for example 'gpt-4.1').") });
 -	export const speechToTextRecording = new RawContextKey<boolean>('chatSpeechToTextRecording', false, { type: 'boolean', description: localize('chatSpeechToTextRecording', "True while the chat input is recording audio for speech-to-text transcription.") });
 -	export const speechToTextConfigured = new RawContextKey<boolean>('chatSpeechToTextConfigured', false, { type: 'boolean', description: localize('chatSpeechToTextConfigured', "True when on-device speech-to-text is available for dictating into the chat input.") });
--	export const speechToTextPreparing = new RawContextKey<boolean>('chatSpeechToTextPreparing', false, { type: 'boolean', description: localize('chatSpeechToTextPreparing', "True while the on-device speech-to-text model is downloading or loading (the preparation notification is shown).") });
+-	export const speechToTextPreparing = new RawContextKey<boolean>('chatSpeechToTextPreparing', false, { type: 'boolean', description: localize('chatSpeechToTextPreparing', "True while the selected speech-to-text backend is preparing.") });
  
  	export const supported = ContextKeyExpr.or(IsWebContext.negate(), RemoteNameContext.notEqualsTo(''), ContextKeyExpr.has('config.chat.experimental.serverlessWebEnabled'));
  	export const enabled = new RawContextKey<boolean>('chatIsEnabled', false, { type: 'boolean', description: localize('chatIsEnabled', "True when chat is enabled because a default chat participant is activated with an implementation.") });
+--- a/src/vs/workbench/contrib/comments/browser/simpleCommentEditor.ts
++++ b/src/vs/workbench/contrib/comments/browser/simpleCommentEditor.ts
+@@ -13,7 +13,6 @@ import { ICommandService } from '../../../../platform/commands/common/commands.j
+ 
+ // Allowed Editor Contributions:
+ import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
+-import { EditorDictation } from '../../codeEditor/browser/dictation/editorDictation.js';
+ import { ContextMenuController } from '../../../../editor/contrib/contextmenu/browser/contextmenu.js';
+ import { SuggestController } from '../../../../editor/contrib/suggest/browser/suggestController.js';
+ import { SnippetController2 } from '../../../../editor/contrib/snippet/browser/snippetController2.js';
+@@ -76,7 +75,6 @@ export class SimpleCommentEditor extends CodeEditorWidget {
+ 				{ id: SuggestController.ID, ctor: SuggestController, instantiation: EditorContributionInstantiation.Eager },
+ 				{ id: SnippetController2.ID, ctor: SnippetController2, instantiation: EditorContributionInstantiation.Lazy },
+ 				{ id: TabCompletionController.ID, ctor: TabCompletionController, instantiation: EditorContributionInstantiation.Eager }, // eager because it needs to define a context key
+-				{ id: EditorDictation.ID, ctor: EditorDictation, instantiation: EditorContributionInstantiation.Lazy },
+ 				...EditorExtensionsRegistry.getSomeEditorContributions([
+ 					CopyPasteController.ID,
+ 					DropIntoEditorController.ID,
+--- a/src/vs/workbench/contrib/codeEditor/browser/codeEditor.contribution.ts
++++ b/src/vs/workbench/contrib/codeEditor/browser/codeEditor.contribution.ts
+@@ -25,4 +25,3 @@ import './toggleWordWrap.js';
+ import './emptyTextEditorHint/emptyTextEditorHint.js';
+ import './workbenchReferenceSearch.js';
+ import './editorLineNumberMenu.js';
+-import './dictation/editorDictation.js';
+--- a/src/vs/workbench/contrib/terminal/terminal.all.ts
++++ b/src/vs/workbench/contrib/terminal/terminal.all.ts
+@@ -34,4 +34,3 @@ import '../terminalContrib/sendSignal/browser/terminal.sendSignal.contribution.j
+ import '../terminalContrib/suggest/browser/terminal.suggest.contribution.js';
+ import '../terminalContrib/telemetry/browser/terminal.telemetry.contribution.js';
+ import '../terminalContrib/wslRecommendation/browser/terminal.wslRecommendation.contribution.js';
+-import '../terminalContrib/voice/browser/terminal.voice.contribution.js';
 --- a/src/vs/workbench/workbench.desktop.main.ts
 +++ b/src/vs/workbench/workbench.desktop.main.ts
 @@ -58,7 +58,6 @@ import './services/mcp/electron-browser/mcpGalleryManifestService.js';
@@ -263,3 +893,21 @@
  import '../platform/sandbox/browser/sandboxHelperService.js';
  
  import { InstantiationType, registerSingleton } from '../platform/instantiation/common/extensions.js';
+--- a/src/vs/workbench/contrib/scm/browser/scmInput.ts
++++ b/src/vs/workbench/contrib/scm/browser/scmInput.ts
+@@ -27,7 +27,6 @@ import { IModelService } from '../../../../editor/common/services/model.js';
+ import { EditorExtensionsRegistry } from '../../../../editor/browser/editorExtensions.js';
+ import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
+ import { SelectionClipboardContributionID } from '../../codeEditor/browser/selectionClipboard.js';
+-import { EditorDictation } from '../../codeEditor/browser/dictation/editorDictation.js';
+ import { ContextMenuController } from '../../../../editor/contrib/contextmenu/browser/contextmenu.js';
+ import * as platform from '../../../../base/common/platform.js';
+ import { format } from '../../../../base/common/strings.js';
+@@ -595,7 +594,6 @@ class SCMInputWidget {
+ 				CopyPasteController.ID,
+ 				DragAndDropController.ID,
+ 				DropIntoEditorController.ID,
+-				EditorDictation.ID,
+ 				FormatOnType.ID,
+ 				ContentHoverController.ID,
+ 				GlyphHoverController.ID,

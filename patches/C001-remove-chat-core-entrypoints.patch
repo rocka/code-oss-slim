@@ -1,34 +1,6 @@
---- a/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
-+++ b/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
-@@ -3,7 +3,6 @@
-  *  Licensed under the MIT License. See License.txt in the project root for license information.
-  *--------------------------------------------------------------------------------------------*/
- 
--import './experiments/agentSessionsExperiments.contribution.js';
- import { Codicon } from '../../../../../base/common/codicons.js';
- import { localize, localize2 } from '../../../../../nls.js';
- import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
-@@ -18,9 +17,6 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../../comm
- import { ISubmenuItem, MenuId, MenuRegistry, registerAction2 } from '../../../../../platform/actions/common/actions.js';
- import { ArchiveAgentSessionAction, ArchiveAgentSessionSectionAction, UnarchiveAgentSessionAction, OpenAgentSessionInEditorGroupAction, OpenAgentSessionInNewEditorGroupAction, OpenAgentSessionInNewWindowAction, ShowAgentSessionsSidebar, HideAgentSessionsSidebar, ToggleAgentSessionsSidebar, RefreshAgentSessionsViewerAction, FindAgentSessionInViewerAction, MarkAgentSessionUnreadAction, MarkAgentSessionReadAction, FocusAgentSessionsAction, SetAgentSessionsOrientationStackedAction, SetAgentSessionsOrientationSideBySideAction, PickAgentSessionAction, ArchiveAllAgentSessionsAction, MarkAllAgentSessionsReadAction, RenameAgentSessionAction, DeleteAgentSessionAction, DeleteAllLocalSessionsAction, MarkAgentSessionSectionReadAction, ToggleShowAgentSessionsAction, UnarchiveAgentSessionSectionAction, PinAgentSessionAction, UnpinAgentSessionAction, CollapseAllAgentSessionSectionsAction } from './agentSessionsActions.js';
- import { AgentSessionsQuickAccessProvider, AGENT_SESSIONS_QUICK_ACCESS_PREFIX } from './agentSessionsQuickAccess.js';
--import { AgentHostPermissionUiContribution } from './agentHost/agentHostPermissionUiContribution.js';
--import './agentHost/agentHostChatInputPicker.contribution.js';
--import './agentHost/agentHostModeSynchronizer.js';
- 
- //#region Actions and Menus
- 
-@@ -176,7 +172,6 @@ Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess).registerQui
- //#region Workbench Contributions
- 
- registerWorkbenchContribution2(LocalAgentsSessionsController.ID, LocalAgentsSessionsController, WorkbenchPhase.AfterRestored);
--registerWorkbenchContribution2(AgentHostPermissionUiContribution.ID, AgentHostPermissionUiContribution, WorkbenchPhase.BlockRestore);
- 
- registerSingleton(IAgentSessionsService, AgentSessionsService, InstantiationType.Delayed);
- 
 --- a/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostAuth.ts
 +++ b/src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostAuth.ts
-@@ -19,7 +19,11 @@ import { IAuthenticationMcpUsageService } from '../../../../../services/authenti
+@@ -20,7 +20,11 @@ import { IAuthenticationMcpUsageService } from '../../../../../services/authenti
  import { AuthenticationSession, getDynamicAuthenticationProviderId, IAuthenticationService } from '../../../../../services/authentication/common/authentication.js';
  import { IDynamicAuthenticationProviderStorageService } from '../../../../../services/authentication/common/dynamicAuthenticationProviderStorage.js';
  import { CHAT_SETUP_ACTION_ID } from '../../actions/chatActions.js';
@@ -41,9 +13,37 @@
  
  /**
   * Stable identity for an agent-host MCP server, used as the key for
+--- a/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts
+@@ -3,7 +3,6 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import './experiments/agentSessionsExperiments.contribution.js';
+ import { Codicon } from '../../../../../base/common/codicons.js';
+ import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
+ import { localize, localize2 } from '../../../../../nls.js';
+@@ -20,9 +19,6 @@ import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase
+ import { ISubmenuItem, MenuId, MenuRegistry, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+ import { OpenAgentSessionInEditorGroupAction, OpenAgentSessionInNewEditorGroupAction, OpenAgentSessionInNewWindowAction, ShowAgentSessionsSidebar, HideAgentSessionsSidebar, ToggleAgentSessionsSidebar, RefreshAgentSessionsViewerAction, FindAgentSessionInViewerAction, MarkAgentSessionUnreadAction, MarkAgentSessionReadAction, FocusAgentSessionsAction, SetAgentSessionsOrientationStackedAction, SetAgentSessionsOrientationSideBySideAction, PickAgentSessionAction, MarkAllAgentSessionsReadAction, RenameAgentSessionAction, DeleteAgentSessionAction, DeleteAllLocalSessionsAction, MarkAgentSessionSectionReadAction, ToggleShowAgentSessionsAction, PinAgentSessionAction, UnpinAgentSessionAction, CollapseAllAgentSessionSectionsAction, getAgentSessionArchiveActionConstructors } from './agentSessionsActions.js';
+ import { AgentSessionsQuickAccessProvider, AGENT_SESSIONS_QUICK_ACCESS_PREFIX } from './agentSessionsQuickAccess.js';
+-import { AgentHostPermissionUiContribution } from './agentHost/agentHostPermissionUiContribution.js';
+-import './agentHost/agentHostChatInputPicker.contribution.js';
+-import './agentHost/agentHostModeSynchronizer.js';
+ import { ChatSessionArchiveActionWordingSettingId, getChatSessionArchiveActionWording } from '../../../../../platform/chat/common/sessionArchiveActions.js';
+ 
+ //#region Actions and Menus
+@@ -203,7 +199,6 @@ Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess).registerQui
+ //#region Workbench Contributions
+ 
+ registerWorkbenchContribution2(LocalAgentsSessionsController.ID, LocalAgentsSessionsController, WorkbenchPhase.AfterRestored);
+-registerWorkbenchContribution2(AgentHostPermissionUiContribution.ID, AgentHostPermissionUiContribution, WorkbenchPhase.BlockRestore);
+ 
+ registerSingleton(IAgentSessionsService, AgentSessionsService, InstantiationType.Delayed);
+ 
 --- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
 +++ b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
-@@ -94,7 +94,7 @@ import './voiceClient/voiceToolDispatchService.js';
+@@ -95,7 +95,7 @@ import './voiceClient/voiceToolDispatchService.js';
  import './voiceClient/voiceSessionController.js';
  import { registerChatAccessibilityActions } from './actions/chatAccessibilityActions.js';
  import { AgentChatAccessibilityHelp, EditsChatAccessibilityHelp, PanelChatAccessibilityHelp, QuickChatAccessibilityHelp } from './actions/chatAccessibilityHelp.js';
@@ -52,7 +52,7 @@
  import { CodeBlockActionRendering, registerChatCodeBlockActions, registerChatCodeCompareBlockActions } from './actions/chatCodeblockActions.js';
  import { ChatContextContributions } from './actions/chatContext.js';
  import { registerChatContextActions } from './actions/chatContextActions.js';
-@@ -160,11 +160,8 @@ import { ChatPasteProvidersFeature } from './widget/input/editor/chatPasteProvid
+@@ -164,11 +164,8 @@ import { ChatPasteProvidersFeature } from './widget/input/editor/chatPasteProvid
  import { QuickChatService } from './widgetHosts/chatQuick.js';
  import { ChatResponseAccessibleView } from './accessibility/chatResponseAccessibleView.js';
  import { ChatTerminalOutputAccessibleView } from './accessibility/chatTerminalOutputAccessibleView.js';
@@ -64,7 +64,7 @@
  import { ChatVariablesService } from './attachments/chatVariables.js';
  import { ChatWidget } from './widget/chatWidget.js';
  import { ChatCodeBlockContextProviderService } from './codeBlockContextProviderService.js';
-@@ -220,6 +217,9 @@ CommandsRegistry.registerCommand('_chat.notifyQuestionCarouselAnswer', (accessor
+@@ -225,6 +222,9 @@ CommandsRegistry.registerCommand('_chat.notifyQuestionCarouselAnswer', (accessor
  	accessor.get(IChatService).notifyQuestionCarouselAnswer('', resolveId, answers);
  });
  
@@ -74,7 +74,7 @@
  const toolReferenceNameEnumValues: string[] = [];
  const toolReferenceNameEnumDescriptions: string[] = [];
  
-@@ -316,30 +316,6 @@ configurationRegistry.registerConfiguration({
+@@ -325,30 +325,6 @@ configurationRegistry.registerConfiguration({
  			description: nls.localize('interactiveSession.editor.lineHeight', "Controls the line height in pixels in chat codeblocks. Use 0 to compute the line height from the font size."),
  			default: 0
  		},
@@ -105,7 +105,7 @@
  		'chat.implicitContext.enabled': {
  			type: 'object',
  			description: nls.localize('chat.implicitContext.enabled.1', "Enables automatically using the active editor as chat context for specified chat locations."),
-@@ -2749,12 +2725,8 @@ registerWorkbenchContribution2(ChatCopyActionRendering.ID, ChatCopyActionRenderi
+@@ -2818,12 +2794,8 @@ registerWorkbenchContribution2(ChatCopyActionRendering.ID, ChatCopyActionRenderi
  registerWorkbenchContribution2(ChatImplicitContextContribution.ID, ChatImplicitContextContribution, WorkbenchPhase.Eventually);
  registerWorkbenchContribution2(ChatViewsWelcomeHandler.ID, ChatViewsWelcomeHandler, WorkbenchPhase.BlockStartup);
  registerWorkbenchContribution2(ChatGettingStartedContribution.ID, ChatGettingStartedContribution, WorkbenchPhase.Eventually);

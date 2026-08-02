@@ -1,6 +1,29 @@
 --- a/src/vs/code/electron-utility/sharedProcess/sharedProcessMain.ts
 +++ b/src/vs/code/electron-utility/sharedProcess/sharedProcessMain.ts
-@@ -87,13 +87,6 @@ import { InspectProfilingService as V8InspectProfilingService } from '../../../p
+@@ -3,7 +3,6 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import { hostname, release } from 'os';
+ import { MessagePortMain, MessageEvent } from '../../../base/parts/sandbox/node/electronTypes.js';
+ import { toErrorMessage } from '../../../base/common/errorMessage.js';
+ import { onUnexpectedError, setUnexpectedErrorHandler } from '../../../base/common/errors.js';
+@@ -50,13 +49,9 @@ import { IProductService } from '../../../platform/product/common/productService
+ import { IRequestService } from '../../../platform/request/common/request.js';
+ import { ISharedProcessConfiguration } from '../../../platform/sharedProcess/node/sharedProcess.js';
+ import { IStorageService } from '../../../platform/storage/common/storage.js';
+-import { resolveCommonProperties } from '../../../platform/telemetry/common/commonProperties.js';
+ import { ICustomEndpointTelemetryService, ITelemetryService } from '../../../platform/telemetry/common/telemetry.js';
+ import { TelemetryAppenderChannel } from '../../../platform/telemetry/common/telemetryIpc.js';
+-import { TelemetryLogAppender } from '../../../platform/telemetry/common/telemetryLogAppender.js';
+-import { TelemetryService } from '../../../platform/telemetry/common/telemetryService.js';
+-import { supportsTelemetry, ITelemetryAppender, NullAppender, NullTelemetryService, getPiiPathsFromEnvironment, isInternalTelemetry, isLoggingOnly } from '../../../platform/telemetry/common/telemetryUtils.js';
+-import { CustomEndpointTelemetryService } from '../../../platform/telemetry/node/customEndpointTelemetryService.js';
++import { ITelemetryAppender, NullAppender, NullEndpointTelemetryService, NullTelemetryService } from '../../../platform/telemetry/common/telemetryUtils.js';
+ import { ExtensionStorageService, IExtensionStorageService } from '../../../platform/extensionManagement/common/extensionStorage.js';
+ import { IgnoredExtensionsManagementService, IIgnoredExtensionsManagementService } from '../../../platform/userDataSync/common/ignoredExtensions.js';
+ import { IUserDataSyncLocalStoreService, IUserDataSyncLogService, IUserDataSyncEnablementService, IUserDataSyncService, IUserDataSyncStoreManagementService, IUserDataSyncStoreService, IUserDataSyncUtilService, registerConfiguration as registerUserDataSyncConfiguration, IUserDataSyncResourceProviderService } from '../../../platform/userDataSync/common/userDataSync.js';
+@@ -87,19 +82,11 @@ import { InspectProfilingService as V8InspectProfilingService } from '../../../p
  import { IV8InspectProfilingService } from '../../../platform/profiling/common/profiling.js';
  import { IExtensionsScannerService } from '../../../platform/extensionManagement/common/extensionsScannerService.js';
  import { ExtensionsScannerService } from '../../../platform/extensionManagement/node/extensionsScannerService.js';
@@ -14,7 +37,54 @@
  import { IUserDataProfilesService } from '../../../platform/userDataProfile/common/userDataProfile.js';
  import { IExtensionsProfileScannerService } from '../../../platform/extensionManagement/common/extensionsProfileScannerService.js';
  import { PolicyChannelClient } from '../../../platform/policy/common/policyIpc.js';
-@@ -418,17 +411,6 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
+ import { IPolicyService, NullPolicyService } from '../../../platform/policy/common/policy.js';
+ import { UserDataProfilesService } from '../../../platform/userDataProfile/common/userDataProfileIpc.js';
+-import { OneDataSystemAppender } from '../../../platform/telemetry/node/1dsAppender.js';
+ import { UserDataProfilesCleaner } from './contrib/userDataProfilesCleaner.js';
+ import { IRemoteTunnelService } from '../../../platform/remoteTunnel/common/remoteTunnel.js';
+ import { UserDataSyncResourceProviderService } from '../../../platform/userDataSync/common/userDataSyncResourceProvider.js';
+@@ -324,37 +311,14 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
+ 		services.set(IExtensionRecommendationNotificationService, new ExtensionRecommendationNotificationServiceChannelClient(this.server.getChannel('extensionRecommendationNotification', activeWindowRouter)));
+ 
+ 		// Telemetry
+-		let telemetryService: ITelemetryService;
+-		const appenders: ITelemetryAppender[] = [];
+-		const internalTelemetry = isInternalTelemetry(productService, configurationService);
+-		if (supportsTelemetry(productService, environmentService)) {
+-			const logAppender = new TelemetryLogAppender('', false, loggerService, environmentService, productService);
+-			appenders.push(logAppender);
+-			if (!isLoggingOnly(productService, environmentService) && productService.aiConfig?.ariaKey) {
+-				const collectorAppender = new OneDataSystemAppender(requestService, internalTelemetry, 'monacoworkbench', null, productService.aiConfig.ariaKey);
+-				this._register(toDisposable(() => collectorAppender.flush())); // Ensure the 1DS appender is disposed so that it flushes remaining data
+-				appenders.push(collectorAppender);
+-			}
+-
+-			telemetryService = new TelemetryService({
+-				appenders,
+-				commonProperties: resolveCommonProperties(release(), hostname(), process.arch, productService.commit, productService.version, this.configuration.machineId, this.configuration.sqmId, this.configuration.devDeviceId, internalTelemetry, productService.date),
+-				sendErrorTelemetry: true,
+-				piiPaths: getPiiPathsFromEnvironment(environmentService),
+-				meteredConnectionService,
+-			}, configurationService, productService);
+-		} else {
+-			telemetryService = NullTelemetryService;
+-			const nullAppender = NullAppender;
+-			appenders.push(nullAppender);
+-		}
++		const telemetryService: ITelemetryService = NullTelemetryService;
++		const appenders: ITelemetryAppender[] = [NullAppender];
+ 
+ 		this.server.registerChannel('telemetryAppender', new TelemetryAppenderChannel(appenders));
+ 		services.set(ITelemetryService, telemetryService);
+ 
+ 		// Custom Endpoint Telemetry
+-		const customEndpointTelemetryService = new CustomEndpointTelemetryService(configurationService, telemetryService, loggerService, environmentService, productService);
+-		services.set(ICustomEndpointTelemetryService, customEndpointTelemetryService);
++		services.set(ICustomEndpointTelemetryService, new NullEndpointTelemetryService());
+ 
+ 		// Extension Management
+ 		services.set(IExtensionsProfileScannerService, new SyncDescriptor(ExtensionsProfileScannerService, undefined, true));
+@@ -418,17 +382,6 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
  		// Local Git
  		services.set(ILocalGitService, new SyncDescriptor(LocalGitService, undefined, false /* proxied to other processes */));
  
@@ -32,7 +102,7 @@
  
  		return new InstantiationService(services);
  	}
-@@ -506,21 +488,6 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
+@@ -506,21 +459,6 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
  		const localGitChannel = ProxyChannel.fromService(accessor.get(ILocalGitService), this._store);
  		this.server.registerChannel('localGit', localGitChannel);
  

@@ -123,6 +123,25 @@ const removedPaths = [
   'src/vs/workbench/contrib/chat/test/browser/dictationSession.test.ts',
   'src/vs/workbench/contrib/chat/test/browser/voiceClient',
   'src/vs/workbench/contrib/chat/test/browser/voiceInputMode.test.ts',
+
+  // Chat pet UI and bundled sprite assets.
+  'src/vs/workbench/contrib/chat/browser/chatPetService.ts',
+  'src/vs/workbench/contrib/chat/browser/widget/chatPetWidget.ts',
+  'src/vs/workbench/contrib/chat/browser/widget/media/chatPet.css',
+  'src/vs/workbench/contrib/chat/browser/widget/media/chatPet',
+  'src/vs/workbench/contrib/chat/test/browser/widget/chatPetWidget.test.ts',
+
+  // Microsoft telemetry collection and TAS experiment runtime.
+  'src/vs/platform/telemetry/common/1dsAppender.ts',
+  'src/vs/platform/telemetry/browser/1dsAppender.ts',
+  'src/vs/platform/telemetry/node/1dsAppender.ts',
+  'src/vs/platform/telemetry/node/customEndpointTelemetryService.ts',
+  'src/vs/platform/telemetry/test/browser/1dsAppender.test.ts',
+  'src/vs/workbench/contrib/debug/node/telemetryApp.ts',
+  'src/vs/workbench/services/assignment/common/assignmentContextFilter.ts',
+  'src/vs/workbench/services/assignment/common/assignmentFilters.ts',
+  'src/vs/workbench/services/assignment/test/common/assignmentContextFilter.test.ts',
+  'src/vs/workbench/services/telemetry/common/workbenchTelemetryUtils.ts',
 ];
 
 async function main() {
@@ -132,7 +151,7 @@ async function main() {
 
   cd(root);
 
-  console.log('== [1/5] remove AI source trees ==');
+  console.log('== [1/5] remove slimmed source trees ==');
   await removePaths(removedPaths);
 
   console.log(`== [2/5] apply patches${options.applyFeatures ? ' + features' : ''} ==`);
@@ -212,19 +231,25 @@ async function applySourceOverrides() {
 }
 
 async function trimPackageDependencies() {
-  const packagePath = path.join(src, 'package.json');
-  const lockPath = path.join(src, 'package-lock.json');
+  const packageRoots = [
+    '',
+    'remote',
+    'remote/web',
+  ];
   const removeDeps = new Set([
     '@anthropic-ai/claude-agent-sdk',
     '@anthropic-ai/sdk',
     '@github/copilot',
     '@github/copilot-sdk',
     '@huggingface/transformers',
+    '@microsoft/1ds-core-js',
+    '@microsoft/1ds-post-js',
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
     '@vscode/sandbox-runtime',
     'foundry-local-sdk',
     'onnxruntime-node',
+    'tas-client',
     'zod',
   ]);
   const removeLockPackages = new Set([
@@ -235,6 +260,11 @@ async function trimPackageDependencies() {
     '@huggingface/jinja',
     '@huggingface/tokenizers',
     '@huggingface/transformers',
+    '@microsoft/1ds-core-js',
+    '@microsoft/1ds-post-js',
+    '@microsoft/applicationinsights-core-js',
+    '@microsoft/applicationinsights-shims',
+    '@microsoft/dynamicproto-js',
     '@microsoft/mxc-sdk',
     '@vscode/copilot-api',
     '@vscode/sandbox-runtime',
@@ -246,6 +276,7 @@ async function trimPackageDependencies() {
     'onnxruntime-web',
     'protobufjs',
     'sharp',
+    'tas-client',
   ]);
   const removeLockPackagePrefixes = [
     'node_modules/@anthropic-ai/claude-agent-sdk-',
@@ -264,34 +295,60 @@ async function trimPackageDependencies() {
     'protobufjs@7.6.5',
   ]);
 
+  for (const relativeRoot of packageRoots) {
+    await trimPackageRoot(relativeRoot, {
+      removeDeps,
+      removeLockPackages,
+      removeLockPackagePrefixes,
+      removePackageOverrides,
+      removeAllowScripts,
+    });
+  }
+}
+
+async function trimPackageRoot(relativeRoot, options) {
+  const packageRoot = path.join(src, relativeRoot);
+  const packagePath = path.join(packageRoot, 'package.json');
+  const lockPath = path.join(packageRoot, 'package-lock.json');
+  if (!await fs.pathExists(packagePath)) {
+    return;
+  }
+
   const packageJson = await fs.readJson(packagePath);
   for (const section of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-    removeKeys(packageJson[section], removeDeps);
+    removeKeys(packageJson[section], options.removeDeps);
   }
-  removeKeys(packageJson.overrides, removePackageOverrides);
-  removeKeys(packageJson.allowScripts, removeAllowScripts);
+  removeKeys(packageJson.overrides, options.removePackageOverrides);
+  removeKeys(packageJson.allowScripts, options.removeAllowScripts);
   await fs.writeJson(packagePath, packageJson, { spaces: 2 });
+
+  if (!await fs.pathExists(lockPath)) {
+    console.log(`  ${toPosixPath(path.relative(src, packagePath))} updated`);
+    return;
+  }
 
   const lockJson = await fs.readJson(lockPath);
   const rootPackage = lockJson.packages?.[''];
   if (rootPackage) {
     for (const section of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-      removeKeys(rootPackage[section], removeDeps);
+      removeKeys(rootPackage[section], options.removeDeps);
     }
   }
+  removeKeys(lockJson.dependencies, options.removeLockPackages);
   if (lockJson.packages) {
-    for (const dep of removeLockPackages) {
+    for (const dep of options.removeLockPackages) {
       delete lockJson.packages[`node_modules/${dep}`];
     }
     for (const packagePath of Object.keys(lockJson.packages)) {
-      if (removeLockPackagePrefixes.some(prefix => packagePath.startsWith(prefix))) {
+      if (options.removeLockPackagePrefixes.some(prefix => packagePath.startsWith(prefix))) {
         delete lockJson.packages[packagePath];
       }
     }
   }
   await fs.writeJson(lockPath, lockJson, { spaces: 2 });
 
-  console.log('  package.json and package-lock.json updated');
+  const label = relativeRoot || '.';
+  console.log(`  ${label}/package.json and package-lock.json updated`);
 }
 
 async function mergeProductOverlay() {

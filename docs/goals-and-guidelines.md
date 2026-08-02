@@ -57,8 +57,13 @@ Before choosing a mechanism, check:
 - `rg -n` for the symbol, command id, service id, and file path.
 - Whether the code is part of public extension API or an internal built-in provider.
 - Whether DI, context keys, or non-AI workbench features still require a service shell.
-- Whether deleting code creates `noUnusedLocals` failures; remove orphaned imports in
-  the same patch.
+- Whether whole files or trees can move to `scripts/prepare.mjs` `removedPaths`
+  instead of being represented as large deletion hunks.
+- Whether the remaining line patch is deleting load-bearing references or just
+  satisfying unused-code diagnostics. `A000` relaxes unused local/parameter checks
+  for the prepared upstream tree to avoid broad mechanical cleanup, but patches
+  should still remove touched imports and references when that keeps the owning
+  file coherent.
 
 ## Local Boundary
 

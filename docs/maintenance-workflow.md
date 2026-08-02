@@ -8,6 +8,7 @@ source overrides, and product overlays.
 ```text
 vscode/                # shallow submodule pinned by gitlink
 patches/               # slim/removal patches, always git-apply'd
+  A000-*.patch         # patch-stack typecheck relaxation
   A001-*.patch         # build/package graph
   B001-*.patch         # platform/runtime subsystem changes
   C001-*.patch         # chat framework core entrypoints
@@ -83,6 +84,12 @@ This patch set is the core slim/removal baseline.
 - **A — build/package graph**: `build/**`, gulpfiles, `buildfile.ts`,
   `build/next`, `lib/extensions`, and `npm/dirs`. This layer decides what is
   compiled or packaged. It should not contain `src/` runtime changes.
+
+  `A000` is the deliberate exception in this layer. It relaxes unused
+  local/parameter diagnostics for the prepared upstream tree so slim deletions do
+  not force broad mechanical import and argument churn. Keep it limited to
+  patch-stack typecheck maintenance, such as obsolete `@ts-expect-error` cleanup;
+  do not use it as a home for runtime behavior changes.
 
 - **B — platform/runtime subsystems**: `src/vs/platform/**`, `src/vs/code/**`,
   and `src/vs/workbench/*.main.ts`. Use this layer for main process, window,
@@ -191,7 +198,8 @@ Choose the mechanism by how the target behaves across upstream releases.
 
 - Use `overrides/**` only for whole-file replacements of large, high-churn upstream
   files where a line patch would mostly be a large deletion. Current examples are
-  `defaultAccount.ts` and `chatEntitlementService.ts`.
+  `defaultAccount.ts`, `chatEntitlementService.ts`, the workbench telemetry
+  services, and the workbench assignment service.
 
 - Use `scripts/postpack.mjs` for files that exist only after packaging, such as
   Chromium locale packs or optional bundled binaries.

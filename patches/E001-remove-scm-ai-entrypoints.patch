@@ -86,7 +86,15 @@
  import { IAction, ActionRunner, Action } from '../../../../base/common/actions.js';
  import { ActionBar } from '../../../../base/browser/ui/actionbar/actionbar.js';
  import { IConfigurationService, ConfigurationTarget } from '../../../../platform/configuration/common/configuration.js';
-@@ -68,9 +68,7 @@ import { observableConfigValue } from '../../../../platform/observable/common/pl
+@@ -27,7 +27,6 @@ import { IModelService } from '../../../../editor/common/services/model.js';
+ import { EditorExtensionsRegistry } from '../../../../editor/browser/editorExtensions.js';
+ import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
+ import { SelectionClipboardContributionID } from '../../codeEditor/browser/selectionClipboard.js';
+-import { EditorDictation } from '../../codeEditor/browser/dictation/editorDictation.js';
+ import { ContextMenuController } from '../../../../editor/contrib/contextmenu/browser/contextmenu.js';
+ import * as platform from '../../../../base/common/platform.js';
+ import { format } from '../../../../base/common/strings.js';
+@@ -68,9 +67,7 @@ import { observableConfigValue } from '../../../../platform/observable/common/pl
  import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
  import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
  import { AccessibilityCommandId } from '../../accessibility/common/accessibilityCommands.js';
@@ -96,7 +104,15 @@
  
  export const SCMInputContextKeys = {
  	SCMInputHasValidationMessage: new RawContextKey<boolean>('scmInputHasValidationMessage', false),
-@@ -837,40 +835,5 @@ export class SCMInputWidget {
+@@ -597,7 +594,6 @@ export class SCMInputWidget {
+ 				CopyPasteController.ID,
+ 				DragAndDropController.ID,
+ 				DropIntoEditorController.ID,
+-				EditorDictation.ID,
+ 				FormatOnType.ID,
+ 				ContentHoverController.ID,
+ 				GlyphHoverController.ID,
+@@ -837,40 +833,5 @@ export class SCMInputWidget {
  	}
  }
  

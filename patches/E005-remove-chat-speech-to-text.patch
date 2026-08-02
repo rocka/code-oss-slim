@@ -1,136 +1,7 @@
---- a/build/buildfile.ts
-+++ b/build/buildfile.ts
-@@ -23,7 +23,6 @@ export const workerBackgroundTokenization = createModuleDescription('vs/workbenc
- export const workbenchDesktop = [
- 	createModuleDescription('vs/workbench/contrib/debug/node/telemetryApp'),
- 	createModuleDescription('vs/platform/files/node/watcher/watcherMain'),
--	createModuleDescription('vs/platform/localTranscription/node/localTranscriptionMain'),
- 	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
- 	createModuleDescription('vs/workbench/api/node/extensionHostProcess'),
- 	createModuleDescription('vs/workbench/workbench.desktop.main'),
---- a/build/gulpfile.vscode.ts
-+++ b/build/gulpfile.vscode.ts
-@@ -31,7 +31,6 @@ import { copyCodiconsTask } from './lib/compilation.ts';
- import { getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
- import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
- import { readAgentSdkResults } from './agent-sdk/common.ts';
--import { readDictationRuntimeResults } from './dictation-runtime/common.ts';
- import { useEsbuildTranspile } from './buildConfig.ts';
- import { promisify } from 'util';
- import globCallback from 'glob';
-@@ -230,22 +229,6 @@ function computeChecksum(filename: string): string {
- 	return hash;
- }
- 
--// foundry-local-sdk (on-device chat dictation) ships a prebuilt N-API addon
--// (`foundry_local_napi.node`) inside its tarball, and its native core libraries
--// are fetched per-RID into `foundry-local-core/<platform>-<arch>/` at install
--// time. The addon requires a newer glibc than VS Code's minimum supported Linux
--// distros, so we deliberately do NOT ship any of this native payload: it is
--// downloaded on demand at runtime, only on supported platforms, into a per-user
--// cache (see `src/vs/platform/localTranscription/node/foundryLocalRuntime.ts`).
--// Exclude every prebuilt addon and core library from the package here.
--function getFoundryLocalExcludeFilter(): string[] {
--	return [
--		'**',
--		'!**/foundry-local-sdk/prebuilds/**',
--		'!**/foundry-local-sdk/foundry-local-core/**',
--	];
--}
--
- function packageTask(platform: string, arch: string, sourceFolderName: string, destinationFolderName: string, _opts?: { stats?: boolean }) {
- 	const destination = path.join(path.dirname(root), destinationFolderName);
- 	platform = platform || process.platform;
-@@ -320,13 +303,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
- 				if (Object.keys(agentSdks).length > 0) {
- 					json.agentSdks = agentSdks;
- 				}
--				// Stamp dictationRuntime from the per-platform results file
--				// produced by `build/dictation-runtime/produce.ts`. Local dev /
--				// unsupported target: file absent → undefined → not stamped.
--				const dictationRuntime = readDictationRuntimeResults();
--				if (dictationRuntime) {
--					json.dictationRuntime = dictationRuntime;
--				}
- 				return json;
- 			}))
- 			.pipe(es.through(function (file) {
-@@ -361,7 +337,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
- 			.pipe(filter(['**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@pondwader/socks5-server/**', '!**/node_modules/shell-quote/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@anthropic-ai/**']))
- 			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
- 			.pipe(filter(getMxcExcludeFilter(arch)))
--			.pipe(filter(getFoundryLocalExcludeFilter()))
- 			.pipe(filter(getOSProxyResolverExcludeFilter(platform, arch)))
- 			.pipe(jsFilter)
- 			.pipe(util.rewriteSourceMappingURL(sourceMappingURLBase))
---- a/build/next/index.ts
-+++ b/build/next/index.ts
-@@ -99,7 +99,6 @@ const desktopEntryPoints = [
- 	'vs/workbench/workbench.desktop.main',
- 	'vs/workbench/contrib/debug/node/telemetryApp',
- 	'vs/platform/files/node/watcher/watcherMain',
--	'vs/platform/localTranscription/node/localTranscriptionMain',
- 	'vs/platform/terminal/node/ptyHostMain',
- 	'vs/workbench/api/node/extensionHostProcess',
- ];
---- a/build/npm/postinstall.ts
-+++ b/build/npm/postinstall.ts
-@@ -350,52 +350,6 @@ async function main() {
- 		}
- 	}
- 
--	// foundry-local-sdk (on-device chat dictation) resolves its prebuilt N-API
--	// addon and native core libraries from fixed, package-relative paths. We do
--	// not ship that native payload (its addon requires a newer glibc than our
--	// minimum supported Linux distros); it is downloaded on demand at runtime
--	// into a per-user cache. Patch the SDK loader so it honors the
--	// `VSCODE_FOUNDRY_LOCAL_NATIVE_DIR` env var (pointing at that cache) for both
--	// the addon and the core libraries, falling back to the original
--	// package-relative logic so dev-from-source still works. Idempotent.
--	for (const dir of ['', 'remote']) {
--		const coreInteropFile = path.join(root, dir, 'node_modules', 'foundry-local-sdk', 'dist', 'detail', 'coreInterop.js');
--		if (!fs.existsSync(coreInteropFile)) {
--			continue;
--		}
--		const content = fs.readFileSync(coreInteropFile, 'utf8');
--		// Apply the addon and core patches independently. They previously shared
--		// a single `VSCODE_FOUNDRY_LOCAL_NATIVE_DIR` presence check, so if only
--		// one SDK needle changed the file was left half-patched and every later
--		// run skipped it entirely — and since packaging removes both native
--		// fallbacks, a missing half makes shipped dictation unusable. Use a
--		// distinct marker per half and apply whichever is absent.
--		const addonMarker = '// VSCODE_PATCH:foundry-addon-native-dir';
--		const coreMarker = '// VSCODE_PATCH:foundry-core-native-dir';
--		const addonNeedle = `    const platformKey = \`\${platform}-\${arch}\`;\n    // The prebuilt addon ships inside the SDK package under prebuilds/<platform>/\n    const sdkRoot = path.resolve(__dirname, '..', '..');`;
--		const addonReplacement = `    const platformKey = \`\${platform}-\${arch}\`;\n    ${addonMarker}: prefer the on-demand native runtime cache when present.\n    const overrideDir = process.env.VSCODE_FOUNDRY_LOCAL_NATIVE_DIR;\n    if (overrideDir) {\n        const overridePath = path.join(overrideDir, 'prebuilds', platformKey, 'foundry_local_napi.node');\n        if (fs.existsSync(overridePath)) {\n            return require(overridePath);\n        }\n    }\n    // The prebuilt addon ships inside the SDK package under prebuilds/<platform>/\n    const sdkRoot = path.resolve(__dirname, '..', '..');`;
--		const coreNeedle = `        const platformKey = \`\${platform}-\${arch}\`;\n        // Resolve the native binary directory at foundry-local-core/<platform>,`;
--		const coreReplacement = `        const platformKey = \`\${platform}-\${arch}\`;\n        ${coreMarker}: prefer the on-demand native runtime cache when present.\n        const overrideDir = process.env.VSCODE_FOUNDRY_LOCAL_NATIVE_DIR;\n        if (overrideDir) {\n            const overrideExt = CoreInterop._getLibraryExtension();\n            const overrideCorePath = path.join(overrideDir, 'foundry-local-core', platformKey, \`Microsoft.AI.Foundry.Local.Core\${overrideExt}\`);\n            if (fs.existsSync(overrideCorePath)) {\n                config.params['FoundryLocalCorePath'] = overrideCorePath;\n                return overrideCorePath;\n            }\n        }\n        // Resolve the native binary directory at foundry-local-core/<platform>,`;
--		let patched = content;
--		if (!patched.includes(addonMarker)) {
--			if (patched.includes(addonNeedle)) {
--				patched = patched.replace(addonNeedle, addonReplacement);
--			} else {
--				log(dir || '.', 'WARNING: foundry-local-sdk coreInterop.js loadAddon shape changed; skipped addon override patch');
--			}
--		}
--		if (!patched.includes(coreMarker)) {
--			if (patched.includes(coreNeedle)) {
--				patched = patched.replace(coreNeedle, coreReplacement);
--			} else {
--				log(dir || '.', 'WARNING: foundry-local-sdk coreInterop.js _resolveDefaultCorePath shape changed; skipped core override patch');
--			}
--		}
--		if (content !== patched) {
--			fs.writeFileSync(coreInteropFile, patched);
--			log(dir || '.', 'Patched foundry-local-sdk coreInterop.js (on-demand native runtime override)');
--		}
--	}
- }
- 
- main().catch(err => {
 --- a/src/vs/workbench/contrib/chat/browser/actions/chatAccessibilityHelp.ts
 +++ b/src/vs/workbench/contrib/chat/browser/actions/chatAccessibilityHelp.ts
 @@ -86,11 +86,6 @@ export function getAccessibilityHelpText(type: 'panelChat' | 'inlineChat' | 'qui
+ 			content.push(localize('chat.attachments.inlineReferences', 'To mention an attached context item at a specific position without removing it from the attached context, type # or @ and select the attachment from the suggestions.'));
  			content.push(localize('chat.attachments.inlineReferenceHover', 'To inspect an inline attachment reference, place the cursor on it and invoke Show or Focus Hover{0}. Image references include a preview, while file and folder references include their path.', '<keybinding:editor.action.showHover>'));
  		}
  		content.push(localize('chat.attachments.removal', 'To remove attached contexts, focus an attachment and press Delete or Backspace.'));
@@ -142,181 +13,6 @@
  		content.push(localize('chat.inspectResponse', 'In the input box, inspect the last response in the accessible view{0}. Thinking content is included in order by default.', '<keybinding:editor.action.accessibleView>'));
  		content.push(localize('chat.inspectResponseThinkingToggle', 'To include or exclude thinking content in the accessible view, run the Toggle Thinking Content in Accessible View command from the Command Palette.'));
  		content.push(localize('workbench.action.chat.focus', 'To focus the chat request and response list, invoke the Focus Chat command{0}. This will move focus to the most recent response, which you can then navigate using the up and down arrow keys.', getChatFocusKeybindingLabel(keybindingService, type, 'last')));
---- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
-+++ b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
-@@ -88,11 +88,6 @@ import { BuiltinToolsContribution } from '../common/tools/builtinTools/tools.js'
- import { RenameToolContribution } from './tools/renameTool.js';
- import { UsagesToolContribution } from './tools/usagesTool.js';
- import { IVoiceChatService, VoiceChatService } from '../common/voiceChatService.js';
--import './voiceClient/voiceClientService.js';
--import './voiceClient/micCaptureService.js';
--import './voiceClient/ttsPlaybackService.js';
--import './voiceClient/voiceToolDispatchService.js';
--import './voiceClient/voiceSessionController.js';
- import { registerChatAccessibilityActions } from './actions/chatAccessibilityActions.js';
- import { AgentChatAccessibilityHelp, EditsChatAccessibilityHelp, PanelChatAccessibilityHelp, QuickChatAccessibilityHelp } from './actions/chatAccessibilityHelp.js';
- import { CHAT_SETUP_ACTION_ID, CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID, ModeOpenChatGlobalAction, registerChatActions } from './actions/chatActions.js';
-@@ -102,10 +97,6 @@ import { registerChatContextActions } from './actions/chatContextActions.js';
- import { ChatCopyActionRendering, registerChatCopyActions } from './actions/chatCopyActions.js';
- import { registerChatDeveloperActions } from './actions/chatDeveloperActions.js';
- import { registerChatExecuteActions } from './actions/chatExecuteActions.js';
--import { ChatVoiceInputModeAction, ChatVoiceInputModeToggleListenAction, registerVoiceInputModeSimulateActions } from './voiceInputMode/voiceInputModeActionViewItem.js';
--import './voiceInputMode/voiceInputMode.js';
--import { registerChatSpeechToTextActions } from './actions/chatSpeechToTextActions.js';
--import { ChatSpeechToTextService, IChatSpeechToTextService } from './speechToText/chatSpeechToTextService.js';
- import { registerChatFileTreeActions } from './actions/chatFileTreeActions.js';
- import { ChatGettingStartedContribution } from './actions/chatGettingStarted.js';
- import { registerChatExportActions } from './actions/chatImportExport.js';
-@@ -258,47 +249,6 @@ configurationRegistry.registerConfiguration({
- 			description: nls.localize('chat.fontFamily', "Controls the font family in chat messages."),
- 			default: 'default'
- 		},
--		'dictation.enabled': {
--			type: 'boolean',
--			markdownDescription: nls.localize('dictation.enabled', "Enables dictation across the product (chat input, editor, and terminal). When enabled on a supported platform, a microphone button appears in the chat input and the dictation shortcut becomes available; the on-device transcription model is downloaded on first use and runs locally."),
--			default: true,
--			tags: ['experimental'],
--			policy: {
--				name: 'DictationEnabled',
--				category: PolicyCategory.InteractiveSession,
--				minimumVersion: '1.131',
--				localization: {
--					description: {
--						key: 'dictation.enabled.policy',
--						value: nls.localize('dictation.enabled.policy', "Controls whether dictation is available across the product (chat input, editor, and terminal).")
--					}
--				},
--			}
--		},
--		'dictation.model': {
--			type: 'string',
--			enum: [
--				'nemotron-speech-streaming-en-0.6b',
--				'mai',
--			],
--			enumItemLabels: [
--				nls.localize('dictation.model.nemotronStreaming.label', "Nemotron Streaming (English) — On-Device"),
--				nls.localize('dictation.model.mai.label', "MAI — Cloud"),
--			],
--			markdownEnumDescriptions: [
--				nls.localize('dictation.model.nemotronStreaming', "NVIDIA Nemotron streaming RNN-T (English), run on-device through Microsoft Foundry Local. Works offline; no audio leaves the device. Downloaded on first use and cached on disk."),
--				nls.localize('dictation.model.mai', "Cloud transcription through the same Microsoft AI voice service used by Voice Mode. Requires a network connection and GitHub sign-in; audio is streamed to the service."),
--			],
--			markdownDescription: nls.localize('dictation.model', "The model used for dictation. On-device models download on first use and run locally through Microsoft Foundry Local; the cloud option streams audio to the Microsoft AI voice service."),
--			default: 'nemotron-speech-streaming-en-0.6b',
--			tags: ['experimental']
--		},
--		'dictation.experimental.llmCleanup': {
--			type: 'boolean',
--			markdownDescription: nls.localize('dictation.experimental.llmCleanup', "Experimental: periodically refine finalized text while dictating, then pass the final transcript through a small language model to restore punctuation, capitalization, paragraphs, and lists. Requires Copilot to be enabled; the transcript is sent to the language model for cleanup. Falls back to the raw transcript when no model is available."),
--			default: true,
--			tags: ['experimental']
--		},
- 		'chat.editor.fontSize': {
- 			type: 'number',
- 			description: nls.localize('interactiveSession.editor.fontSize', "Controls the font size in pixels in chat codeblocks."),
-@@ -2284,50 +2234,6 @@ Registry.as<IConfigurationMigrationRegistry>(Extensions.ConfigurationMigration).
- 			return pairs;
- 		}
- 	},
--	{
--		// The on-device dictation runtime moved to Foundry Local; the old
--		// transformers.js/onnxruntime model IDs no longer resolve and would fail
--		// with an unknown-model error. Map any explicitly-stored legacy value to
--		// the new default so existing users keep working. Also migrate the setting
--		// from its old `chat.speechToText.model` id to `dictation.model`.
--		key: 'chat.speechToText.model',
--		migrateFn: (value: unknown, accessor) => {
--			const legacyModelIds = [
--				'onnx-community/whisper-tiny',
--				'onnx-community/whisper-base',
--				'onnx-community/whisper-small',
--				'onnx-community/nemotron-3.5-asr-streaming-0.6b-onnx-int4',
--			];
--			const migrated = (typeof value === 'string' && legacyModelIds.includes(value))
--				? 'nemotron-speech-streaming-en-0.6b'
--				: value;
--			const pairs: ConfigurationKeyValuePairs = [['chat.speechToText.model', { value: undefined }]];
--			// Never clobber an explicitly configured new key (e.g. after settings
--			// sync brought both keys across versions).
--			if (accessor('dictation.model') === undefined) {
--				pairs.push(['dictation.model', { value: migrated }]);
--			}
--			return pairs;
--		}
--	},
--	{
--		// Dictation settings were regrouped under the top-level `dictation.*`
--		// namespace (they govern dictation across chat, editor, and terminal).
--		key: 'chat.speechToText.enabled',
--		migrateFn: (value: unknown, accessor) => {
--			const pairs: ConfigurationKeyValuePairs = [['chat.speechToText.enabled', { value: undefined }]];
--			if (accessor('dictation.enabled') === undefined) {
--				pairs.push(['dictation.enabled', { value }]);
--			}
--			return pairs;
--		}
--	},
--	{
--		// `chat.speechToText.mode` was removed (the shortcut is always tap-toggle /
--		// hold-to-talk); clear it so it does not linger as an unknown setting.
--		key: 'chat.speechToText.mode',
--		migrateFn: () => ([['chat.speechToText.mode', { value: undefined }]])
--	},
- ]);
- 
- class ChatResolverContribution extends Disposable {
-@@ -2746,23 +2652,6 @@ class ToolReferenceNamesContribution extends Disposable implements IWorkbenchCon
- 	}
- }
- 
--/**
-- * Forces the eager {@link ChatSpeechToTextService} to instantiate at startup so
-- * it can publish the `chatSpeechToTextConfigured` context key that gates the
-- * dictation (mic) button. Registered singletons are created lazily on first
-- * access, so without this the key would never be set and the button never shows.
-- */
--class ChatSpeechToTextInitContribution implements IWorkbenchContribution {
--
--	static readonly ID = 'workbench.contrib.chatSpeechToTextInit';
--
--	constructor(
--		@IChatSpeechToTextService _chatSpeechToTextService: IChatSpeechToTextService,
--	) {
--		// Injecting the service is enough to construct it.
--	}
--}
--
- AccessibleViewRegistry.register(new ChatTerminalOutputAccessibleView());
- AccessibleViewRegistry.register(new ChatResponseAccessibleView());
- AccessibleViewRegistry.register(new PanelChatAccessibilityHelp());
-@@ -2775,7 +2664,6 @@ Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEdit
- Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(ChatDebugEditorInput.ID, ChatDebugEditorInputSerializer);
- 
- registerWorkbenchContribution2(CopilotTelemetryContribution.ID, CopilotTelemetryContribution, WorkbenchPhase.BlockRestore);
--registerWorkbenchContribution2(ChatSpeechToTextInitContribution.ID, ChatSpeechToTextInitContribution, WorkbenchPhase.BlockRestore);
- registerWorkbenchContribution2(ChatResolverContribution.ID, ChatResolverContribution, WorkbenchPhase.BlockStartup);
- registerWorkbenchContribution2(ChatDebugResolverContribution.ID, ChatDebugResolverContribution, WorkbenchPhase.BlockStartup);
- registerWorkbenchContribution2(PromptsDebugContribution.ID, PromptsDebugContribution, WorkbenchPhase.BlockRestore);
-@@ -2833,10 +2721,6 @@ registerChatFileTreeActions();
- registerChatPromptNavigationActions();
- registerChatTitleActions();
- registerChatExecuteActions();
--registerAction2(ChatVoiceInputModeAction);
--registerAction2(ChatVoiceInputModeToggleListenAction);
--registerVoiceInputModeSimulateActions();
--registerChatSpeechToTextActions();
- registerChatQueueActions();
- registerQuickChatActions();
- registerChatExportActions();
-@@ -2859,7 +2743,6 @@ agentPluginDiscoveryRegistry.register(new SyncDescriptor(ExtensionAgentPluginDis
- agentPluginDiscoveryRegistry.register(new SyncDescriptor(CopilotCliAgentPluginDiscovery), AgentPluginDiscoveryPriority.CopilotCli);
- 
- registerSingleton(IChatResponseResourceFileSystemProvider, ChatResponseResourceFileSystemProvider, InstantiationType.Delayed);
--registerSingleton(IChatSpeechToTextService, ChatSpeechToTextService, InstantiationType.Eager);
- registerSingleton(IChatTransferService, ChatTransferService, InstantiationType.Delayed);
- registerSingleton(IChatService, ChatService, InstantiationType.Delayed);
- registerSingleton(IChatWidgetService, ChatWidgetService, InstantiationType.Delayed);
 --- a/src/vs/workbench/contrib/chat/browser/widget/input/chatInputPart.ts
 +++ b/src/vs/workbench/contrib/chat/browser/widget/input/chatInputPart.ts
 @@ -108,12 +108,6 @@ import { IChatAgentService } from '../../../common/participants/chatAgents.js';
@@ -374,18 +70,6 @@
  		}));
 --- a/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
 +++ b/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
-@@ -50,7 +50,7 @@ import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
- import { IChatModel, IChatModelInputState } from '../../../common/model/chatModel.js';
- import { CHAT_PROVIDER_ID } from '../../../common/participants/chatParticipantContribTypes.js';
- import { IChatModelReference, IChatService } from '../../../common/chatService/chatService.js';
- import { IChatSessionsService, localChatSessionType } from '../../../common/chatSessionsService.js';
--import { LocalChatSessionUri, getChatSessionType, isUntitledChatSession } from '../../../common/model/chatUri.js';
-+import { LocalChatSessionUri, getChatSessionType } from '../../../common/model/chatUri.js';
- import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getDefaultNewChatSessionResource, getDefaultNewChatSessionType } from '../../../common/constants.js';
- import { AgentSessionsControl } from '../../agentSessions/agentSessionsControl.js';
- import { ACTION_ID_NEW_CHAT } from '../../actions/chatActions.js';
---- a/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
-+++ b/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewPane.ts
 @@ -8,7 +8,6 @@ import { $, addDisposableListener, append, EventHelper, EventType, getWindow, se
  import { StandardMouseEvent } from '../../../../../../base/browser/mouseEvent.js';
  import { Button } from '../../../../../../base/browser/ui/button/button.js';
@@ -408,6 +92,15 @@
  import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
  import { IContextKey, IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
  import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
+@@ -51,7 +49,7 @@ import { IChatModel, IChatModelInputState } from '../../../common/model/chatMode
+ import { CHAT_PROVIDER_ID } from '../../../common/participants/chatParticipantContribTypes.js';
+ import { IChatModelReference, IChatService } from '../../../common/chatService/chatService.js';
+ import { IChatSessionsService, localChatSessionType } from '../../../common/chatSessionsService.js';
+-import { LocalChatSessionUri, getChatSessionType, isUntitledChatSession } from '../../../common/model/chatUri.js';
++import { LocalChatSessionUri, getChatSessionType } from '../../../common/model/chatUri.js';
+ import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getDefaultNewChatSessionResource, getDefaultNewChatSessionType } from '../../../common/constants.js';
+ import { AgentSessionsControl } from '../../agentSessions/agentSessionsControl.js';
+ import { ACTION_ID_NEW_CHAT } from '../../actions/chatActions.js';
 @@ -72,14 +70,7 @@ import { IAgentSession } from '../../agentSessions/agentSessionsModel.js';
  import { ChatEntitlementContextKeys, IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
  import { toErrorMessage } from '../../../../../../base/common/errorMessage.js';
@@ -841,6 +534,13 @@
  
  	export const supported = ContextKeyExpr.or(IsWebContext.negate(), RemoteNameContext.notEqualsTo(''), ContextKeyExpr.has('config.chat.experimental.serverlessWebEnabled'));
  	export const enabled = new RawContextKey<boolean>('chatIsEnabled', false, { type: 'boolean', description: localize('chatIsEnabled', "True when chat is enabled because a default chat participant is activated with an implementation.") });
+--- a/src/vs/workbench/contrib/codeEditor/browser/codeEditor.contribution.ts
++++ b/src/vs/workbench/contrib/codeEditor/browser/codeEditor.contribution.ts
+@@ -25,4 +25,3 @@ import './toggleWordWrap.js';
+ import './emptyTextEditorHint/emptyTextEditorHint.js';
+ import './workbenchReferenceSearch.js';
+ import './editorLineNumberMenu.js';
+-import './dictation/editorDictation.js';
 --- a/src/vs/workbench/contrib/comments/browser/simpleCommentEditor.ts
 +++ b/src/vs/workbench/contrib/comments/browser/simpleCommentEditor.ts
 @@ -13,7 +13,6 @@ import { ICommandService } from '../../../../platform/commands/common/commands.j
@@ -859,55 +559,3 @@
  				...EditorExtensionsRegistry.getSomeEditorContributions([
  					CopyPasteController.ID,
  					DropIntoEditorController.ID,
---- a/src/vs/workbench/contrib/codeEditor/browser/codeEditor.contribution.ts
-+++ b/src/vs/workbench/contrib/codeEditor/browser/codeEditor.contribution.ts
-@@ -25,4 +25,3 @@ import './toggleWordWrap.js';
- import './emptyTextEditorHint/emptyTextEditorHint.js';
- import './workbenchReferenceSearch.js';
- import './editorLineNumberMenu.js';
--import './dictation/editorDictation.js';
---- a/src/vs/workbench/contrib/terminal/terminal.all.ts
-+++ b/src/vs/workbench/contrib/terminal/terminal.all.ts
-@@ -34,4 +34,3 @@ import '../terminalContrib/sendSignal/browser/terminal.sendSignal.contribution.j
- import '../terminalContrib/suggest/browser/terminal.suggest.contribution.js';
- import '../terminalContrib/telemetry/browser/terminal.telemetry.contribution.js';
- import '../terminalContrib/wslRecommendation/browser/terminal.wslRecommendation.contribution.js';
--import '../terminalContrib/voice/browser/terminal.voice.contribution.js';
---- a/src/vs/workbench/workbench.desktop.main.ts
-+++ b/src/vs/workbench/workbench.desktop.main.ts
-@@ -58,7 +58,6 @@ import './services/mcp/electron-browser/mcpGalleryManifestService.js';
- import './services/mcp/electron-browser/mcpWorkbenchManagementService.js';
- import './services/encryption/electron-browser/encryptionService.js';
- import './services/imageResize/electron-browser/imageResizeService.js';
--import './services/localTranscription/electron-browser/localTranscriptionService.js';
- import './services/secrets/electron-browser/secretStorageService.js';
- import './services/localization/electron-browser/languagePackService.js';
- import './services/telemetry/electron-browser/telemetryService.js';
---- a/src/vs/workbench/workbench.web.main.ts
-+++ b/src/vs/workbench/workbench.web.main.ts
-@@ -71,7 +71,6 @@ import './services/configurationResolver/browser/configurationResolverService.js
- import '../platform/extensionResourceLoader/browser/extensionResourceLoaderService.js';
- import './services/auxiliaryWindow/browser/auxiliaryWindowService.js';
- import './services/power/browser/powerService.js';
--import './services/localTranscription/browser/localTranscriptionService.js';
- import '../platform/sandbox/browser/sandboxHelperService.js';
- 
- import { InstantiationType, registerSingleton } from '../platform/instantiation/common/extensions.js';
---- a/src/vs/workbench/contrib/scm/browser/scmInput.ts
-+++ b/src/vs/workbench/contrib/scm/browser/scmInput.ts
-@@ -27,7 +27,6 @@ import { IModelService } from '../../../../editor/common/services/model.js';
- import { EditorExtensionsRegistry } from '../../../../editor/browser/editorExtensions.js';
- import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
- import { SelectionClipboardContributionID } from '../../codeEditor/browser/selectionClipboard.js';
--import { EditorDictation } from '../../codeEditor/browser/dictation/editorDictation.js';
- import { ContextMenuController } from '../../../../editor/contrib/contextmenu/browser/contextmenu.js';
- import * as platform from '../../../../base/common/platform.js';
- import { format } from '../../../../base/common/strings.js';
-@@ -595,7 +594,6 @@ class SCMInputWidget {
- 				CopyPasteController.ID,
- 				DragAndDropController.ID,
- 				DropIntoEditorController.ID,
--				EditorDictation.ID,
- 				FormatOnType.ID,
- 				ContentHoverController.ID,
- 				GlyphHoverController.ID,

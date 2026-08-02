@@ -1,0 +1,59 @@
+--- a/build/tsconfig.json
++++ b/build/tsconfig.json
+@@ -15,8 +15,8 @@
+ 		"strict": true,
+ 		"exactOptionalPropertyTypes": false,
+ 		"useUnknownInCatchVariables": false,
+-		"noUnusedLocals": true,
+-		"noUnusedParameters": true
++		"noUnusedLocals": false,
++		"noUnusedParameters": false
+ 	},
+ 	"exclude": [
+ 		"node_modules/**",
+--- a/extensions/tsconfig.base.json
++++ b/extensions/tsconfig.base.json
+@@ -13,8 +13,8 @@
+ 		"noImplicitAny": true,
+ 		"noImplicitReturns": true,
+ 		"noImplicitOverride": true,
+-		"noUnusedLocals": true,
+-		"noUnusedParameters": true,
++		"noUnusedLocals": false,
++		"noUnusedParameters": false,
+ 		"forceConsistentCasingInFileNames": true,
+ 		"experimentalDecorators": true
+ 	}
+--- a/src/tsconfig.base.json
++++ b/src/tsconfig.base.json
+@@ -6,7 +6,7 @@
+ 		"experimentalDecorators": true,
+ 		"noImplicitReturns": true,
+ 		"noImplicitOverride": true,
+-		"noUnusedLocals": true,
++		"noUnusedLocals": false,
+ 		"noUncheckedSideEffectImports": true,
+ 		"allowUnreachableCode": false,
+ 		"strict": true,
+--- a/src/tsconfig.vscode-dts.json
++++ b/src/tsconfig.vscode-dts.json
+@@ -5,7 +5,7 @@
+ 		"experimentalDecorators": false,
+ 		"noImplicitReturns": true,
+ 		"noImplicitOverride": true,
+-		"noUnusedLocals": true,
++		"noUnusedLocals": false,
+ 		"allowUnreachableCode": false,
+ 		"strict": true,
+ 		"exactOptionalPropertyTypes": false,
+--- a/src/vs/workbench/contrib/remote/browser/tunnelView.ts
++++ b/src/vs/workbench/contrib/remote/browser/tunnelView.ts
+@@ -760,8 +760,6 @@ export class TunnelPanel extends ViewPane {
+ 	private portChangableContextKey: IContextKey<boolean>;
+ 	private protocolChangableContextKey: IContextKey<boolean>;
+ 	private isEditing: boolean = false;
+-	// TODO: Should this be removed?
+-	//@ts-expect-error
+ 	private titleActions: IAction[] = [];
+ 	private lastFocus: number[] = [];
+ 

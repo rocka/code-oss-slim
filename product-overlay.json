@@ -4,6 +4,16 @@
   "nameShort": "Code - OSS Slim",
   "nameLong": "Code - OSS Slim",
   "quality": "stable",
+  "enableTelemetry": false,
+  "enabledTelemetryLevels": {
+    "error": false,
+    "usage": false
+  },
+  "showTelemetryOptOut": false,
+  "removeTelemetryMachineId": true,
+  "aiConfig": null,
+  "tasConfig": null,
+  "agentsTelemetryAppName": null,
   "defaultChatAgent": {
     "extensionId": "GitHub.copilot",
     "chatExtensionId": "GitHub.copilot-chat",

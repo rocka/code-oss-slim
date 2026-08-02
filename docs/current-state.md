@@ -1,9 +1,5 @@
 # Current State
 
-The current upstream baseline and measured artifact size are recorded in
-[README.md](../README.md). Keep those release-level facts there to avoid duplicate
-updates.
-
 ## Build-Order Summary
 
 | Area | Current change | Mechanism |
@@ -11,8 +7,10 @@ updates.
 | Bundled Copilot extension | `extensions/copilot` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
 | Microsoft auth extension | `extensions/microsoft-authentication` is removed. In this OSS product configuration, no core product key currently requests the Microsoft auth provider. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
 | Mermaid markdown features | `extensions/mermaid-markdown-features` is not compiled or packaged. | `A001` + `rm -rf` in `scripts/prepare.mjs` |
+| Patch-stack typecheck maintenance | Unused local/parameter diagnostics are relaxed for the prepared upstream tree so slim removals do not create broad mechanical cleanup patches; this is a rebase-maintenance tradeoff, not a runtime behavior change. | `A000` |
 | Core agent runtime | `@github/copilot`, `@vscode/sandbox-runtime`, `@vscode/copilot-api`, `@anthropic-ai/*`, and transitive-only runtime deps are stripped from the product. | `A001` packaging filter + dependency trim |
 | `@microsoft/mxc-sdk` | Removed from `package.json` and regenerated lockfile data, so it is not installed. | structured dependency trim in `scripts/prepare.mjs` |
+| Product telemetry and TAS experiments | Product telemetry is disabled at the product/config layer, Microsoft 1DS/TAS runtime files are removed, and `@microsoft/1ds-*` plus `tas-client` are stripped from root, remote, and web package roots. Shared telemetry service interfaces remain because core workbench, remote, debug, and extension API paths still depend on them. | `product-overlay.json` + `B004` + overrides + `rm -rf` + dependency trim |
 | Extension marketplace | `extensionsGallery` and `linkProtectionTrustedDomains` point at Open VSX. Signature verification chooses the verifier by signature archive shape: `.signature.sig` uses the Open VSX verifier, while `.signature.p7s` stays on the Microsoft/vsce-sign path. Open VSX sigzip archives can also carry an empty `.signature.p7s` compatibility marker, so `.signature.sig` must take precedence when both entries exist. The Open VSX verifier derives the registry base URL from an OpenVSX-compatible `extensionsGallery.serviceUrl` and does not add `node-ovsx-sign`, `@vscode/vsce`, or `@vscode/vsce-sign` dependencies for that path. | `product-overlay.json` + `features/0003` |
 | Agents Window | `src/vs/sessions` and related build targets are removed. | `A001` + `B001` + `rm -rf` |
 | Agent host process | `ElectronAgentHostStarter` is not instantiated. | `B001` |
@@ -22,11 +20,14 @@ updates.
 | Copilot chat UX | Copilot settings, quota/setup actions, account/product links, and setup buttons are removed. | `D001` |
 | Copilot onboarding | `chatSetup/`, Copilot walkthrough, AI-focused welcome onboarding, and setup command runtime are removed. | `C001` + `D002` + `rm -rf` |
 | Command-center AI controls | Agent-status, unified-agents-bar, projection command-center control, settings, and Agents Voice UI/native surface are removed. | `C001` + `E003` + `E004` + `rm -rf` |
+| Chat pet UI | The `/vscode-pet` slash command, chat widget integration, accessibility help text, tests, and bundled sprite assets are removed. | `C001` + `E006` + `rm -rf` |
 | SCM Copilot entries | "Generate Commit Message" and "Resolve Conflicts with AI" entries are removed. | `E001` |
 | Terminal AI entries | Terminal chat-agent tools and initial hint runtime are removed; exported terminal setting shells remain where core terminal still references them. | `E002` + `rm -rf` |
 | Theme size customizations | `workbench.sizeCustomizations` extends the color-customization model for registered size tokens. Current packaged UI wiring covers common corner-radius hardcodes for buttons, inputs, SCM editor, suggest input, extension install labels, editor selections, and quick input rows; finite custom sizes are `px` values and `cornerRadius.circle` defaults to `9999px`. | `features/0002` |
 | Chat entitlement service | Copilot entitlement/account/quota network logic is replaced with a no-op implementation that preserves the internal service contract. | `overrides/**/chatEntitlementService.ts` |
 | Default account service | Built-in default account provider behavior is replaced with an inert implementation. | `overrides/**/defaultAccount.ts` |
+| Workbench telemetry services | Browser/electron workbench telemetry service implementations are whole-file no-ops backed by `NullTelemetryService`, keeping service registration and API contracts intact without 1DS appenders. | `overrides/**/telemetryService.ts` |
+| Workbench assignment service | The TAS-backed assignment service is replaced with a no-op service that returns no treatments or experiment context while preserving the `IWorkbenchAssignmentService` contract used by configuration defaults, issue reporting, onboarding, and extension host init data. | `overrides/**/assignmentService.ts` |
 | Slim default settings | Theme/UX defaults are registered; no `chat.*` defaults are set. | `features/0001` |
 | Post-package removals | Chromium locale packs are pruned to `en*`; `code-tunnel` is removed if present. | `scripts/postpack.mjs` |
 

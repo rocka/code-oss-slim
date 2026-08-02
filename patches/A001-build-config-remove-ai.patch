@@ -1,8 +1,12 @@
 --- a/build/buildfile.ts
 +++ b/build/buildfile.ts
-@@ -25,16 +25,12 @@ export const workbenchDesktop = [
+@@ -21,20 +21,14 @@ export const workerOutputLinks = createModuleDescription('vs/workbench/contrib/o
+ export const workerBackgroundTokenization = createModuleDescription('vs/workbench/services/textMate/browser/backgroundTokenization/worker/textMateTokenizationWorker.workerMain');
+ 
+ export const workbenchDesktop = [
+-	createModuleDescription('vs/workbench/contrib/debug/node/telemetryApp'),
  	createModuleDescription('vs/platform/files/node/watcher/watcherMain'),
- 	createModuleDescription('vs/platform/localTranscription/node/localTranscriptionMain'),
+-	createModuleDescription('vs/platform/localTranscription/node/localTranscriptionMain'),
  	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
 -	createModuleDescription('vs/platform/agentHost/node/agentHostMain'),
 -	createModuleDescription('vs/platform/agentHost/node/diffWorkerMain'),
@@ -17,7 +21,7 @@
  
  export const keyboardMaps = [
  	createModuleDescription('vs/workbench/services/keybinding/browser/keyboardLayouts/layout.contribution.linux'),
-@@ -48,7 +44,6 @@ export const code = [
+@@ -48,7 +42,6 @@ export const code = [
  	createModuleDescription('vs/code/node/cliProcessMain'),
  	createModuleDescription('vs/code/electron-utility/sharedProcess/sharedProcessMain'),
  	createModuleDescription('vs/code/electron-browser/workbench/workbench'),
@@ -25,7 +29,7 @@
  ];
  
  export const codeWeb = createModuleDescription('vs/code/browser/workbench/workbench');
-@@ -59,8 +54,6 @@ export const codeServer = [
+@@ -59,8 +52,6 @@ export const codeServer = [
  	createModuleDescription('vs/workbench/api/node/extensionHostProcess'),
  	createModuleDescription('vs/platform/files/node/watcher/watcherMain'),
  	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
@@ -34,7 +38,7 @@
  ];
  
  export const entrypoint = createModuleDescription;
-@@ -76,7 +69,6 @@ const buildfile = {
+@@ -76,7 +67,6 @@ const buildfile = {
  	workerBackgroundTokenization,
  	workbenchDesktop,
  	workbenchWeb,
@@ -125,7 +129,7 @@
  				serverTaskCI
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
-@@ -26,9 +26,9 @@ import { config } from './lib/electron.ts';
+@@ -26,12 +26,11 @@ import { config } from './lib/electron.ts';
  import { createAsar } from './lib/asar.ts';
  import minimist from 'minimist';
  import { compileBuildWithoutManglingTask, compileBuildWithManglingTask } from './gulpfile.compile.ts';
@@ -136,8 +140,11 @@
 +import { getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
  import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
  import { readAgentSdkResults } from './agent-sdk/common.ts';
- import { readDictationRuntimeResults } from './dictation-runtime/common.ts';
-@@ -67,7 +67,6 @@ const vscodeResourceIncludes = [
+-import { readDictationRuntimeResults } from './dictation-runtime/common.ts';
+ import { useEsbuildTranspile } from './buildConfig.ts';
+ import { promisify } from 'util';
+ import globCallback from 'glob';
+@@ -67,7 +66,6 @@ const vscodeResourceIncludes = [
  
  	// Workbench
  	'out-build/vs/code/electron-browser/workbench/workbench.html',
@@ -145,26 +152,25 @@
  
  	// Electron Preload
  	'out-build/vs/base/parts/sandbox/electron-browser/preload.js',
-@@ -97,18 +96,10 @@ const vscodeResourceIncludes = [
+@@ -97,17 +95,6 @@ const vscodeResourceIncludes = [
  
  	// Welcome
  	'out-build/vs/workbench/contrib/welcomeGettingStarted/common/media/**/*.{svg,png}',
 -	'out-build/vs/workbench/contrib/welcomeOnboarding/browser/media/*.svg',
- 
- 	// Chat Pet
- 	'out-build/vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}',
- 
+-
+-	// Chat Pet
+-	'out-build/vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}',
+-
 -	// Sessions
 -	'out-build/vs/sessions/contrib/chat/browser/media/*.svg',
 -	'out-build/vs/sessions/contrib/welcome/browser/media/*.svg',
 -	'out-build/vs/sessions/contrib/welcome/browser/media/themePreviews/*.svg',
 -	'out-build/vs/sessions/prompts/*.prompt.md',
 -	'out-build/vs/sessions/skills/**/SKILL.md',
--
+ 
  	// Extensions
  	'out-build/vs/workbench/contrib/extensions/browser/media/{theme-icon.png,language-icon.svg}',
- 	'out-build/vs/workbench/services/extensionManagement/common/media/*.{svg,png}',
-@@ -161,7 +152,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
+@@ -161,7 +148,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
  					...bootstrapEntryPoints
  				],
  				resources: vscodeResources,
@@ -173,7 +179,30 @@
  			}
  		}
  	)
-@@ -270,10 +261,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -239,22 +226,6 @@ function computeChecksum(filename: string): string {
+ 	return hash;
+ }
+ 
+-// foundry-local-sdk (on-device chat dictation) ships a prebuilt N-API addon
+-// (`foundry_local_napi.node`) inside its tarball, and its native core libraries
+-// are fetched per-RID into `foundry-local-core/<platform>-<arch>/` at install
+-// time. The addon requires a newer glibc than VS Code's minimum supported Linux
+-// distros, so we deliberately do NOT ship any of this native payload: it is
+-// downloaded on demand at runtime, only on supported platforms, into a per-user
+-// cache (see `src/vs/platform/localTranscription/node/foundryLocalRuntime.ts`).
+-// Exclude every prebuilt addon and core library from the package here.
+-function getFoundryLocalExcludeFilter(): string[] {
+-	return [
+-		'**',
+-		'!**/foundry-local-sdk/prebuilds/**',
+-		'!**/foundry-local-sdk/foundry-local-core/**',
+-	];
+-}
+-
+ function packageTask(platform: string, arch: string, sourceFolderName: string, destinationFolderName: string, _opts?: { stats?: boolean }) {
+ 	const destination = path.join(path.dirname(root), destinationFolderName);
+ 	platform = platform || process.platform;
+@@ -270,10 +241,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			'vs/workbench/api/node/extensionHostProcess.js',
  			'vs/code/electron-browser/workbench/workbench.html',
  			'vs/code/electron-browser/workbench/workbench.js',
@@ -184,7 +213,21 @@
  		]);
  
  		const src = gulp.src(out + '/**', { base: '.' })
-@@ -368,13 +355,10 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -333,13 +300,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 				if (Object.keys(agentSdks).length > 0) {
+ 					json.agentSdks = agentSdks;
+ 				}
+-				// Stamp dictationRuntime from the per-platform results file
+-				// produced by `build/dictation-runtime/produce.ts`. Local dev /
+-				// unsupported target: file absent → undefined → not stamped.
+-				const dictationRuntime = readDictationRuntimeResults();
+-				if (dictationRuntime) {
+-					json.dictationRuntime = dictationRuntime;
+-				}
+ 				return json;
+ 			}))
+ 			.pipe(es.through(function (file) {
+@@ -368,16 +328,12 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			.pipe(filter(depFilterPattern))
  			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, '.moduleignore')))
  			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, `.moduleignore.${process.platform}`)));
@@ -199,8 +242,11 @@
 +			.pipe(filter(['**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@pondwader/socks5-server/**', '!**/node_modules/shell-quote/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@anthropic-ai/**']))
  			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
  			.pipe(filter(getMxcExcludeFilter(arch)))
- 			.pipe(filter(getFoundryLocalExcludeFilter()))
-@@ -411,14 +395,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+-			.pipe(filter(getFoundryLocalExcludeFilter()))
+ 			.pipe(filter(getOSProxyResolverExcludeFilter(platform, arch)))
+ 			.pipe(jsFilter)
+ 			.pipe(util.rewriteSourceMappingURL(sourceMappingURLBase))
+@@ -411,14 +367,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			], [
  				'**/*.mk',
  			], [
@@ -215,7 +261,7 @@
  			], 'node_modules.asar'));
  
  		const mergeStreams = [
-@@ -659,22 +635,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+@@ -659,22 +607,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
  	};
  }
  
@@ -238,7 +284,7 @@
  
  const buildRoot = path.dirname(root);
  
-@@ -701,7 +661,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -701,7 +633,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  			compileNativeExtensionsBuildTask,
  			util.rimraf(path.join(buildRoot, destinationFolderName)),
  			packageTask(platform, arch, sourceFolderName, destinationFolderName, opts),
@@ -246,7 +292,7 @@
  		];
  
  		if (platform === 'win32') {
-@@ -727,7 +686,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -727,7 +658,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				copyCodiconsTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -254,7 +300,7 @@
  				compileExtensionMediaBuildTask,
  				writeISODate('out-build'),
  				esbuildBundleTask,
-@@ -738,7 +696,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -738,7 +668,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				minified ? compileBuildWithManglingTask : compileBuildWithoutManglingTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -264,7 +310,17 @@
  				vscodeTaskCI
 --- a/build/gulpfile.vscode.web.ts
 +++ b/build/gulpfile.vscode.web.ts
-@@ -116,7 +116,6 @@ const vscodeWebEntryPoints = [
+@@ -73,9 +73,6 @@ export const vscodeWebResourceIncludes = [
+ 	'out-build/vs/workbench/contrib/welcomeGettingStarted/common/media/**/*.{svg,png}',
+ 	'out-build/vs/workbench/contrib/welcomeOnboarding/browser/media/*.svg',
+ 
+-	// Chat Pet
+-	'out-build/vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}',
+-
+ 	// Extensions
+ 	'out-build/vs/workbench/contrib/extensions/browser/media/{theme-icon.png,language-icon.svg}',
+ 	'out-build/vs/workbench/services/extensionManagement/common/media/*.{svg,png}',
+@@ -116,7 +113,6 @@ const vscodeWebEntryPoints = [
  	buildfile.workerBackgroundTokenization,
  	buildfile.keyboardMaps,
  	buildfile.workbenchWeb,
@@ -310,21 +366,21 @@
  ];
 --- a/build/next/index.ts
 +++ b/build/next/index.ts
-@@ -97,13 +97,10 @@ const desktopWorkerEntryPoints = [
+@@ -97,13 +97,8 @@ const desktopWorkerEntryPoints = [
  // Desktop workbench and code entry points
  const desktopEntryPoints = [
  	'vs/workbench/workbench.desktop.main',
 -	'vs/sessions/sessions.desktop.main',
- 	'vs/workbench/contrib/debug/node/telemetryApp',
+-	'vs/workbench/contrib/debug/node/telemetryApp',
  	'vs/platform/files/node/watcher/watcherMain',
- 	'vs/platform/localTranscription/node/localTranscriptionMain',
+-	'vs/platform/localTranscription/node/localTranscriptionMain',
  	'vs/platform/terminal/node/ptyHostMain',
 -	'vs/platform/agentHost/node/agentHostMain',
 -	'vs/platform/agentHost/node/diffWorkerMain',
  	'vs/workbench/api/node/extensionHostProcess',
  ];
  
-@@ -111,7 +108,6 @@ const codeEntryPoints = [
+@@ -111,7 +106,6 @@ const codeEntryPoints = [
  	'vs/code/node/cliProcessMain',
  	'vs/code/electron-utility/sharedProcess/sharedProcessMain',
  	'vs/code/electron-browser/workbench/workbench',
@@ -332,7 +388,7 @@
  ];
  
  // Web entry points (used in server-web and vscode-web)
-@@ -122,7 +118,6 @@ const webEntryPoints = [
+@@ -122,7 +116,6 @@ const webEntryPoints = [
  
  // Additional web-only entry points (CDN build only, not in server-web)
  const webOnlyEntryPoints = [
@@ -340,7 +396,7 @@
  ];
  
  const keyboardMapEntryPoints = [
-@@ -136,8 +131,6 @@ const serverEntryPoints = [
+@@ -136,8 +129,6 @@ const serverEntryPoints = [
  	'vs/workbench/api/node/extensionHostProcess',
  	'vs/platform/files/node/watcher/watcherMain',
  	'vs/platform/terminal/node/ptyHostMain',
@@ -349,7 +405,7 @@
  ];
  
  // Bootstrap files per target
-@@ -214,8 +207,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
+@@ -214,8 +205,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
  			return new Set([
  				'vs/workbench/workbench.desktop.main',
  				'vs/code/electron-browser/workbench/workbench',
@@ -358,7 +414,7 @@
  			]);
  		case 'server':
  			return new Set(); // Server has no UI
-@@ -227,7 +218,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
+@@ -227,7 +216,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
  		case 'web':
  			return new Set([
  				'vs/workbench/workbench.web.main.internal',
@@ -366,18 +422,19 @@
  			]);
  		default:
  			throw new Error(`Unknown target: ${target}`);
-@@ -247,9 +237,7 @@ const commonResourcePatterns = [
+@@ -246,10 +234,7 @@ const commonResourcePatterns = [
+ 
  	// SVGs referenced from CSS (needed for transpile/dev builds where CSS is copied as-is)
  	'vs/workbench/browser/media/code-icon.svg',
- 	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
+-	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
 -	'vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}',
 -	'vs/sessions/contrib/chat/browser/media/*.svg',
 -	'vs/sessions/contrib/welcome/browser/media/themePreviews/*.svg'
-+	'vs/workbench/contrib/chat/browser/widget/media/chatPet/*.{gif,png}'
++	'vs/workbench/browser/parts/editor/media/letterpress*.svg'
  ];
  
  // Resources for desktop target
-@@ -259,8 +247,6 @@ const desktopResourcePatterns = [
+@@ -259,8 +244,6 @@ const desktopResourcePatterns = [
  	// HTML
  	'vs/code/electron-browser/workbench/workbench.html',
  	'vs/code/electron-browser/workbench/workbench-dev.html',
@@ -386,7 +443,7 @@
  	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
  	'vs/workbench/contrib/webview/browser/pre/*.html',
  
-@@ -294,10 +280,6 @@ const desktopResourcePatterns = [
+@@ -294,10 +277,6 @@ const desktopResourcePatterns = [
  	'vs/workbench/services/extensionManagement/common/media/*.png',
  	'vs/workbench/browser/parts/editor/media/*.png',
  	'vs/workbench/contrib/debug/browser/media/*.png',
@@ -416,3 +473,58 @@
  	'extensions/notebook-renderers',
  	'extensions/npm',
  	'extensions/php-language-features',
+--- a/build/npm/postinstall.ts
++++ b/build/npm/postinstall.ts
+@@ -350,52 +350,6 @@ async function main() {
+ 		}
+ 	}
+ 
+-	// foundry-local-sdk (on-device chat dictation) resolves its prebuilt N-API
+-	// addon and native core libraries from fixed, package-relative paths. We do
+-	// not ship that native payload (its addon requires a newer glibc than our
+-	// minimum supported Linux distros); it is downloaded on demand at runtime
+-	// into a per-user cache. Patch the SDK loader so it honors the
+-	// `VSCODE_FOUNDRY_LOCAL_NATIVE_DIR` env var (pointing at that cache) for both
+-	// the addon and the core libraries, falling back to the original
+-	// package-relative logic so dev-from-source still works. Idempotent.
+-	for (const dir of ['', 'remote']) {
+-		const coreInteropFile = path.join(root, dir, 'node_modules', 'foundry-local-sdk', 'dist', 'detail', 'coreInterop.js');
+-		if (!fs.existsSync(coreInteropFile)) {
+-			continue;
+-		}
+-		const content = fs.readFileSync(coreInteropFile, 'utf8');
+-		// Apply the addon and core patches independently. They previously shared
+-		// a single `VSCODE_FOUNDRY_LOCAL_NATIVE_DIR` presence check, so if only
+-		// one SDK needle changed the file was left half-patched and every later
+-		// run skipped it entirely — and since packaging removes both native
+-		// fallbacks, a missing half makes shipped dictation unusable. Use a
+-		// distinct marker per half and apply whichever is absent.
+-		const addonMarker = '// VSCODE_PATCH:foundry-addon-native-dir';
+-		const coreMarker = '// VSCODE_PATCH:foundry-core-native-dir';
+-		const addonNeedle = `    const platformKey = \`\${platform}-\${arch}\`;\n    // The prebuilt addon ships inside the SDK package under prebuilds/<platform>/\n    const sdkRoot = path.resolve(__dirname, '..', '..');`;
+-		const addonReplacement = `    const platformKey = \`\${platform}-\${arch}\`;\n    ${addonMarker}: prefer the on-demand native runtime cache when present.\n    const overrideDir = process.env.VSCODE_FOUNDRY_LOCAL_NATIVE_DIR;\n    if (overrideDir) {\n        const overridePath = path.join(overrideDir, 'prebuilds', platformKey, 'foundry_local_napi.node');\n        if (fs.existsSync(overridePath)) {\n            return require(overridePath);\n        }\n    }\n    // The prebuilt addon ships inside the SDK package under prebuilds/<platform>/\n    const sdkRoot = path.resolve(__dirname, '..', '..');`;
+-		const coreNeedle = `        const platformKey = \`\${platform}-\${arch}\`;\n        // Resolve the native binary directory at foundry-local-core/<platform>,`;
+-		const coreReplacement = `        const platformKey = \`\${platform}-\${arch}\`;\n        ${coreMarker}: prefer the on-demand native runtime cache when present.\n        const overrideDir = process.env.VSCODE_FOUNDRY_LOCAL_NATIVE_DIR;\n        if (overrideDir) {\n            const overrideExt = CoreInterop._getLibraryExtension();\n            const overrideCorePath = path.join(overrideDir, 'foundry-local-core', platformKey, \`Microsoft.AI.Foundry.Local.Core\${overrideExt}\`);\n            if (fs.existsSync(overrideCorePath)) {\n                config.params['FoundryLocalCorePath'] = overrideCorePath;\n                return overrideCorePath;\n            }\n        }\n        // Resolve the native binary directory at foundry-local-core/<platform>,`;
+-		let patched = content;
+-		if (!patched.includes(addonMarker)) {
+-			if (patched.includes(addonNeedle)) {
+-				patched = patched.replace(addonNeedle, addonReplacement);
+-			} else {
+-				log(dir || '.', 'WARNING: foundry-local-sdk coreInterop.js loadAddon shape changed; skipped addon override patch');
+-			}
+-		}
+-		if (!patched.includes(coreMarker)) {
+-			if (patched.includes(coreNeedle)) {
+-				patched = patched.replace(coreNeedle, coreReplacement);
+-			} else {
+-				log(dir || '.', 'WARNING: foundry-local-sdk coreInterop.js _resolveDefaultCorePath shape changed; skipped core override patch');
+-			}
+-		}
+-		if (content !== patched) {
+-			fs.writeFileSync(coreInteropFile, patched);
+-			log(dir || '.', 'Patched foundry-local-sdk coreInterop.js (on-demand native runtime override)');
+-		}
+-	}
+ }
+ 
+ main().catch(err => {

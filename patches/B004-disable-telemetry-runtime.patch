@@ -1,0 +1,227 @@
+--- a/src/vs/code/node/cliProcessMain.ts
++++ b/src/vs/code/node/cliProcessMain.ts
+@@ -5,8 +5,6 @@
+ 
+ import { setDefaultResultOrder } from 'dns';
+ import * as fs from 'fs';
+-import { hostname, release } from 'os';
+-import { raceTimeout } from '../../base/common/async.js';
+ import { toErrorMessage } from '../../base/common/errorMessage.js';
+ import { isSigPipeError, onUnexpectedError, setUnexpectedErrorHandler } from '../../base/common/errors.js';
+ import { Disposable } from '../../base/common/lifecycle.js';
+@@ -48,17 +46,13 @@ import { IProductService } from '../../platform/product/common/productService.js
+ import { IRequestService } from '../../platform/request/common/request.js';
+ import { RequestService } from '../../platform/request/node/requestService.js';
+ import { SaveStrategy, StateReadonlyService } from '../../platform/state/node/stateService.js';
+-import { resolveCommonProperties } from '../../platform/telemetry/common/commonProperties.js';
+ import { ITelemetryService } from '../../platform/telemetry/common/telemetry.js';
+-import { ITelemetryServiceConfig, TelemetryService } from '../../platform/telemetry/common/telemetryService.js';
+-import { supportsTelemetry, NullTelemetryService, getPiiPathsFromEnvironment, isInternalTelemetry, ITelemetryAppender } from '../../platform/telemetry/common/telemetryUtils.js';
+-import { OneDataSystemAppender } from '../../platform/telemetry/node/1dsAppender.js';
++import { NullTelemetryService } from '../../platform/telemetry/common/telemetryUtils.js';
+ import { buildTelemetryMessage } from '../../platform/telemetry/node/telemetry.js';
+ import { IUriIdentityService } from '../../platform/uriIdentity/common/uriIdentity.js';
+ import { UriIdentityService } from '../../platform/uriIdentity/common/uriIdentityService.js';
+ import { IUserDataProfile, IUserDataProfilesService } from '../../platform/userDataProfile/common/userDataProfile.js';
+ import { UserDataProfilesReadonlyService } from '../../platform/userDataProfile/node/userDataProfile.js';
+-import { resolveMachineId, resolveSqmId, resolveDevDeviceId } from '../../platform/telemetry/node/telemetryUtils.js';
+ import { ExtensionsProfileScannerService } from '../../platform/extensionManagement/node/extensionsProfileScannerService.js';
+ import { LogService } from '../../platform/log/common/logService.js';
+ import { LoggerService } from '../../platform/log/node/loggerService.js';
+@@ -97,7 +91,7 @@ class CliMain extends Disposable {
+ 	async run(): Promise<void> {
+ 
+ 		// Services
+-		const [instantiationService, appenders] = await this.initServices();
++		const instantiationService = await this.initServices();
+ 
+ 		return instantiationService.invokeFunction(async accessor => {
+ 			const logService = accessor.get(ILogService);
+@@ -118,15 +112,11 @@ class CliMain extends Disposable {
+ 			// Run based on argv
+ 			await this.doRun(environmentService, fileService, userDataProfilesService, instantiationService);
+ 
+-			// Flush the remaining data in AI adapter (with 1s timeout)
+-			await Promise.all(appenders.map(a => {
+-				raceTimeout(a.flush(), 1000);
+-			}));
+ 			return;
+ 		});
+ 	}
+ 
+-	private async initServices(): Promise<[IInstantiationService, ITelemetryAppender[]]> {
++	private async initServices(): Promise<IInstantiationService> {
+ 		const services = new ServiceCollection();
+ 
+ 		// Product
+@@ -202,18 +192,6 @@ class CliMain extends Disposable {
+ 			configurationService.initialize()
+ 		]);
+ 
+-		// Get machine ID
+-		let machineId: string | undefined = undefined;
+-		try {
+-			machineId = await resolveMachineId(stateService, logService);
+-		} catch (error) {
+-			if (error.code !== 'ENOENT') {
+-				logService.error(error);
+-			}
+-		}
+-		const sqmId = await resolveSqmId(stateService, logService);
+-		const devDeviceId = await resolveDevDeviceId(stateService, logService);
+-
+ 		// Initialize user data profiles after initializing the state
+ 		userDataProfilesService.init();
+ 
+@@ -247,27 +225,9 @@ class CliMain extends Disposable {
+ 		services.set(IMcpManagementService, new SyncDescriptor(McpManagementService, undefined, true));
+ 
+ 		// Telemetry
+-		const appenders: ITelemetryAppender[] = [];
+-		const isInternal = isInternalTelemetry(productService, configurationService);
+-		if (supportsTelemetry(productService, environmentService)) {
+-			if (productService.aiConfig?.ariaKey) {
+-				appenders.push(new OneDataSystemAppender(requestService, isInternal, 'monacoworkbench', null, productService.aiConfig.ariaKey));
+-			}
++		services.set(ITelemetryService, NullTelemetryService);
+ 
+-			const config: ITelemetryServiceConfig = {
+-				appenders,
+-				sendErrorTelemetry: false,
+-				commonProperties: resolveCommonProperties(release(), hostname(), process.arch, productService.commit, productService.version, machineId, sqmId, devDeviceId, isInternal, productService.date),
+-				piiPaths: getPiiPathsFromEnvironment(environmentService)
+-			};
+-
+-			services.set(ITelemetryService, new SyncDescriptor(TelemetryService, [config], false));
+-
+-		} else {
+-			services.set(ITelemetryService, NullTelemetryService);
+-		}
+-
+-		return [new InstantiationService(services), appenders];
++		return new InstantiationService(services);
+ 	}
+ 
+ 	private allowWindowsUNCPath(path: string): string {
+--- a/src/vs/platform/assignment/common/assignment.ts
++++ b/src/vs/platform/assignment/common/assignment.ts
+@@ -5,7 +5,11 @@
+ 
+ import { Event } from '../../../base/common/event.js';
+ import * as platform from '../../../base/common/platform.js';
+-import type { IExperimentationFilterProvider } from 'tas-client';
++
++export interface IExperimentationFilterProvider {
++	getFilterValue(filter: string): string | null;
++	getFilters(): Map<string, unknown>;
++}
+ 
+ export const ASSIGNMENT_STORAGE_KEY = 'VSCode.ABExp.FeatureData';
+ export const ASSIGNMENT_REFETCH_INTERVAL = 60 * 60 * 1000; // 1 hour
+--- a/src/vs/platform/telemetry/common/telemetryService.ts
++++ b/src/vs/platform/telemetry/common/telemetryService.ts
+@@ -304,7 +304,7 @@ configurationRegistry.registerConfiguration({
+ 				localize('telemetry.telemetryLevel.off', "Disables all product telemetry.")
+ 			],
+ 			'markdownDescription': getTelemetryLevelSettingDescription(),
+-			'default': TelemetryConfiguration.ON,
++			'default': TelemetryConfiguration.OFF,
+ 			'restricted': true,
+ 			'scope': ConfigurationScope.APPLICATION,
+ 			'tags': ['usesOnlineServices', 'telemetry'],
+@@ -340,7 +340,7 @@ configurationRegistry.registerConfiguration({
+ 		},
+ 		'telemetry.feedback.enabled': {
+ 			type: 'boolean',
+-			default: true,
++			default: false,
+ 			description: localize('telemetry.feedback.enabled', "Enable feedback mechanisms such as the issue reporter, surveys, and other feedback options."),
+ 			policy: {
+ 				name: 'EnableFeedback',
+@@ -356,7 +356,7 @@ configurationRegistry.registerConfiguration({
+ 				!product.privacyStatementUrl ?
+ 					localize('telemetry.enableTelemetry', "Enable diagnostic data to be collected. This helps us to better understand how {0} is performing and where improvements need to be made.", product.nameLong) :
+ 					localize('telemetry.enableTelemetryMd', "Enable diagnostic data to be collected. This helps us to better understand how {0} is performing and where improvements need to be made. [Read more]({1}) about what we collect and our privacy statement.", product.nameLong, product.privacyStatementUrl),
+-			'default': true,
++			'default': false,
+ 			'restricted': true,
+ 			'markdownDeprecationMessage': localize('enableTelemetryDeprecated', "If this setting is false, no telemetry will be sent regardless of the new setting's value. Deprecated in favor of the {0} setting.", `\`#${TELEMETRY_SETTING_ID}#\``),
+ 			'scope': ConfigurationScope.APPLICATION,
+--- a/src/vs/platform/telemetry/common/telemetryUtils.ts
++++ b/src/vs/platform/telemetry/common/telemetryUtils.ts
+@@ -13,7 +13,7 @@ import { LoggerGroup } from '../../log/common/log.js';
+ import { IProductService } from '../../product/common/productService.js';
+ import { getRemoteName } from '../../remote/common/remoteHosts.js';
+ import { verifyMicrosoftInternalDomain } from './commonProperties.js';
+-import { ICustomEndpointTelemetryService, ITelemetryData, ITelemetryEndpoint, ITelemetryService, TelemetryConfiguration, TelemetryLevel, TELEMETRY_CRASH_REPORTER_SETTING_ID, TELEMETRY_OLD_SETTING_ID, TELEMETRY_SETTING_ID } from './telemetry.js';
++import { ICustomEndpointTelemetryService, ITelemetryData, ITelemetryEndpoint, ITelemetryService, TelemetryLevel } from './telemetry.js';
+ 
+ /**
+  * A special class used to denoting a telemetry value which should not be clean.
+@@ -94,11 +94,7 @@ export interface URIDescriptor {
+  * @returns false - telemetry is completely disabled, true - telemetry is logged locally, but may not be sent
+  */
+ export function supportsTelemetry(productService: IProductService, environmentService: IEnvironmentService): boolean {
+-	// If it's OSS and telemetry isn't disabled via the CLI we will allow it for logging only purposes
+-	if (!environmentService.isBuilt && !environmentService.disableTelemetry) {
+-		return true;
+-	}
+-	return !(environmentService.disableTelemetry || !productService.enableTelemetry);
++	return false;
+ }
+ 
+ /**
+@@ -109,24 +105,7 @@ export function supportsTelemetry(productService: IProductService, environmentSe
+  * @returns True if telemetry is actually disabled and we're only logging for debug purposes
+  */
+ export function isLoggingOnly(productService: IProductService, environmentService: IEnvironmentService): boolean {
+-	// If we're testing an extension, log telemetry for debug purposes
+-	if (environmentService.extensionTestsLocationURI) {
+-		return true;
+-	}
+-	// Logging only mode is only for OSS
+-	if (environmentService.isBuilt) {
+-		return false;
+-	}
+-
+-	if (environmentService.disableTelemetry) {
+-		return false;
+-	}
+-
+-	if (productService.enableTelemetry && productService.aiConfig?.ariaKey) {
+-		return false;
+-	}
+-
+-	return true;
++	return false;
+ }
+ 
+ /**
+@@ -136,26 +115,7 @@ export function isLoggingOnly(productService: IProductService, environmentServic
+  * @returns OFF, ERROR, ON
+  */
+ export function getTelemetryLevel(configurationService: IConfigurationService): TelemetryLevel {
+-	const newConfig = configurationService.getValue<TelemetryConfiguration>(TELEMETRY_SETTING_ID);
+-	const crashReporterConfig = configurationService.getValue<boolean | undefined>(TELEMETRY_CRASH_REPORTER_SETTING_ID);
+-	const oldConfig = configurationService.getValue<boolean | undefined>(TELEMETRY_OLD_SETTING_ID);
+-
+-	// If `telemetry.enableCrashReporter` is false or `telemetry.enableTelemetry' is false, disable telemetry
+-	if (oldConfig === false || crashReporterConfig === false) {
+-		return TelemetryLevel.NONE;
+-	}
+-
+-	// Maps new telemetry setting to a telemetry level
+-	switch (newConfig ?? TelemetryConfiguration.ON) {
+-		case TelemetryConfiguration.ON:
+-			return TelemetryLevel.USAGE;
+-		case TelemetryConfiguration.ERROR:
+-			return TelemetryLevel.ERROR;
+-		case TelemetryConfiguration.CRASH:
+-			return TelemetryLevel.CRASH;
+-		case TelemetryConfiguration.OFF:
+-			return TelemetryLevel.NONE;
+-	}
++	return TelemetryLevel.NONE;
+ }
+ 
+ export interface Properties {

@@ -55,12 +55,6 @@ Windows target architecture is selected by `VSCODE_ARCH`. The compiler setup fol
 the pinned VS Code source; current upstream preinstall accepts `vs2022_install` and
 `vs2019_install`.
 
-### Read process exit codes
-
-Some commands buffer output. An empty log does not mean the process is still running.
-Use the process exit status to determine whether the command is still running or has
-finished.
-
 ### Cache corruption can outlive workflow edits
 
 A stale native-module cache once restored an x64 `@parcel/watcher` into a Windows
@@ -74,3 +68,8 @@ bumping in the workflow.
 Some product keys are read as structured objects rather than optional values. Removing
 the key can expose startup exceptions. Keep explicit overlay values when upstream code
 does not consistently handle missing keys.
+
+### Optional post-package files should be logged as optional
+
+`code-tunnel` may not exist in the GitHub Actions build output. `postpack` logs whether
+it was present instead of treating the removal as guaranteed.

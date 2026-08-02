@@ -24,6 +24,7 @@ const removedPaths = [
   'src/vs/workbench/test/browser/componentFixtures/sessions',
 
   // Copilot setup, status, quota notification, and onboarding surfaces.
+  'src/vs/workbench/contrib/chat/browser/chatStatus/chatStatus.ts',
   'src/vs/workbench/contrib/chat/browser/chatStatus/chatStatusEntry.ts',
   'src/vs/workbench/contrib/chat/browser/chatStatus/chatStatusDashboard.ts',
   'src/vs/workbench/contrib/chat/browser/chatStatus/media',
@@ -58,14 +59,7 @@ const removedPaths = [
   'src/vs/workbench/contrib/chat/test/browser/agentSessions/agentSessionSettingsFileSystemProvider.test.ts',
 
   // Agent-session experiments and command-center variants.
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/agentSessionProjection.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/agentSessionProjectionActions.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/agentSessionProjectionService.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/agentSessionsExperiments.contribution.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/agentTitleBarStatusWidget.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/unifiedQuickAccess.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/unifiedQuickAccessActions.ts',
-  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments/media',
+  'src/vs/workbench/contrib/chat/browser/agentSessions/experiments',
 
   // Agent-host runtime and tests.
   'src/vs/platform/agentHost/node',
@@ -123,6 +117,11 @@ const removedPaths = [
   'src/vs/workbench/contrib/chat/test/browser/dictationSession.test.ts',
   'src/vs/workbench/contrib/chat/test/browser/voiceClient',
   'src/vs/workbench/contrib/chat/test/browser/voiceInputMode.test.ts',
+
+  // Disabled Chat view pane CSS and pane-only title controls.
+  'src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/media/chatViewPane.css',
+  'src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewTitleControl.ts',
+  'src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/media/chatViewTitleControl.css',
 
   // Chat pet UI and bundled sprite assets.
   'src/vs/workbench/contrib/chat/browser/chatPetService.ts',

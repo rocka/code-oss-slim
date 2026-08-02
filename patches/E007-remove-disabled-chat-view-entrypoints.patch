@@ -1,0 +1,165 @@
+--- a/src/vs/workbench/browser/parts/editor/editorGroupWatermark.ts
++++ b/src/vs/workbench/browser/parts/editor/editorGroupWatermark.ts
+@@ -29,9 +29,6 @@ interface WatermarkEntry {
+ 	};
+ }
+ 
+-const showChatContextKey = ContextKeyExpr.and(ContextKeyExpr.equals('chatSetupHidden', false), ContextKeyExpr.equals('chatSetupDisabledInWorkspace', false));
+-
+-const openChat: WatermarkEntry = { text: localize('watermark.openChat', "Open Chat"), id: 'workbench.action.chat.open', when: { native: showChatContextKey, web: showChatContextKey } };
+ const showCommands: WatermarkEntry = { text: localize('watermark.showCommands', "Show All Commands"), id: 'workbench.action.showCommands' };
+ const gotoFile: WatermarkEntry = { text: localize('watermark.quickAccess', "Go to File"), id: 'workbench.action.quickOpen' };
+ const openFile: WatermarkEntry = { text: localize('watermark.openFile', "Open File"), id: 'workbench.action.files.openFile' };
+@@ -45,7 +42,6 @@ const startDebugging: WatermarkEntry = { text: localize('watermark.startDebuggin
+ const openSettings: WatermarkEntry = { text: localize('watermark.openSettings', "Open Settings"), id: 'workbench.action.openSettings' };
+ 
+ const baseEntries: WatermarkEntry[] = [
+-	openChat,
+ 	showCommands,
+ ];
+ 
+--- a/src/vs/workbench/contrib/chat/browser/actions/chatActions.ts
++++ b/src/vs/workbench/contrib/chat/browser/actions/chatActions.ts
+@@ -199,7 +199,7 @@ abstract class OpenChatGlobalAction extends Action2 {
+ 		super({
+ 			...overrides,
+ 			icon: Codicon.chatSparkle,
+-			f1: true,
++			f1: false,
+ 			category: CHAT_CATEGORY,
+ 			precondition: ContextKeyExpr.and(
+ 				ChatContextKeys.Setup.hidden.negate(),
+@@ -226,9 +226,13 @@ abstract class OpenChatGlobalAction extends Action2 {
+ 
+ 		let chatWidget = widgetService.lastFocusedWidget;
+ 		// When this was invoked to switch to a mode via keybinding, and some chat widget is focused, use that one.
+-		// Otherwise, open the view.
++		// Otherwise, open a chat editor instead of the disabled Chat view pane.
+ 		if (!this.mode || !chatWidget || !isAncestorOfActiveElement(chatWidget.domNode)) {
+-			chatWidget = await widgetService.revealWidget();
++			chatWidget = await widgetService.openSession(
++				getDefaultNewChatSessionResource(configurationService, accessor.get(IChatSessionsService), accessor.get(IStorageService), accessor.get(IWorkspaceContextService).getWorkspace(), accessor.get(IAgentHostEnablementService).enabled),
++				ACTIVE_GROUP,
++				{ pinned: true } satisfies IChatEditorOptions
++			);
+ 		}
+ 
+ 		if (!chatWidget) {
+@@ -540,19 +544,7 @@ class PrimaryOpenChatGlobalAction extends OpenChatGlobalAction {
+ 	constructor() {
+ 		super({
+ 			id: CHAT_OPEN_ACTION_ID,
+-			title: localize2('openChat', "Open Chat"),
+-			keybinding: {
+-				weight: KeybindingWeight.WorkbenchContrib,
+-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyI,
+-				mac: {
+-					primary: KeyMod.CtrlCmd | KeyMod.WinCtrl | KeyCode.KeyI
+-				}
+-			},
+-			menu: [{
+-				id: MenuId.ChatTitleBarMenu,
+-				group: 'a_open',
+-				order: 1
+-			}]
++			title: localize2('openChat', "Open Chat")
+ 		});
+ 	}
+ }
+@@ -586,14 +578,7 @@ export function registerChatActions() {
+ 	});
+ 	registerAction2(class extends ModeOpenChatGlobalAction {
+ 		constructor() {
+-			super(ChatMode.Agent, {
+-				when: ContextKeyExpr.has(`config.${ChatConfiguration.AgentEnabled}`),
+-				weight: KeybindingWeight.WorkbenchContrib,
+-				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyI,
+-				linux: {
+-					primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.KeyI
+-				}
+-			},);
++			super(ChatMode.Agent);
+ 		}
+ 	});
+ 	registerAction2(class extends ModeOpenChatGlobalAction {
+--- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
+@@ -728,27 +728,6 @@ configurationRegistry.registerConfiguration({
+ 			enum: ['inline', 'hover', 'input', 'none'],
+ 			default: 'inline',
+ 		},
+-		[ChatConfiguration.ChatViewSessionsEnabled]: {
+-			type: 'boolean',
+-			default: true,
+-			description: nls.localize('chat.viewSessions.enabled', "Show chat agent sessions when chat is empty or to the side when chat view is wide enough."),
+-			agentsWindow: { default: false },
+-		},
+-		[ChatConfiguration.ChatViewSessionsOrientation]: {
+-			type: 'string',
+-			enum: ['stacked', 'sideBySide'],
+-			enumDescriptions: [
+-				nls.localize('chat.viewSessions.orientation.stacked', "Display chat sessions vertically stacked above the chat input unless a chat session is visible."),
+-				nls.localize('chat.viewSessions.orientation.sideBySide', "Display chat sessions side by side if space is sufficient, otherwise fallback to stacked above the chat input unless a chat session is visible.")
+-			],
+-			default: 'sideBySide',
+-			description: nls.localize('chat.viewSessions.orientation', "Controls the orientation of the chat agent sessions view when it is shown alongside the chat."),
+-		},
+-		[ChatConfiguration.ChatViewProgressBadgeEnabled]: {
+-			type: 'boolean',
+-			default: false,
+-			description: nls.localize('chat.viewProgressBadge.enabled', "Show a progress badge on the chat view when an agent session is in progress that is opened in that view."),
+-		},
+ 		[ChatSessionArchiveActionWordingSettingId]: {
+ 			type: 'string',
+ 			enum: ['archive', 'done'],
+@@ -2005,20 +1984,6 @@ configurationRegistry.registerConfiguration({
+ 				mode: 'auto'
+ 			}
+ 		},
+-		[ChatConfiguration.GrowthNotificationEnabled]: {
+-			type: 'boolean',
+-			description: nls.localize('chat.growthNotification', "Controls whether to show a growth notification in the agent sessions view to encourage new users to try Copilot."),
+-			default: false,
+-			tags: ['experimental'],
+-			experiment: {
+-				mode: 'auto'
+-			}
+-		},
+-		[ChatConfiguration.RestoreLastPanelSession]: {
+-			type: 'boolean',
+-			description: nls.localize('chat.restoreLastPanelSession', "Controls whether the last session is restored in panel after restart."),
+-			default: false
+-		},
+ 		[ChatConfiguration.ExitAfterDelegation]: {
+ 			type: 'boolean',
+ 			description: nls.localize('chat.exitAfterDelegation', "Controls whether the chat panel automatically exits after delegating a request to another session."),
+--- a/src/vs/workbench/contrib/preferences/browser/settingsLayout.ts
++++ b/src/vs/workbench/contrib/preferences/browser/settingsLayout.ts
+@@ -203,7 +203,6 @@ export const tocData: ITOCEntry<string> = {
+ 						'chat.fontFamily',
+ 						'chat.fontSize',
+ 						'chat.math.*',
+-						'chat.agentsControl.*',
+ 						'chat.alternativeToolAction.*',
+ 						'chat.codeBlock.*',
+ 						'chat.editing.explainChanges.enabled',
+@@ -213,7 +212,6 @@ export const tocData: ITOCEntry<string> = {
+ 						'chat.notifyWindow*',
+ 						'chat.statusWidget.*',
+ 						'chat.tips.*',
+-						'chat.unifiedAgentsBar.*',
+ 						'accessibility.signals.chatUserActionRequired',
+ 						'accessibility.signals.chatResponseReceived'
+ 					]
+@@ -222,11 +220,7 @@ export const tocData: ITOCEntry<string> = {
+ 					id: 'chat/sessions',
+ 					label: localize('chatSessions', "Sessions"),
+ 					settings: [
+-						'chat.agentSessionProjection.*',
+ 						'chat.sessions.*',
+-						'chat.viewProgressBadge.*',
+-						'chat.viewSessions.*',
+-						'chat.restoreLastPanelSession',
+ 						'chat.exitAfterDelegation',
+ 						'chat.repoInfo.*'
+ 					]

@@ -48,9 +48,10 @@ Use the target's reference surface and runtime role to choose the removal mechan
    contributions with no external runtime dependents. Example: status-bar and SCM
    Copilot actions.
 
-5. **Delete a whole source tree** when the subsystem has its own build entry and the
-   core does not statically import it. Example: `src/vs/sessions` after external
-   references were removed.
+5. **Delete a whole source tree** when the subsystem has its own build entry or
+   all remaining static imports have already been removed. Example:
+   `src/vs/sessions` after external references were removed, or pane-only chat
+   experiment files after `agentSessions.contribution.ts` stops importing them.
 
 Before choosing a mechanism, check:
 

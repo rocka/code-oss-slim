@@ -195,6 +195,8 @@ Choose the mechanism by how the target behaves across upstream releases.
 
 - Use `fs.remove` in `scripts/prepare.mjs` for whole files or trees. Pair it with a
   patch that removes references to those files. Keep the deletion list path-only.
+  Do not encode large implementation removals as patch hunks when the same result
+  can be expressed as a whole-file or whole-directory removal.
 
 - Use `overrides/**` only for whole-file replacements of large, high-churn upstream
   files where a line patch would mostly be a large deletion. Current examples are

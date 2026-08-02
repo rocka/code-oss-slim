@@ -297,6 +297,24 @@
  registerSingleton(IQuickChatService, QuickChatService, InstantiationType.Delayed);
  registerSingleton(IChatAccessibilityService, ChatAccessibilityService, InstantiationType.Delayed);
  registerSingleton(IChatWidgetHistoryService, ChatWidgetHistoryService, InstantiationType.Delayed);
+--- a/src/vs/workbench/contrib/chat/browser/widget/chatWidgetService.ts
++++ b/src/vs/workbench/contrib/chat/browser/widget/chatWidgetService.ts
+@@ -152,12 +152,13 @@ export class ChatWidgetService extends Disposable implements IChatWidgetService
+ 	private async revealSessionIfAlreadyOpen(sessionResource: URI, options?: IChatEditorOptions): Promise<IChatWidget | undefined> {
+ 		// Already open in chat view?
+ 		const chatView = this.viewsService.getViewWithId<ChatViewPane>(ChatViewId);
+-		if (chatView?.widget.viewModel?.sessionResource && isEqual(chatView.widget.viewModel.sessionResource, sessionResource)) {
++		const chatViewWidget = chatView?.widget;
++		if (chatViewWidget?.viewModel?.sessionResource && isEqual(chatViewWidget.viewModel.sessionResource, sessionResource)) {
+ 			const view = await this.viewsService.openView(ChatViewId, !options?.preserveFocus);
+ 			if (!options?.preserveFocus) {
+ 				view?.focus();
+ 			}
+-			return chatView.widget;
++			return chatViewWidget;
+ 		}
+ 
+ 		// Already open in an editor?
 --- a/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
 +++ b/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
 @@ -68,17 +68,7 @@ const chatViewDescriptor: IViewDescriptor = {

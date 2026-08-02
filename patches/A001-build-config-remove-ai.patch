@@ -261,7 +261,30 @@
  			], 'node_modules.asar'));
  
  		const mergeStreams = [
-@@ -659,22 +607,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+@@ -551,22 +499,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			result = es.merge(result, gulp.src('.build/policies/win32/**', { base: '.build/policies/win32' })
+ 				.pipe(rename(f => f.dirname = `policies/${f.dirname}`)));
+ 
+-			if (quality === 'stable' || quality === 'insider') {
+-				result = es.merge(result, gulp.src('.build/win32/appx/**', { base: '.build/win32' }));
+-				const rawVersion = version.replace(/-\w+$/, '').split('.');
+-				const appxVersion = `${rawVersion[0]}.0.${rawVersion[1]}.${rawVersion[2]}`;
+-				result = es.merge(result, gulp.src('resources/win32/appx/AppxManifest.xml', { base: '.' })
+-					.pipe(replace('@@AppxPackageName@@', product.win32AppUserModelId))
+-					.pipe(replace('@@AppxPackageVersion@@', appxVersion))
+-					.pipe(replace('@@AppxPackageDisplayName@@', product.nameLong))
+-					.pipe(replace('@@AppxPackageDescription@@', product.win32NameVersion))
+-					.pipe(replace('@@ApplicationIdShort@@', product.win32RegValueName))
+-					.pipe(replace('@@ApplicationExe@@', product.nameShort + '.exe'))
+-					.pipe(replace('@@FileExplorerContextMenuID@@', quality === 'stable' ? 'OpenWithCode' : 'OpenWithCodeInsiders'))
+-					.pipe(replace('@@FileExplorerContextMenuCLSID@@', (product as { win32ContextMenu?: Record<string, { clsid: string }> }).win32ContextMenu![arch].clsid))
+-					.pipe(replace('@@FileExplorerContextMenuDLL@@', `${quality === 'stable' ? 'code' : 'code_insider'}_explorer_command_${arch}.dll`))
+-					.pipe(rename(f => f.dirname = `appx/manifest`)));
+-			}
+ 		} else if (platform === 'linux') {
+ 			result = es.merge(result, gulp.src('resources/linux/bin/code.sh', { base: '.' })
+ 				.pipe(replace('@@PRODNAME@@', product.nameLong))
+@@ -659,22 +591,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
  	};
  }
  
@@ -284,7 +307,7 @@
  
  const buildRoot = path.dirname(root);
  
-@@ -701,7 +633,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -701,7 +617,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  			compileNativeExtensionsBuildTask,
  			util.rimraf(path.join(buildRoot, destinationFolderName)),
  			packageTask(platform, arch, sourceFolderName, destinationFolderName, opts),
@@ -292,7 +315,7 @@
  		];
  
  		if (platform === 'win32') {
-@@ -727,7 +658,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -727,7 +642,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				copyCodiconsTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -300,7 +323,7 @@
  				compileExtensionMediaBuildTask,
  				writeISODate('out-build'),
  				esbuildBundleTask,
-@@ -738,7 +668,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+@@ -738,7 +652,6 @@ BUILD_TARGETS.forEach(buildTarget => {
  				minified ? compileBuildWithManglingTask : compileBuildWithoutManglingTask,
  				cleanExtensionsBuildTask,
  				compileNonNativeExtensionsBuildTask,
@@ -328,6 +351,24 @@
  ].flat();
  
  /**
+--- a/build/gulpfile.vscode.win32.ts
++++ b/build/gulpfile.vscode.win32.ts
+@@ -111,15 +111,6 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
+ 			Quality: quality
+ 		};
+ 
+-		if (quality === 'stable' || quality === 'insider') {
+-			definitions['AppxPackage'] = `${quality === 'stable' ? 'code' : 'code_insider'}_${arch}.appx`;
+-			definitions['AppxPackageDll'] = `${quality === 'stable' ? 'code' : 'code_insider'}_explorer_command_${arch}.dll`;
+-			definitions['AppxPackageName'] = `${product.win32AppUserModelId}`;
+-			const ctxMenu = (product as { win32ContextMenu?: Record<string, { clsid: string }> }).win32ContextMenu;
+-			if (ctxMenu && ctxMenu[arch]) {
+-				definitions['FileExplorerContextMenuCLSID'] = ctxMenu[arch].clsid;
+-			}
+-		}
+ 
+ 		fs.writeFileSync(productJsonPath, JSON.stringify(productJson, undefined, '\t'));
+ 
 --- a/build/lib/extensions.ts
 +++ b/build/lib/extensions.ts
 @@ -312,7 +312,6 @@ export function fromGithub({ name, version, repo, sha256, metadata }: IExtension

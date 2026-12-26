@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event } from '../../../../base/common/event.js';
+import { Disposable } from '../../../../base/common/lifecycle.js';
 import type { IAssignmentService } from '../../../../platform/assignment/common/assignment.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
@@ -20,12 +21,18 @@ export interface IAssignmentFilter {
 
 export const IWorkbenchAssignmentService = createDecorator<IWorkbenchAssignmentService>('assignmentService');
 
+export interface ITreatmentWithAssignment<T extends string | number | boolean> {
+	readonly value: T | undefined;
+	readonly hasAssignment: Promise<boolean>;
+}
+
 export interface IWorkbenchAssignmentService extends IAssignmentService {
 	getCurrentExperiments(): Promise<string[] | undefined>;
 	addTelemetryAssignmentFilter(filter: IAssignmentFilter): void;
+	getTreatmentWithAssignment<T extends string | number | boolean>(name: string): Promise<ITreatmentWithAssignment<T>>;
 }
 
-export class WorkbenchAssignmentService implements IWorkbenchAssignmentService {
+export class WorkbenchAssignmentService extends Disposable implements IWorkbenchAssignmentService {
 
 	declare readonly _serviceBrand: undefined;
 
@@ -37,6 +44,10 @@ export class WorkbenchAssignmentService implements IWorkbenchAssignmentService {
 
 	async getCurrentExperiments(): Promise<string[] | undefined> {
 		return [];
+	}
+
+	async getTreatmentWithAssignment<T extends string | number | boolean>(_name: string): Promise<{ readonly value: T | undefined; readonly hasAssignment: Promise<boolean> }> {
+		return { value: undefined, hasAssignment: Promise.resolve(false) };
 	}
 
 	addTelemetryAssignmentFilter(_filter: IAssignmentFilter): void {

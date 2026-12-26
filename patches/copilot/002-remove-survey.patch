@@ -1,0 +1,197 @@
+--- a/src/vs/workbench/contrib/surveys/browser/survey.contribution.ts
++++ b/src/vs/workbench/contrib/surveys/browser/survey.contribution.ts
+@@ -3,27 +3,19 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import { localize, localize2 } from '../../../../nls.js';
+-import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
++import { localize } from '../../../../nls.js';
+ import { AccessibleContentProvider, AccessibleViewProviderId, AccessibleViewType } from '../../../../platform/accessibility/browser/accessibleView.js';
+ import { AccessibleViewRegistry, IAccessibleViewImplementation } from '../../../../platform/accessibility/browser/accessibleViewRegistry.js';
+-import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
+-import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
+-import { IsDevelopmentContext } from '../../../../platform/contextkey/common/contextkeys.js';
+ import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
+-import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+-import { IProductService } from '../../../../platform/product/common/productService.js';
++import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+ import { Registry } from '../../../../platform/registry/common/platform.js';
+ import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
+ import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/editor.js';
+ import { ActiveEditorContext } from '../../../common/contextkeys.js';
+ import { EditorExtensions } from '../../../common/editor.js';
+ import { IEditorService } from '../../../services/editor/common/editorService.js';
+-import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+-import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
+ import { SurveyEditorInput } from './surveyEditorInput.js';
+ import { SurveyEditorPane } from './surveyEditorPane.js';
+-import { CopilotPMFSurvey } from './surveyQuestions.js';
+ 
+ // Register editor pane
+ Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
+@@ -35,78 +27,6 @@ Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane
+ 	[new SyncDescriptor(SurveyEditorInput)]
+ );
+ 
+-// Register test command (developer-only, visible in command palette)
+-class OpenSurveyAction extends Action2 {
+-	static readonly ID = 'workbench.action.openSurvey';
+-
+-	constructor() {
+-		super({
+-			id: OpenSurveyAction.ID,
+-			title: localize2('openSurvey', "Open Survey"),
+-			category: Categories.Developer,
+-			f1: true,
+-			precondition: IsDevelopmentContext,
+-		});
+-	}
+-
+-	override async run(accessor: ServicesAccessor): Promise<void> {
+-		const productService = accessor.get(IProductService);
+-		if (productService.quality === 'stable') {
+-			return; // Never open dev survey in stable builds
+-		}
+-		return openSurveyEditor(accessor, 'dev-command');
+-	}
+-}
+-
+-registerAction2(OpenSurveyAction);
+-
+-// Known survey source prefixes (validated for telemetry safety)
+-const KNOWN_SOURCE_PREFIXES = [
+-	'completions', 'panel.', 'inline.', 'terminal',
+-	'agent.', 'agents', 'sessions', 'nps', 'churn', 'dev-command',
+-];
+-
+-function sanitizeSurveySource(source: unknown): string {
+-	if (typeof source !== 'string') {
+-		return 'unknown';
+-	}
+-	const trimmed = source.trim().slice(0, 64);
+-	if (KNOWN_SOURCE_PREFIXES.some(prefix => trimmed === prefix || trimmed.startsWith(prefix))) {
+-		return trimmed;
+-	}
+-	return 'unknown';
+-}
+-
+-// Programmatic command for extensions to trigger the survey (e.g. from Copilot survey service)
+-CommandsRegistry.registerCommand('_workbench.action.openCopilotSurvey', (accessor: ServicesAccessor, source?: unknown) => {
+-	return openSurveyEditor(accessor, sanitizeSurveySource(source));
+-});
+-
+-function openSurveyEditor(accessor: ServicesAccessor, source?: string): Promise<void> {
+-	const instantiationService = accessor.get(IInstantiationService);
+-	const editorService = accessor.get(IEditorService);
+-	const editorGroupsService = accessor.get(IEditorGroupsService);
+-	const environmentService = accessor.get(IWorkbenchEnvironmentService);
+-	const surveySource = environmentService.isSessionsWindow ? 'agents' : source;
+-
+-	const input = instantiationService.createInstance(SurveyEditorInput, CopilotPMFSurvey, surveySource);
+-
+-	// If the same survey is already open (singleton match), update its source
+-	for (const editor of editorService.editors) {
+-		if (editor instanceof SurveyEditorInput && editor.matches(input)) {
+-			editor.updateSource(surveySource);
+-			break;
+-		}
+-	}
+-
+-	// In the sessions window, open in the main editor part (not modal)
+-	const preferredGroup = environmentService.isSessionsWindow
+-		? editorGroupsService.mainPart.activeGroup
+-		: undefined;
+-
+-	return editorService.openEditor(input, { pinned: true }, preferredGroup).then(() => undefined);
+-}
+-
+ // Accessibility help for the survey pane
+ class SurveyAccessibilityHelp implements IAccessibleViewImplementation {
+ 	readonly priority = 100;
+--- a/src/vs/workbench/contrib/surveys/browser/surveyQuestions.ts
++++ b/src/vs/workbench/contrib/surveys/browser/surveyQuestions.ts
+@@ -49,83 +49,3 @@ export interface ISurveyDefinition {
+ 	readonly description: string;
+ 	readonly questions: readonly ISurveyQuestion[];
+ }
+-
+-/**
+- * Product-Market Fit survey for GitHub Copilot.
+- * Based on the Sean Ellis "very disappointed" test.
+- */
+-export const CopilotPMFSurvey: ISurveyDefinition = {
+-	id: 'copilot-pmf',
+-	title: localize('survey.copilotPmf.title', "Help Us Improve GitHub Copilot"),
+-	description: localize('survey.copilotPmf.description', "This short survey helps us understand how well Copilot fits into your workflow."),
+-	questions: [
+-		{
+-			type: SurveyQuestionType.Segment,
+-			id: 'disappointment',
+-			required: true,
+-			telemetryKey: 'score',
+-			asMeasurement: true,
+-			label: localize('survey.copilotPmf.q1', "How disappointed would you be if you could no longer use Copilot?"),
+-			options: [
+-				{ id: 'not-at-all', label: localize('survey.copilotPmf.q1.notAtAll', "Not at all") },
+-				{ id: 'slightly', label: localize('survey.copilotPmf.q1.slightly', "Slightly") },
+-				{ id: 'somewhat', label: localize('survey.copilotPmf.q1.somewhat', "Somewhat") },
+-				{ id: 'very', label: localize('survey.copilotPmf.q1.very', "Very") },
+-				{ id: 'extremely', label: localize('survey.copilotPmf.q1.extremely', "Extremely") },
+-			],
+-		},
+-		{
+-			type: SurveyQuestionType.Radio,
+-			id: 'primary-benefit',
+-			telemetryKey: 'primaryBenefit',
+-			label: localize('survey.copilotPmf.q2', "What has Copilot helped you with most recently?"),
+-			columns: 2,
+-			shuffleOptions: true,
+-			options: [
+-				{ id: 'shipping-faster', label: localize('survey.copilotPmf.q2.shippingFaster', "Shipping changes faster") },
+-				{ id: 'getting-unstuck', label: localize('survey.copilotPmf.q2.gettingUnstuck', "Getting unstuck on bugs") },
+-				{ id: 'multi-file', label: localize('survey.copilotPmf.q2.multiFile', "Making multi-file changes") },
+-				{ id: 'automating', label: localize('survey.copilotPmf.q2.automating', "Automating repetitive work") },
+-				{ id: 'understanding', label: localize('survey.copilotPmf.q2.understanding', "Understanding the codebase") },
+-				{ id: 'planning', label: localize('survey.copilotPmf.q2.planning', "Planning an approach") },
+-				{ id: 'reviewing', label: localize('survey.copilotPmf.q2.reviewing', "Improving or reviewing code") },
+-				{ id: 'no-clear-value', label: localize('survey.copilotPmf.q2.noClearValue', "I haven't gotten clear value yet") },
+-				{ id: 'other', label: localize('survey.copilotPmf.q2.other', "None of the above") },
+-			],
+-		},
+-		{
+-			type: SurveyQuestionType.Radio,
+-			id: 'primary-friction',
+-			telemetryKey: 'primaryFriction',
+-			label: localize('survey.copilotPmf.q3', "What most gets in your way?"),
+-			columns: 2,
+-			shuffleOptions: true,
+-			options: [
+-				{ id: 'trust', label: localize('survey.copilotPmf.q3.trust', "Output is hard to trust") },
+-				{ id: 'context', label: localize('survey.copilotPmf.q3.context', "Missing repo or project context") },
+-				{ id: 'bigger-tasks', label: localize('survey.copilotPmf.q3.biggerTasks', "Struggles with bigger tasks") },
+-				{ id: 'reviewing-time', label: localize('survey.copilotPmf.q3.reviewingTime', "Too much time reviewing") },
+-				{ id: 'steering', label: localize('survey.copilotPmf.q3.steering', "Too much steering needed") },
+-				{ id: 'slow', label: localize('survey.copilotPmf.q3.slow', "Too slow / breaks flow") },
+-				{ id: 'setup', label: localize('survey.copilotPmf.q3.setup', "Setup or integrations are hard") },
+-				{ id: 'security', label: localize('survey.copilotPmf.q3.security', "Security or permissions friction") },
+-				{ id: 'cost', label: localize('survey.copilotPmf.q3.cost', "Limits, cost, or billing") },
+-				{ id: 'other', label: localize('survey.copilotPmf.q3.other', "None of the above") },
+-			],
+-		},
+-		{
+-			type: SurveyQuestionType.Segment,
+-			id: 'programming-experience',
+-			telemetryKey: 'programmingExperience',
+-			asMeasurement: true,
+-			label: localize('survey.copilotPmf.q4', "How long have you been programming?"),
+-			options: [
+-				{ id: 'less-than-3', label: localize('survey.copilotPmf.q4.lessThan3', "<3 yr") },
+-				{ id: '3-to-5', label: localize('survey.copilotPmf.q4.3to5', "3-5 yr") },
+-				{ id: '6-to-9', label: localize('survey.copilotPmf.q4.6to9', "6-9 yr") },
+-				{ id: '10-to-19', label: localize('survey.copilotPmf.q4.10to19', "10-19 yr") },
+-				{ id: '20-plus', label: localize('survey.copilotPmf.q4.20plus', "20+ yr") },
+-			],
+-		},
+-	],
+-};

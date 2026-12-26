@@ -1,0 +1,147 @@
+--- a/src/vs/platform/url/electron-main/url.ts
++++ b/src/vs/platform/url/electron-main/url.ts
+@@ -76,7 +76,7 @@ export interface IInitialProtocolUrls {
+ 	/**
+ 	 * The chat session to open in the window that opens for
+ 	 * the single entry of {@link openables}, as requested by
+-	 * the `session` or `copilotCliSession` query parameter.
++	 * the `session` query parameter.
+ 	 * Only set when exactly one openable was requested so that
+ 	 * the session never goes to an ambiguous window.
+ 	 */
+--- a/src/vs/platform/window/common/window.ts
++++ b/src/vs/platform/window/common/window.ts
+@@ -159,59 +159,34 @@ export function parseExternalAgentsWindowNewSessionLinkUri(uri: URI | string, pr
+  */
+ export const CHAT_SESSION_LINK_QUERY_PARAM = 'session';
+ 
+-/**
+- * Query parameter of a `file` or `vscode-remote` product protocol link naming a
+- * Copilot CLI session, by its CLI session id, to open in the window the link
+- * opens. The window decides which provider opens the session, so callers such
+- * as the Copilot CLI's `/code` command do not depend on a provider-specific URI.
+- */
+-export const COPILOT_CLI_SESSION_LINK_QUERY_PARAM = 'copilotCliSession';
+-
+ /**
+  * A chat session to open in the window that a product protocol link opens.
+  */
+-export type ChatSessionToOpen =
+-	| { readonly kind: 'resource'; readonly resource: string }
+-	| { readonly kind: 'copilotCli'; readonly sessionId: string };
++export type ChatSessionToOpen = { readonly kind: 'resource'; readonly resource: string };
+ 
+ /**
+- * Whether `sessionId` is a valid Copilot CLI session id. Mirrors the Copilot CLI
+- * runtime's rule (non-empty ASCII letters, digits, `_` and `-`), with an upper
+- * bound on the length.
+- */
+-export function isValidCopilotCliSessionId(sessionId: string): boolean {
+-	return /^[A-Za-z0-9_-]{1,256}$/.test(sessionId);
+-}
+-
+-/**
+- * Removes the chat session parameters from the query of a product protocol
+- * link and returns the link without them, along with the chat session to open,
++ * Removes the chat session parameter from the query of a product protocol
++ * link and returns the link without it, along with the chat session to open,
+  * if any.
+  *
+- * Both parameters are always removed, even when their values are invalid, so
+- * that they never reach the window that opens for the link. A link without
+- * either parameter is returned unchanged.
++ * The parameter is always removed, even when its value is invalid, so that it
++ * never reaches the window that opens for the link. A link without the
++ * parameter is returned unchanged.
+  */
+ export function extractChatSessionToOpen(uri: URI): { readonly uri: URI; readonly chatSessionToOpen: ChatSessionToOpen | undefined } {
+ 	const params = new URLSearchParams(uri.query);
+ 	const resource = params.get(CHAT_SESSION_LINK_QUERY_PARAM);
+-	const copilotCliSessionId = params.get(COPILOT_CLI_SESSION_LINK_QUERY_PARAM);
+-	if (resource === null && copilotCliSessionId === null) {
++	if (resource === null) {
+ 		return { uri, chatSessionToOpen: undefined };
+ 	}
+ 
+ 	params.delete(CHAT_SESSION_LINK_QUERY_PARAM);
+-	params.delete(COPILOT_CLI_SESSION_LINK_QUERY_PARAM);
+ 	const uriWithoutChatSession = uri.with({ query: params.toString() });
+ 
+ 	if (resource) {
+ 		return { uri: uriWithoutChatSession, chatSessionToOpen: { kind: 'resource', resource } };
+ 	}
+ 
+-	if (copilotCliSessionId && isValidCopilotCliSessionId(copilotCliSessionId)) {
+-		return { uri: uriWithoutChatSession, chatSessionToOpen: { kind: 'copilotCli', sessionId: copilotCliSessionId } };
+-	}
+-
+ 	return { uri: uriWithoutChatSession, chatSessionToOpen: undefined };
+ }
+ 
+@@ -228,7 +203,7 @@ export const enum AgentsWindowOpenSource {
+ 	ParallelWorkSameWindow = 'parallelWorkSameWindow',
+ 	ParallelWorkAllWindows = 'parallelWorkAllWindows',
+ 	WelcomeTryOut = 'welcomeTryOut',
+-	/** The Copilot walkthrough on the Welcome page, the Level Up with Copilot guide. */
++	/** The walkthrough on the Welcome page. */
+ 	Walkthrough = 'walkthrough',
+ 	ChatTip = 'chatTip',
+ 	CommandLine = 'commandLine',
+--- a/src/vs/platform/window/test/common/window.test.ts
++++ b/src/vs/platform/window/test/common/window.test.ts
+@@ -7,7 +7,7 @@ import assert from 'assert';
+ import { isLinux, isWeb } from '../../../../base/common/platform.js';
+ import { URI } from '../../../../base/common/uri.js';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+-import { extractChatSessionToOpen, getMacOSWindowControlsPosition, getWindowControlsStyle, isValidCopilotCliSessionId, parseExternalAgentsWindowNewSessionLinkUri, WindowControlsStyle } from '../../common/window.js';
++import { extractChatSessionToOpen, getMacOSWindowControlsPosition, getWindowControlsStyle, parseExternalAgentsWindowNewSessionLinkUri, WindowControlsStyle } from '../../common/window.js';
+ import { TestConfigurationService } from '../../../configuration/test/common/testConfigurationService.js';
+ 
+ suite('window', () => {
+@@ -110,17 +110,9 @@ suite('window', () => {
+ 		};
+ 
+ 		assert.deepStrictEqual([
+-			extract('vscode://file/c:/project?windowId=_blank&copilotCliSession=0b6f9a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b'),
+-			extract('vscode-insiders://file/home/me/project?copilotCliSession=my_session-1'),
+-			extract('vscode://vscode-remote/wsl+ubuntu/home/me/project?copilotCliSession=abc&gitRef=main'),
+-			extract('vscode://file/home/me/project?session=copilotcli%3A%2Fabc'),
+-			extract('vscode://file/home/me/project?session=copilotcli%3A%2Fabc&copilotCliSession=def'),
++			extract('vscode://file/home/me/project?session=samplecli%3A%2Fabc'),
+ 		], [
+-			{ uri: 'vscode://file/c:/project?windowId=_blank', chatSessionToOpen: { kind: 'copilotCli', sessionId: '0b6f9a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' } },
+-			{ uri: 'vscode-insiders://file/home/me/project', chatSessionToOpen: { kind: 'copilotCli', sessionId: 'my_session-1' } },
+-			{ uri: 'vscode://vscode-remote/wsl+ubuntu/home/me/project?gitRef=main', chatSessionToOpen: { kind: 'copilotCli', sessionId: 'abc' } },
+-			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: { kind: 'resource', resource: 'copilotcli:/abc' } },
+-			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: { kind: 'resource', resource: 'copilotcli:/abc' } },
++			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: { kind: 'resource', resource: 'samplecli:/abc' } },
+ 		]);
+ 	});
+ 
+@@ -131,15 +123,10 @@ suite('window', () => {
+ 		};
+ 
+ 		assert.deepStrictEqual([
+-			extract('vscode://file/home/me/project?copilotCliSession=../../etc'),
+-			extract('vscode://file/home/me/project?copilotCliSession=a%2Fb'),
+-			extract('vscode://file/home/me/project?copilotCliSession='),
+ 			extract('vscode://file/home/me/project?session='),
+ 		], [
+ 			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: undefined },
+ 			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: undefined },
+-			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: undefined },
+-			{ uri: 'vscode://file/home/me/project', chatSessionToOpen: undefined },
+ 		]);
+ 	});
+ 
+@@ -149,10 +136,4 @@ suite('window', () => {
+ 		assert.strictEqual(extractChatSessionToOpen(link).uri, link);
+ 	});
+ 
+-	test('validates Copilot CLI session ids', () => {
+-		assert.deepStrictEqual(
+-			['0b6f9a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b', 'my_session-1', '', 'a/b', 'a.b', 'a b', 'é', 'a'.repeat(256), 'a'.repeat(257)].map(isValidCopilotCliSessionId),
+-			[true, true, false, false, false, false, false, true, false],
+-		);
+-	});
+ });

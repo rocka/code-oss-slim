@@ -1,0 +1,627 @@
+--- a/src/vs/base/common/policy.ts
++++ b/src/vs/base/common/policy.ts
+@@ -4,7 +4,6 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { localize } from '../../nls.js';
+-import { IPolicyData } from './defaultAccount.js';
+ 
+ /**
+  * System-wide policy file path for Linux systems.
+@@ -18,19 +17,6 @@ export type LocalizedValue = {
+ };
+ 
+ export type PolicyValue = string | number | boolean;
+-export type ManagedSettingValue = PolicyValue;
+-export type ManagedSettingsData = Readonly<Record<string, ManagedSettingValue>>;
+-
+-export interface IManagedSettingPolicyDefinition {
+-	readonly type: 'string' | 'number' | 'boolean';
+-	/**
+-	 * Apply this key only when native MDM delivers it. Set for keys whose server and file values
+-	 * already reach their enforcement point another way, so the policy covers just the gap.
+-	 */
+-	readonly nativeMdmOnly?: boolean;
+-}
+-
+-export type IManagedSettingsPolicyDefinitions = Readonly<Record<string, IManagedSettingPolicyDefinition>>;
+ 
+ export enum PolicyCategory {
+ 	Extensions = 'Extensions',
+@@ -99,38 +85,7 @@ export interface IPolicy {
+ 		enumDescriptions?: LocalizedValue[];
+ 	};
+ 
+-	/**
+-	 * The value that an ACCOUNT-based feature will use when its corresponding policy is active.
+-	 *
+-	 * Only applicable when policy is tagged with ACCOUNT. When an account-based feature's policy is enabled,
+-	 * this value determines what value the feature receives.
+-	 *
+-	 * For example:
+-	 * - If evaluated value is `true`,  the feature's setting is locked to `true` WHEN the policy is in effect.
+-	 * - If evaluated value is `foo`, the feature's setting is locked to 'foo'  WHEN the policy is in effect.
+-	 *
+-	 * If `undefined`, the feature's setting is not locked and can be overridden by other means.
+-	 */
+-	readonly value?: (policyData: IPolicyData) => string | number | boolean | undefined;
+ 
+-	/**
+-	 * Declares Copilot managed-settings keys this policy's value callback reads.
+-	 * Keys are dot-separated managed-settings paths, for example
+-	 * `permissions.disableBypassPermissionsMode`.
+-	 */
+-	readonly managedSettings?: IManagedSettingsPolicyDefinitions;
+-
+-	/**
+-	 * The most-restrictive value that should be applied when the user is subject to the
+-	 * "Require Approved Account" gate but the gate is not yet satisfied (i.e. no approved
+-	 * GitHub account is signed in or the account-side policy data has not yet resolved).
+-	 *
+-	 * If omitted, the gate falls back to a type-driven safe default
+-	 * (`false` for boolean, `0` for number, `''` for string).
+-	 *
+-	 * Only consulted while the gate is active and unsatisfied; ignored otherwise.
+-	 */
+-	readonly restrictedValue?: string | number | boolean;
+ }
+ 
+ /**
+--- a/src/vs/base/common/product.ts
++++ b/src/vs/base/common/product.ts
+@@ -48,8 +48,8 @@ export interface IChatSessionRecommendation {
+ 
+ /**
+  * Another AI agent that runs in the terminal. When its output reports that its
+- * usage limit was reached or is close, paid Copilot users who hardly use Copilot
+- * are offered to continue with Copilot.
++ * usage limit was reached or is close, the user is offered to continue with
++ * another agent.
+  */
+ export interface IChatPlanAwarenessTerminalAgent {
+ 	/** The name of the agent that the user sees. */
+@@ -58,7 +58,7 @@ export interface IChatPlanAwarenessTerminalAgent {
+ 	readonly commands: readonly string[];
+ 	/** Arguments that the agent takes a prompt after, for example `-p`. A quoted first argument is always taken as a prompt. */
+ 	readonly promptArguments?: readonly string[];
+-	/** The family of the Copilot model to continue with, for example `Claude` or `GPT`. */
++	/** The family of the model to continue with, for example `Claude` or `GPT`. */
+ 	readonly modelFamily?: string;
+ 	/** Regular expressions that match output reporting that the usage limit was reached. They match the output in lowercase and without whitespace. */
+ 	readonly limitReachedOutput: readonly string[];
+@@ -84,42 +84,6 @@ export type ExtensionVirtualWorkspaceSupport = {
+ 	readonly override?: boolean;
+ };
+ 
+-/**
+- * Per-SDK configuration for downloading an agent SDK on demand. The
+- * runtime substitutes `{sdkTarget}` in `urlTemplate` against the host's
+- * `(platform, arch, libc)` triple via `resolveSdkTarget()` in the agent
+- * SDK downloader.
+- *
+- * `urlTemplate` uses `format2()`-style named placeholders. Today only
+- * `{sdkTarget}` is recognised; the build emits e.g.
+- * `https://main.vscode-cdn.net/agent-sdk/claude/0.3.168/{sdkTarget}.tgz`
+- * and the runtime substitutes `darwin-arm64`, `linux-x64-musl`, etc.
+- *
+- * See `src/vs/platform/agentHost/node/claude/roadmap.md` Phase 15 for
+- * the rationale (macOS Universal compatibility, trust model).
+- */
+-export interface IAgentSdkProductConfig {
+-	readonly version: string;
+-	readonly urlTemplate: string;
+-	/** SHA-256 of each target's CDN tarball, checked before extraction. */
+-	readonly integrityByTarget: Readonly<Record<string, string>>;
+-}
+-
+-/**
+- * Configuration for downloading the on-device dictation native runtime (the
+- * Foundry Local addon + core libraries) on demand. Produced per platform build
+- * and stamped by `build/dictation-runtime/produce.ts`; consumed by
+- * `foundryLocalRuntime.ts`, which substitutes `{target}` in `urlTemplate`
+- * against the host's `<platform>-<arch>` key. Absent in local dev builds, in
+- * which case the runtime falls back to the SDK's own `node_modules` payload.
+- */
+-export interface IDictationRuntimeProductConfig {
+-	readonly version: string;
+-	readonly urlTemplate: string;
+-	/** SHA-256 of each target's CDN tarball, checked before extraction. */
+-	readonly integrityByTarget: Readonly<Record<string, string>>;
+-}
+-
+ export interface IProductConfiguration {
+ 	readonly version: string;
+ 	readonly date?: string;
+@@ -178,25 +142,6 @@ export interface IProductConfiguration {
+ 		readonly accessScopes?: string[];
+ 	};
+ 
+-	readonly agentSdks?: { readonly [packageId: string]: IAgentSdkProductConfig };
+-
+-	readonly copilotVersions?: {
+-		readonly runtime: string;
+-		readonly sdk: string;
+-	};
+-
+-	readonly dictationRuntime?: IDictationRuntimeProductConfig;
+-
+-	readonly mcpGallery?: {
+-		readonly serviceUrl: string;
+-		readonly itemWebUrl: string;
+-		readonly publisherUrl: string;
+-		readonly supportUrl: string;
+-		readonly privacyPolicyUrl: string;
+-		readonly termsOfServiceUrl: string;
+-		readonly reportUrl: string;
+-	};
+-
+ 	readonly extensionPublisherOrgs?: readonly string[];
+ 	readonly trustedExtensionPublishers?: readonly string[];
+ 
+@@ -303,7 +248,6 @@ export interface IProductConfiguration {
+ 	readonly commonlyUsedSettings?: string[];
+ 	readonly aiGeneratedWorkspaceTrust?: IAiGeneratedWorkspaceTrust;
+ 
+-	readonly defaultChatAgent: IDefaultChatAgent;
+ 	readonly chatParticipantRegistry?: string;
+ 	readonly chatSessionRecommendations?: IChatSessionRecommendation[];
+ 	readonly chatPlanAwarenessTerminalAgents?: readonly IChatPlanAwarenessTerminalAgent[];
+@@ -453,52 +397,3 @@ export interface IAiGeneratedWorkspaceTrust {
+ 	readonly startupTrustRequestLearnMore: string;
+ }
+ 
+-export interface IDefaultChatAgent {
+-	readonly extensionId: string;
+-	readonly chatExtensionId: string;
+-
+-	readonly chatExtensionOutputId: string;
+-	readonly chatExtensionOutputExtensionStateCommand: string;
+-
+-	readonly documentationUrl: string;
+-	readonly skusDocumentationUrl: string;
+-	readonly optimizeUsageDocumentationUrl: string;
+-	readonly publicCodeMatchesUrl: string;
+-	readonly managePlanUrl: string;
+-	readonly upgradePlanUrl: string;
+-	readonly signUpUrl: string;
+-	readonly termsStatementUrl: string;
+-	readonly privacyStatementUrl: string;
+-
+-	readonly provider: {
+-		default: { id: string; name: string };
+-		enterprise: { id: string; name: string };
+-		google: { id: string; name: string };
+-		apple: { id: string; name: string };
+-		microsoft: { id: string; name: string };
+-	};
+-
+-	readonly providerExtensionId: string;
+-	readonly providerUriSetting: string;
+-	readonly providerScopes: string[][];
+-
+-	readonly entitlementUrl: string;
+-	readonly entitlementSignupLimitedUrl: string;
+-	readonly tokenEntitlementUrl: string;
+-	readonly mcpRegistryDataUrl: string;
+-	readonly mcpConnectorsUrl?: string;
+-	readonly managedSettingsUrl: string;
+-
+-	readonly chatQuotaExceededContext: string;
+-	readonly completionsQuotaExceededContext: string;
+-
+-	readonly walkthroughCommand: string;
+-	readonly completionsMenuCommand: string;
+-	readonly chatRefreshTokenCommand: string;
+-	readonly generateCommitMessageCommand: string;
+-	readonly resolveMergeConflictsCommand: string;
+-
+-	readonly completionsAdvancedSetting: string;
+-	readonly completionsEnablementSetting: string;
+-	readonly nextEditSuggestionsSetting: string;
+-}
+--- a/src/vs/code/electron-main/main.ts
++++ b/src/vs/code/electron-main/main.ts
+@@ -66,9 +66,6 @@ import { IPolicyService, NullPolicyService } from '../../platform/policy/common/
+ import { NativePolicyService } from '../../platform/policy/node/nativePolicyService.js';
+ import { FilePolicyService } from '../../platform/policy/common/filePolicyService.js';
+ import { MultiplexPolicyService } from '../../platform/policy/common/multiplexPolicyService.js';
+-import { GITHUB_COPILOT_MACOS_BUNDLE_ID, GITHUB_COPILOT_WIN32_POLICY_NAME, GITHUB_COPILOT_WIN32_REGISTRY_PATH, INativeManagedSettingsService, IFileManagedSettingsService, MANAGED_SETTINGS_FILE_NAME, MANAGED_SETTINGS_LINUX_FILE_PATH, MANAGED_SETTINGS_MACOS_FILE_PATH, MANAGED_SETTINGS_WINDOWS_DIR, NullNativeManagedSettingsService, NullFileManagedSettingsService } from '../../platform/policy/common/copilotManagedSettings.js';
+-import { FileManagedSettingsService } from '../../platform/policy/common/fileManagedSettingsService.js';
+-import { NativeManagedSettingsService } from '../../platform/policy/node/nativeManagedSettingsService.js';
+ import { DisposableStore } from '../../base/common/lifecycle.js';
+ import { IUriIdentityService } from '../../platform/uriIdentity/common/uriIdentity.js';
+ import { UriIdentityService } from '../../platform/uriIdentity/common/uriIdentityService.js';
+@@ -231,37 +228,6 @@ class CodeMain {
+ 			policyServices.push(disposables.add(new FilePolicyService(environmentMainService.policyFile, fileService, logService)));
+ 		}
+ 
+-		let nativeManagedSettingsService: NativeManagedSettingsService | undefined;
+-		if (isWindows) {
+-			nativeManagedSettingsService = disposables.add(new NativeManagedSettingsService(logService, GITHUB_COPILOT_WIN32_POLICY_NAME, { registryPath: GITHUB_COPILOT_WIN32_REGISTRY_PATH }));
+-		} else if (isMacintosh) {
+-			nativeManagedSettingsService = disposables.add(new NativeManagedSettingsService(logService, GITHUB_COPILOT_MACOS_BUNDLE_ID));
+-		}
+-		if (nativeManagedSettingsService) {
+-			services.set(INativeManagedSettingsService, nativeManagedSettingsService);
+-		} else {
+-			services.set(INativeManagedSettingsService, new NullNativeManagedSettingsService());
+-		}
+-
+-		// File-based managed settings
+-		let fileManagedSettingsPath: string | undefined;
+-		if (isWindows) {
+-			const programFiles = process.env['ProgramFiles'];
+-			if (programFiles) {
+-				fileManagedSettingsPath = join(programFiles, MANAGED_SETTINGS_WINDOWS_DIR, MANAGED_SETTINGS_FILE_NAME);
+-			}
+-		} else if (isMacintosh) {
+-			fileManagedSettingsPath = MANAGED_SETTINGS_MACOS_FILE_PATH;
+-		} else if (isLinux) {
+-			fileManagedSettingsPath = MANAGED_SETTINGS_LINUX_FILE_PATH;
+-		}
+-		if (fileManagedSettingsPath) {
+-			const fileManagedSettingsService = disposables.add(new FileManagedSettingsService(URI.file(fileManagedSettingsPath), fileService, logService));
+-			services.set(IFileManagedSettingsService, fileManagedSettingsService);
+-		} else {
+-			services.set(IFileManagedSettingsService, new NullFileManagedSettingsService());
+-		}
+-
+ 		if (policyServices.length > 1) {
+ 			policyService = disposables.add(new MultiplexPolicyService(policyServices, logService));
+ 		} else if (policyServices.length === 1) {
+--- a/src/vs/editor/contrib/inlineCompletions/test/browser/utils.ts
++++ b/src/vs/editor/contrib/inlineCompletions/test/browser/utils.ts
+@@ -14,7 +14,6 @@ import { buildHistoryFromTasks, renderSwimlanes } from '../../../../../base/test
+ import { runWithFakedTimers } from '../../../../../base/test/common/timeTravelScheduler.js';
+ import { createTraceLogger, ITraceLogEntry, ITraceLogger } from '../../../../../base/test/common/virtualScheduling/index.js';
+ import { IAccessibilitySignalService } from '../../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
+-import { IDefaultAccountService, MANAGED_SETTINGS_FRESHNESS_NOT_REQUIRED } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
+ import { ServiceCollection } from '../../../../../platform/instantiation/common/serviceCollection.js';
+ import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
+@@ -287,31 +286,6 @@ export async function withAsyncTestCodeEditorAndInlineCompletionsModel<T>(
+ 					_serviceBrand: undefined,
+ 				});
+ 				options.serviceCollection.set(ITextModelService, new SyncDescriptor(MockTextModelService));
+-				options.serviceCollection.set(IDefaultAccountService, {
+-					_serviceBrand: undefined,
+-					onDidChangeDefaultAccount: Event.None,
+-					onDidChangePolicyData: Event.None,
+-					policyData: null,
+-					currentDefaultAccount: null,
+-					copilotTokenInfo: null,
+-					onDidChangeCopilotTokenInfo: Event.None,
+-					managedSettingsFetchStatus: null,
+-					managedSettingsFetchedAt: null,
+-					managedSettingsRawResponse: null,
+-					managedSettingsCompatibilityError: null,
+-					onDidChangeManagedSettingsCompatibilityError: Event.None,
+-					managedSettingsFreshness: MANAGED_SETTINGS_FRESHNESS_NOT_REQUIRED,
+-					onDidChangeManagedSettingsFreshness: Event.None,
+-					getDefaultAccount: async () => null,
+-					setDefaultAccountProvider: () => { },
+-					getDefaultAccountAuthenticationProvider: () => { return { id: 'mockProvider', name: 'Mock Provider', enterprise: false }; },
+-					resolveGitHubUrl: (path: string) => `https://github.com/${path}`,
+-					refresh: async () => { return null; },
+-					signIn: async () => { return null; },
+-					signOut: async () => { },
+-					rememberMicrosoftAccount: async () => { },
+-					forgetMicrosoftAccount: async () => { },
+-				});
+ 				options.serviceCollection.set(IRenameSymbolTrackerService, new NullRenameSymbolTrackerService());
+ 
+ 				const d = languageFeaturesService.inlineCompletionsProvider.register({ pattern: '**' }, options.provider);
+--- a/src/vs/editor/standalone/browser/standaloneServices.ts
++++ b/src/vs/editor/standalone/browser/standaloneServices.ts
+@@ -16,7 +16,6 @@ import * as dom from '../../../base/browser/dom.js';
+ import { StandardKeyboardEvent } from '../../../base/browser/keyboardEvent.js';
+ import { renderAsPlaintext } from '../../../base/browser/markdownRenderer.js';
+ import { mainWindow } from '../../../base/browser/window.js';
+-import { IDefaultAccount, IDefaultAccountAuthenticationProvider, IPolicyData } from '../../../base/common/defaultAccount.js';
+ import { onUnexpectedError } from '../../../base/common/errors.js';
+ import { Emitter, Event, IValueWithChangeEvent, ValueWithChangeEvent } from '../../../base/common/event.js';
+ import { IMarkdownString } from '../../../base/common/htmlContent.js';
+@@ -45,7 +44,6 @@ import { ContextMenuService } from '../../../platform/contextview/browser/contex
+ import { IContextMenuService, IContextViewDelegate, IContextViewService, IOpenContextView } from '../../../platform/contextview/browser/contextView.js';
+ import { ContextViewService } from '../../../platform/contextview/browser/contextViewService.js';
+ import { IDataChannelService, NullDataChannelService } from '../../../platform/dataChannel/common/dataChannel.js';
+-import { IDefaultAccountService, MANAGED_SETTINGS_FRESHNESS_NOT_REQUIRED } from '../../../platform/defaultAccount/common/defaultAccount.js';
+ import { IConfirmation, IConfirmationResult, IDialogService, IInputResult, IPrompt, IPromptBaseButton, IPromptResult, IPromptResultWithCancel, IPromptWithCustomCancel, IPromptWithDefaultCancel } from '../../../platform/dialogs/common/dialogs.js';
+ import { ExtensionKind, IEnvironmentService, IExtensionHostDebugParams } from '../../../platform/environment/common/environment.js';
+ import { SyncDescriptor } from '../../../platform/instantiation/common/descriptors.js';
+@@ -1080,60 +1078,6 @@ class StandaloneAccessbilitySignalService implements IAccessibilitySignalService
+ 	}
+ }
+ 
+-class StandaloneDefaultAccountService implements IDefaultAccountService {
+-	declare readonly _serviceBrand: undefined;
+-
+-	readonly onDidChangeDefaultAccount: Event<IDefaultAccount | null> = Event.None;
+-	readonly onDidChangePolicyData: Event<IPolicyData | null> = Event.None;
+-	readonly policyData: IPolicyData | null = null;
+-	readonly currentDefaultAccount: IDefaultAccount | null = null;
+-	readonly copilotTokenInfo = null;
+-	readonly onDidChangeCopilotTokenInfo: Event<null> = Event.None;
+-	readonly managedSettingsFetchStatus: null = null;
+-	readonly managedSettingsFetchedAt: null = null;
+-	readonly managedSettingsRawResponse: unknown = null;
+-	readonly managedSettingsCompatibilityError = null;
+-	readonly onDidChangeManagedSettingsCompatibilityError = Event.None;
+-	readonly managedSettingsFreshness = MANAGED_SETTINGS_FRESHNESS_NOT_REQUIRED;
+-	readonly onDidChangeManagedSettingsFreshness = Event.None;
+-
+-	async getDefaultAccount(): Promise<IDefaultAccount | null> {
+-		return null;
+-	}
+-
+-	setDefaultAccountProvider(): void {
+-		// no-op
+-	}
+-
+-	async refresh(): Promise<IDefaultAccount | null> {
+-		return null;
+-	}
+-
+-	getDefaultAccountAuthenticationProvider(): IDefaultAccountAuthenticationProvider {
+-		return { id: 'default', name: 'Default', enterprise: false };
+-	}
+-
+-	resolveGitHubUrl(path: string): string {
+-		return `https://github.com/${path}`;
+-	}
+-
+-	async signIn(): Promise<IDefaultAccount | null> {
+-		return null;
+-	}
+-
+-	async signOut(): Promise<void> {
+-		// no-op
+-	}
+-
+-	async rememberMicrosoftAccount(): Promise<void> {
+-		// no-op
+-	}
+-
+-	async forgetMicrosoftAccount(): Promise<void> {
+-		// no-op
+-	}
+-}
+-
+ export interface IEditorOverrideServices {
+ 	[index: string]: unknown;
+ }
+@@ -1176,7 +1120,6 @@ registerSingleton(IAccessibilitySignalService, StandaloneAccessbilitySignalServi
+ registerSingleton(ITreeSitterLibraryService, StandaloneTreeSitterLibraryService, InstantiationType.Eager);
+ registerSingleton(ILoggerService, NullLoggerService, InstantiationType.Eager);
+ registerSingleton(IDataChannelService, NullDataChannelService, InstantiationType.Eager);
+-registerSingleton(IDefaultAccountService, StandaloneDefaultAccountService, InstantiationType.Eager);
+ registerSingleton(IRenameSymbolTrackerService, NullRenameSymbolTrackerService, InstantiationType.Eager);
+ registerSingleton(IUserInteractionService, UserInteractionService, InstantiationType.Eager);
+ 
+--- a/src/vs/platform/configuration/common/configurations.ts
++++ b/src/vs/platform/configuration/common/configurations.ts
+@@ -211,7 +211,7 @@ export class PolicyConfiguration extends Disposable implements IPolicyConfigurat
+ 	}
+ 
+ 	private isSamePolicyDefinition(a: PolicyDefinition | undefined, b: PolicyDefinition): boolean {
+-		return !!a && a.type === b.type && a.value === b.value && a.managedSettings === b.managedSettings && a.restrictedValue === b.restrictedValue;
++		return !!a && a.type === b.type;
+ 	}
+ 
+ 	/** Resolve the authoritative definition: owner wins; references provide a bare type fallback. */
+@@ -224,8 +224,7 @@ export class PolicyConfiguration extends Disposable implements IPolicyConfigurat
+ 			const config = configurationProperties[ownerKey] ?? excludedConfigurationProperties[ownerKey];
+ 			if (config?.policy) {
+ 				const type = this.toPolicyDefinitionType(config.type, policyName);
+-				const { value, managedSettings, restrictedValue } = config.policy;
+-				return type ? { type, value, managedSettings, restrictedValue } : undefined;
++				return type ? { type } : undefined;
+ 			}
+ 		}
+ 
+--- a/src/vs/platform/configuration/test/common/policyConfiguration.test.ts
++++ b/src/vs/platform/configuration/test/common/policyConfiguration.test.ts
+@@ -136,7 +136,6 @@ suite('PolicyConfiguration', () => {
+ 					name: 'PolicyShared',
+ 					category: PolicyCategory.Extensions,
+ 					minimumVersion: '1.0.0',
+-					restrictedValue: true,
+ 					localization: { description: { key: 'shared.owner', value: '' }, }
+ 				}
+ 			},
+@@ -413,11 +412,9 @@ suite('PolicyConfiguration', () => {
+ 
+ 		await testObject.initialize();
+ 
+-		// The owner declares restrictedValue; the reference is a pure pointer. The registered
+-		// definition must be the owner's.
++		// The reference is a pure pointer. The registered definition must be the owner's.
+ 		const definition = policyService.policyDefinitions['PolicyShared'];
+ 		assert.strictEqual(definition?.type, 'boolean');
+-		assert.strictEqual(definition?.restrictedValue, true);
+ 	});
+ 
+ 	test('change: a late-registering owner supersedes an earlier reference definition', async () => {
+@@ -426,9 +423,7 @@ suite('PolicyConfiguration', () => {
+ 		await fileService.writeFile(policyFile, VSBuffer.fromString(JSON.stringify({ 'PolicyOrphanReference': false })));
+ 		await testObject.initialize();
+ 
+-		// The synthesized reference definition carries no restrictedValue.
+ 		assert.strictEqual(testObject.configurationModel.getValue('policy.orphanReferenceSetting'), false);
+-		assert.strictEqual(policyService.policyDefinitions['PolicyOrphanReference']?.restrictedValue, undefined);
+ 
+ 		const ownerNode: IConfigurationNode = {
+ 			'id': '_test_late_owner',
+@@ -441,8 +436,7 @@ suite('PolicyConfiguration', () => {
+ 						name: 'PolicyOrphanReference',
+ 						category: PolicyCategory.Extensions,
+ 						minimumVersion: '1.0.0',
+-						restrictedValue: true,
+-						localization: { description: { key: 'late.owner', value: '' }, }
++							localization: { description: { key: 'late.owner', value: '' }, }
+ 					}
+ 				}
+ 			}
+@@ -453,9 +447,8 @@ suite('PolicyConfiguration', () => {
+ 		Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfiguration(ownerNode);
+ 		await promise;
+ 
+-		// The owner's definition (with restrictedValue) must now supersede the reference's, and
++		// The owner's definition must now supersede the reference's, and
+ 		// both settings remain gated by the same policy value.
+-		assert.strictEqual(policyService.policyDefinitions['PolicyOrphanReference']?.restrictedValue, true);
+ 		assert.strictEqual(testObject.configurationModel.getValue('policy.lateOwner'), false);
+ 		assert.strictEqual(testObject.configurationModel.getValue('policy.orphanReferenceSetting'), false);
+ 	});
+@@ -475,8 +468,7 @@ suite('PolicyConfiguration', () => {
+ 						name: 'PolicyOrphanReference',
+ 						category: PolicyCategory.Extensions,
+ 						minimumVersion: '1.0.0',
+-						restrictedValue: true,
+-						localization: { description: { key: 'removable.owner', value: '' }, }
++							localization: { description: { key: 'removable.owner', value: '' }, }
+ 					}
+ 				}
+ 			}
+@@ -486,14 +478,10 @@ suite('PolicyConfiguration', () => {
+ 		let promise = Event.toPromise(testObject.onDidChangeConfiguration);
+ 		registry.registerConfiguration(ownerNode);
+ 		await promise;
+-		assert.strictEqual(policyService.policyDefinitions['PolicyOrphanReference']?.restrictedValue, true);
+-
+-		// Removing the owner must re-resolve the policy and fall back to the surviving reference,
+-		// so the owner-only restrictedValue no longer applies.
++		// Removing the owner must re-resolve the policy and fall back to the surviving reference.
+ 		promise = Event.toPromise(testObject.onDidChangeConfiguration);
+ 		registry.deregisterConfigurations([ownerNode]);
+ 		await promise;
+-		assert.strictEqual(policyService.policyDefinitions['PolicyOrphanReference']?.restrictedValue, undefined);
+ 		assert.strictEqual(testObject.configurationModel.getValue('policy.orphanReferenceSetting'), false);
+ 	});
+ 
+--- a/src/vs/platform/policy/common/policy.ts
++++ b/src/vs/platform/policy/common/policy.ts
+@@ -4,51 +4,24 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { IStringDictionary } from '../../../base/common/collections.js';
+-import { IPolicyData } from '../../../base/common/defaultAccount.js';
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Iterable } from '../../../base/common/iterator.js';
+ import { Disposable } from '../../../base/common/lifecycle.js';
+-import { IManagedSettingsPolicyDefinitions, PolicyName } from '../../../base/common/policy.js';
++import { PolicyName } from '../../../base/common/policy.js';
+ import { createDecorator } from '../../instantiation/common/instantiation.js';
+ 
+ export type PolicyValue = string | number | boolean;
+ /** The source family that produced an effective policy value. */
+ export const enum PolicyValueSource {
+ 	Device = 'device',
+-	NativeMdm = 'nativeMdm',
+-	ServerManagedSettings = 'serverManagedSettings',
+-	FileManagedSettings = 'fileManagedSettings',
+-	MixedManagedSettings = 'mixedManagedSettings',
+-	Account = 'account',
+-	AccountGate = 'accountGate',
+ }
+ export type PolicyDefinition = {
+ 	type: 'string' | 'number' | 'boolean';
+-	/** Must be pure and deterministic because source attribution can evaluate it more than once. */
+-	value?: (policyData: IPolicyData) => string | number | boolean | undefined;
+-	managedSettings?: IManagedSettingsPolicyDefinitions;
+-	restrictedValue?: PolicyValue;
+ };
+ 
+-/** Returns a structured-clone-safe copy of `definition`, dropping the non-cloneable `value` callback. */
++/** Returns a structured-clone-safe copy of `definition`. */
+ export function toSerializablePolicyDefinition(definition: PolicyDefinition): PolicyDefinition {
+-	return { type: definition.type, managedSettings: definition.managedSettings, restrictedValue: definition.restrictedValue };
+-}
+-
+-/**
+- * Returns the value to apply for `definition` when the account-policy gate is active
+- * but not satisfied. Uses `definition.restrictedValue` when specified, otherwise falls
+- * back to a type-driven safe default.
+- */
+-export function getRestrictedPolicyValue(definition: PolicyDefinition): PolicyValue {
+-	if (definition.restrictedValue !== undefined) {
+-		return definition.restrictedValue;
+-	}
+-	switch (definition.type) {
+-		case 'boolean': return false;
+-		case 'number': return 0;
+-		case 'string': return '';
+-	}
++	return { type: definition.type };
+ }
+ 
+ export const IPolicyService = createDecorator<IPolicyService>('policy');
+--- a/src/vs/platform/policy/test/common/policy.test.ts
++++ b/src/vs/platform/policy/test/common/policy.test.ts
+@@ -23,62 +23,22 @@ suite('AbstractPolicyService', () => {
+ 
+ 	ensureNoDisposablesAreLeakedInTestSuite();
+ 
+-	test('serialize() omits the non-cloneable value callback so policiesData can be sent over IPC', async () => {
++	test('serialize() produces structured-clone-safe policy data for IPC', async () => {
+ 		const service = new TestPolicyService();
+ 
+ 		await service.updatePolicyDefinitions({
+-			'WithCallback': {
+-				type: 'boolean',
+-				value: (policyData) => policyData.chat_preview_features_enabled === false ? false : undefined,
+-				restrictedValue: false,
+-			},
+-			'PlainDefinition': {
+-				type: 'string',
+-			}
++			'WithValue': { type: 'boolean' },
++			'PlainDefinition': { type: 'string' }
+ 		});
+ 
+ 		const serialized = service.serialize();
+ 
+-		// The callback must not survive serialization...
+-		assert.strictEqual(typeof serialized['WithCallback'].definition.value, 'undefined');
+-		// ...while the structured-clone-safe metadata is preserved.
+-		assert.strictEqual(serialized['WithCallback'].definition.type, 'boolean');
+-		assert.strictEqual(serialized['WithCallback'].definition.restrictedValue, false);
++		assert.strictEqual(serialized['WithValue'].definition.type, 'boolean');
+ 		assert.strictEqual(serialized['PlainDefinition'].definition.type, 'string');
+ 
+-		// The whole payload must be structured-clone-safe (this is how it is delivered to the
+-		// renderer as part of the window configuration's policiesData).
+ 		assert.doesNotThrow(() => structuredClone(serialized));
+ 
+ 		service.dispose();
+ 	});
+ 
+-	test('tracks value and source changes together', () => {
+-		const service = new TestPolicyService();
+-		const states: { changed: boolean; value: PolicyValue | undefined; source: PolicyValueSource | undefined }[] = [];
+-		const update = (value: PolicyValue | undefined, source: PolicyValueSource | undefined) => {
+-			const changed = service.update('Policy', value, source);
+-			states.push({
+-				changed,
+-				value: service.getPolicyValue('Policy'),
+-				source: service.getPolicyValueSource('Policy'),
+-			});
+-		};
+-
+-		update(false, undefined);
+-		update(false, PolicyValueSource.Account);
+-		update(false, PolicyValueSource.AccountGate);
+-		update(false, PolicyValueSource.AccountGate);
+-		update(undefined, undefined);
+-
+-		assert.deepStrictEqual(states, [
+-			{ changed: true, value: false, source: PolicyValueSource.Device },
+-			{ changed: true, value: false, source: PolicyValueSource.Account },
+-			{ changed: true, value: false, source: PolicyValueSource.AccountGate },
+-			{ changed: false, value: false, source: PolicyValueSource.AccountGate },
+-			{ changed: true, value: undefined, source: undefined },
+-		]);
+-
+-		service.dispose();
+-	});
+ });

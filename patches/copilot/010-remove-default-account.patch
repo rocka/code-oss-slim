@@ -1,0 +1,493 @@
+--- a/src/vs/editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.ts
++++ b/src/vs/editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.ts
+@@ -36,7 +36,6 @@ import { autorun } from '../../../../../base/common/observable.js';
+ import { setUnexpectedErrorHandler } from '../../../../../base/common/errors.js';
+ import { IAccessibilitySignalService } from '../../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+-import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { ModifierKeyEmitter } from '../../../../../base/browser/dom.js';
+ import { InlineSuggestionsView } from '../../browser/view/inlineSuggestionsView.js';
+ 
+@@ -198,11 +197,6 @@ async function withAsyncTestCodeEditorAndInlineCompletionsModel(
+ 					playSignal: async () => { },
+ 					isSoundEnabled(signal: unknown) { return false; },
+ 				} as any],
+-				[IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
+-					override onDidChangeDefaultAccount = Event.None;
+-					override getDefaultAccount = async () => null;
+-					override setDefaultAccountProvider = () => { };
+-				}],
+ 			);
+ 
+ 			if (options.provider || options.inlineProvider) {
+--- a/src/vs/editor/contrib/suggest/test/browser/suggestModel.test.ts
++++ b/src/vs/editor/contrib/suggest/test/browser/suggestModel.test.ts
+@@ -13,7 +13,6 @@ import { runWithFakedTimers } from '../../../../../base/test/common/timeTravelSc
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+ import { IAccessibilitySignalService } from '../../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
+ import { IMenu, IMenuService } from '../../../../../platform/actions/common/actions.js';
+-import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { IEnvironmentService } from '../../../../../platform/environment/common/environment.js';
+ import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+ import { ServiceCollection } from '../../../../../platform/instantiation/common/serviceCollection.js';
+@@ -1571,11 +1570,6 @@ suite('SuggestModel - offWhenInlineCompletions with InlineCompletionsController'
+ 						override async playSignal() { }
+ 						override isSoundEnabled() { return false; }
+ 					}],
+-					[IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
+-						override onDidChangeDefaultAccount = Event.None;
+-						override getDefaultAccount = async () => null;
+-						override setDefaultAccountProvider = () => { };
+-					}],
+ 				);
+ 
+ 				await withAsyncTestCodeEditor(text, { serviceCollection }, async (editor, _editorViewModel, instantiationService) => {
+--- a/src/vs/platform/extensionManagement/common/extensionGalleryManifest.ts
++++ b/src/vs/platform/extensionManagement/common/extensionGalleryManifest.ts
+@@ -100,4 +100,3 @@ export function getExtensionGalleryManifestResourceUri(manifest: IExtensionGalle
+ 
+ export const ExtensionGalleryServiceUrlConfigKey = 'extensions.gallery.serviceUrl';
+ 
+-export const ExtensionGalleryAuthProviderConfigKey = 'extensions.gallery.authProvider';
+--- a/src/vs/workbench/contrib/authentication/browser/actions/signOutOfAccountAction.ts
++++ b/src/vs/workbench/contrib/authentication/browser/actions/signOutOfAccountAction.ts
+@@ -6,7 +6,6 @@
+ import Severity from '../../../../../base/common/severity.js';
+ import { localize } from '../../../../../nls.js';
+ import { Action2 } from '../../../../../platform/actions/common/actions.js';
+-import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+ import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
+ import { IAuthenticationAccessService } from '../../../../services/authentication/browser/authenticationAccessService.js';
+@@ -26,7 +25,6 @@ export class SignOutOfAccountAction extends Action2 {
+ 		const authenticationService = accessor.get(IAuthenticationService);
+ 		const authenticationUsageService = accessor.get(IAuthenticationUsageService);
+ 		const authenticationAccessService = accessor.get(IAuthenticationAccessService);
+-		const defaultAccountService = accessor.get(IDefaultAccountService);
+ 		const dialogService = accessor.get(IDialogService);
+ 
+ 		if (!providerId || !accountLabel) {
+@@ -47,11 +45,6 @@ export class SignOutOfAccountAction extends Action2 {
+ 		});
+ 
+ 		if (confirmed) {
+-			const defaultAccount = defaultAccountService.currentDefaultAccount;
+-			if (defaultAccount?.authenticationProvider.id === providerId && defaultAccount.accountName === accountLabel) {
+-				await defaultAccountService.signOut();
+-				return;
+-			}
+ 			const removeSessionPromises = sessions.map(session => authenticationService.removeSession(providerId, session.id));
+ 			await Promise.all(removeSessionPromises);
+ 			authenticationUsageService.removeAccountUsage(providerId, accountLabel);
+--- a/src/vs/workbench/contrib/authentication/test/browser/signOutOfAccountAction.test.ts
++++ b/src/vs/workbench/contrib/authentication/test/browser/signOutOfAccountAction.test.ts
+@@ -4,9 +4,7 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import assert from 'assert';
+-import { IDefaultAccount } from '../../../../../base/common/defaultAccount.js';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+-import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+ import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
+ import { IAuthenticationAccessService } from '../../../../services/authentication/browser/authenticationAccessService.js';
+@@ -17,8 +15,6 @@ import { SignOutOfAccountAction } from '../../browser/actions/signOutOfAccountAc
+ suite('SignOutOfAccountAction', () => {
+ 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
+ 
+-	const defaultAccount: IDefaultAccount = { authenticationProvider: { id: 'microsoft', name: 'Microsoft', enterprise: false }, accountName: 'alice', sessionId: 'microsoft-alice', enterprise: false };
+-
+ 	async function signOutOf(providerId: string, accountLabel: string): Promise<string[]> {
+ 		const steps: string[] = [];
+ 		const instantiationService = disposables.add(new TestInstantiationService());
+@@ -29,20 +25,19 @@ suite('SignOutOfAccountAction', () => {
+ 		instantiationService.stub(IAuthenticationUsageService, { readAccountUsages: () => [], removeAccountUsage: (id: string, label: string) => { steps.push(`usage ${id} ${label}`); } });
+ 		instantiationService.stub(IAuthenticationAccessService, { removeAllowedExtensions: (id: string, label: string) => { steps.push(`access ${id} ${label}`); } });
+ 		instantiationService.stub(IDialogService, { confirm: async () => ({ confirmed: true }) });
+-		instantiationService.stub(IDefaultAccountService, { currentDefaultAccount: defaultAccount, signOut: async () => { steps.push('default account signed out'); } });
+ 		await instantiationService.invokeFunction(accessor => new SignOutOfAccountAction().run(accessor, { providerId, accountLabel }));
+ 		return steps;
+ 	}
+ 
+-	test('the default account is signed out by the default account service, any other account by its own steps', async () => {
++	test('signs out the account and removes its usage and access', async () => {
+ 		assert.deepStrictEqual({
+-			defaultAccount: await signOutOf('microsoft', 'alice'),
+-			sameNameOfAnotherProvider: await signOutOf('github', 'alice'),
+-			anotherAccount: await signOutOf('microsoft', 'bob'),
++			microsoftAlice: await signOutOf('microsoft', 'alice'),
++			githubAlice: await signOutOf('github', 'alice'),
++			microsoftBob: await signOutOf('microsoft', 'bob'),
+ 		}, {
+-			defaultAccount: ['default account signed out'],
+-			sameNameOfAnotherProvider: ['remove github github-alice', 'usage github alice', 'access github alice'],
+-			anotherAccount: ['remove microsoft microsoft-bob', 'usage microsoft bob', 'access microsoft bob'],
++			microsoftAlice: ['remove microsoft microsoft-alice', 'usage microsoft alice', 'access microsoft alice'],
++			githubAlice: ['remove github github-alice', 'usage github alice', 'access github alice'],
++			microsoftBob: ['remove microsoft microsoft-bob', 'usage microsoft bob', 'access microsoft bob'],
+ 		});
+ 	});
+ });
+--- a/src/vs/workbench/contrib/update/browser/update.contribution.ts
++++ b/src/vs/workbench/contrib/update/browser/update.contribution.ts
+@@ -10,7 +10,7 @@ import { Categories } from '../../../../platform/action/common/actionCommonCateg
+ import { MenuId, registerAction2, Action2 } from '../../../../platform/actions/common/actions.js';
+ import { ICommandService } from '../../../../platform/commands/common/commands.js';
+ import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
+-import { ProductContribution, UpdateContribution, CONTEXT_UPDATE_STATE, SwitchProductQualityContribution, showReleaseNotesInEditor, DefaultAccountUpdateContribution } from './update.js';
++import { ProductContribution, UpdateContribution, CONTEXT_UPDATE_STATE, SwitchProductQualityContribution, showReleaseNotesInEditor } from './update.js';
+ import { UpdateTitleBarContribution } from './updateTitleBarEntry.js';
+ import { PostUpdateWidgetContribution } from './postUpdateWidget.js';
+ import { OutdatedBuildReminderContribution } from './outdatedBuildReminder.js';
+@@ -33,7 +33,6 @@ import { ReleaseNotesAccessibilityHelp } from './releaseNotesAccessibilityHelp.j
+ registerWorkbenchContribution2(ProductContribution.ID, ProductContribution, WorkbenchPhase.AfterRestored);
+ registerWorkbenchContribution2(UpdateContribution.ID, UpdateContribution, WorkbenchPhase.AfterRestored);
+ registerWorkbenchContribution2(SwitchProductQualityContribution.ID, SwitchProductQualityContribution, WorkbenchPhase.AfterRestored);
+-registerWorkbenchContribution2(DefaultAccountUpdateContribution.ID, DefaultAccountUpdateContribution, WorkbenchPhase.Eventually);
+ registerWorkbenchContribution2(UpdateTitleBarContribution.ID, UpdateTitleBarContribution, WorkbenchPhase.AfterRestored);
+ registerWorkbenchContribution2(PostUpdateWidgetContribution.ID, PostUpdateWidgetContribution, WorkbenchPhase.AfterRestored);
+ registerWorkbenchContribution2(WorkbenchUnattendedRestartParticipants.ID, WorkbenchUnattendedRestartParticipants, WorkbenchPhase.BlockRestore);
+--- a/src/vs/workbench/contrib/update/browser/update.ts
++++ b/src/vs/workbench/contrib/update/browser/update.ts
+@@ -29,8 +29,6 @@ import { IsWebContext } from '../../../../platform/contextkey/common/contextkeys
+ import { Promises, Throttler } from '../../../../base/common/async.js';
+ import { IUserDataSyncWorkbenchService } from '../../../services/userDataSync/common/userDataSync.js';
+ import { Event } from '../../../../base/common/event.js';
+-import { IDefaultAccountService } from '../../../../platform/defaultAccount/common/defaultAccount.js';
+-import { getInternalOrg } from '../../../../platform/assignment/common/assignment.js';
+ import { IVersion, tryParseVersion } from '../common/updateUtils.js';
+ import { UpdateGlobalActivityBadgeVisibleContext } from '../common/update.js';
+ import { ReleaseNotesSource } from './releaseNotesTelemetry.js';
+@@ -480,59 +478,3 @@ export class SwitchProductQualityContribution extends Disposable implements IWor
+ 		}
+ 	}
+ }
+-
+-export class DefaultAccountUpdateContribution extends Disposable implements IWorkbenchContribution {
+-
+-	static readonly ID = 'workbench.contrib.defaultAccountUpdate';
+-
+-	private static readonly STORAGE_KEY = 'update/internalOrg';
+-	#internalOrg: string | undefined = undefined;
+-	private throttler: Throttler = this._register(new Throttler());
+-
+-	constructor(
+-		@IUpdateService private readonly updateService: IUpdateService,
+-		@IDefaultAccountService private readonly defaultAccountService: IDefaultAccountService,
+-		@IStorageService private readonly storageService: IStorageService
+-	) {
+-		super();
+-
+-		if (isWeb) {
+-			return; // Electron only
+-		}
+-
+-		this.#internalOrg = this.storageService.get(DefaultAccountUpdateContribution.STORAGE_KEY, StorageScope.APPLICATION, undefined);
+-		this.throttler.queue(() => this.updateService.setInternalOrg(this.#internalOrg));
+-
+-		// Check on startup
+-		this.refresh();
+-
+-		// Listen for account changes
+-		this._register(this.defaultAccountService.onDidChangeDefaultAccount(() => this.refresh()));
+-	}
+-
+-	private refresh(): void {
+-		this.throttler.queue(() => this.doRefresh());
+-	}
+-
+-	private async doRefresh(): Promise<void> {
+-		try {
+-			const defaultAccount = await this.defaultAccountService.getDefaultAccount();
+-			const internalOrg = getInternalOrg(defaultAccount?.entitlementsData?.organization_login_list);
+-
+-			if (internalOrg === this.#internalOrg) {
+-				return;
+-			}
+-
+-			this.#internalOrg = internalOrg;
+-			await this.updateService.setInternalOrg(this.#internalOrg);
+-
+-			if (this.#internalOrg) {
+-				this.storageService.store(DefaultAccountUpdateContribution.STORAGE_KEY, internalOrg, StorageScope.APPLICATION, StorageTarget.MACHINE);
+-			} else {
+-				this.storageService.remove(DefaultAccountUpdateContribution.STORAGE_KEY, StorageScope.APPLICATION);
+-			}
+-		} catch (error) {
+-			// Silently ignore errors - if we can't get the account, we don't disable background updates
+-		}
+-	}
+-}
+--- a/src/vs/workbench/services/extensionManagement/electron-browser/extensionGalleryAccountService.ts
++++ b/src/vs/workbench/services/extensionManagement/electron-browser/extensionGalleryAccountService.ts
+@@ -3,7 +3,6 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import { asGitHubAccount, IDefaultAccount } from '../../../../base/common/defaultAccount.js';
+ import { CancellationToken } from '../../../../base/common/cancellation.js';
+ import { getExpirationTime, isExpired } from '../../../../base/common/date.js';
+ import { Emitter, Event } from '../../../../base/common/event.js';
+@@ -11,9 +10,6 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../base
+ import { fetchResourceMetadata, getClaimsFromJWT } from '../../../../base/common/oauth.js';
+ import { URI } from '../../../../base/common/uri.js';
+ import { localize } from '../../../../nls.js';
+-import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+-import { IDefaultAccountService } from '../../../../platform/defaultAccount/common/defaultAccount.js';
+-import { ExtensionGalleryAuthProviderConfigKey } from '../../../../platform/extensionManagement/common/extensionGalleryManifest.js';
+ import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
+ import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
+ import { ILogService } from '../../../../platform/log/common/log.js';
+@@ -27,7 +23,7 @@ import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase
+ import { ExtensionGalleryAccountStatus, IExtensionGalleryAccount, IExtensionGalleryAccountProvider, IExtensionGalleryAccountService } from '../common/extensionGalleryAccount.js';
+ 
+ /** The authentication provider that gates Private Marketplace access. */
+-type ExtensionGalleryAccessProviderId = 'github' | 'microsoft';
++type ExtensionGalleryAccessProviderId = 'microsoft';
+ 
+ const PREFERRED_ACCOUNT_KEY = 'marketplace.account';
+ const PROTECTED_RESOURCE_CACHE_TTL_SECONDS = 5 * 60;
+@@ -128,52 +124,6 @@ abstract class AbstractGalleryAccountProvider extends Disposable implements IExt
+ 	}
+ }
+ 
+-/** Entitlement from the default account's SKU or enterprise flag. No bearer is carried. */
+-export class GitHubGalleryAccountProvider extends AbstractGalleryAccountProvider {
+-
+-	constructor(
+-		@IDefaultAccountService private readonly defaultAccountService: IDefaultAccountService,
+-		@IProductService private readonly productService: IProductService,
+-		@ITelemetryService telemetryService: ITelemetryService,
+-		@ILogService logService: ILogService,
+-	) {
+-		super('github', telemetryService, logService);
+-		this._register(this.defaultAccountService.onDidChangeDefaultAccount(() => this._onDidChangeAccount.fire()));
+-	}
+-
+-	protected override async doGetAccount(_serviceIndexUrl: string): Promise<IExtensionGalleryAccount | undefined> {
+-		// Entitlement here is the account's SKU, and this path carries no bearer to scope.
+-		const account = await this.defaultAccountService.getDefaultAccount();
+-		if (!account) {
+-			this.setAccountStatus(ExtensionGalleryAccountStatus.SignedOut);
+-			return undefined;
+-		}
+-		const eligible = this.checkAccess(account);
+-		this.reportEligibility(eligible);
+-		this.setAccountStatus(eligible ? ExtensionGalleryAccountStatus.Eligible : ExtensionGalleryAccountStatus.Ineligible);
+-		// A result is returned even when ineligible, so the caller can tell "signed in but denied"
+-		// apart from "no account" — the two map to different statuses.
+-		return {};
+-	}
+-
+-	override async signIn(): Promise<void> {
+-		await this.defaultAccountService.signIn();
+-	}
+-
+-	private checkAccess(account: IDefaultAccount): boolean {
+-		this.logService.debug('[Marketplace] Checking Account SKU access for configured gallery', account.entitlementsData?.access_type_sku);
+-		if (account.entitlementsData?.access_type_sku
+-			&& this.productService.extensionsGallery?.accessSKUs?.includes(account.entitlementsData.access_type_sku)) {
+-			this.logService.debug('[Marketplace] Account has access to configured gallery');
+-			return true;
+-		}
+-		const enterprise = asGitHubAccount(account)?.enterprise ?? false;
+-		this.logService.debug('[Marketplace] Checking enterprise account access for configured gallery', enterprise);
+-		return enterprise;
+-	}
+-}
+-
+-/** Entitlement from the sign-in token's tenant claim; only resource-scoped bearers leave the provider. */
+ export class MicrosoftGalleryAccountProvider extends AbstractGalleryAccountProvider {
+ 
+ 	constructor(
+@@ -538,15 +488,11 @@ export class ExtensionGalleryAccountProviderContribution extends Disposable impl
+ 	static readonly ID = 'workbench.contrib.extensionGalleryAccountProvider';
+ 
+ 	constructor(
+-		@IConfigurationService configurationService: IConfigurationService,
+ 		@IInstantiationService instantiationService: IInstantiationService,
+ 		@IExtensionGalleryAccountService accountService: IExtensionGalleryAccountService,
+ 	) {
+ 		super();
+-		const authProvider: ExtensionGalleryAccessProviderId = configurationService.getValue<string>(ExtensionGalleryAuthProviderConfigKey) === 'microsoft' ? 'microsoft' : 'github';
+-		const provider = this._register(authProvider === 'microsoft'
+-			? instantiationService.createInstance(MicrosoftGalleryAccountProvider)
+-			: instantiationService.createInstance(GitHubGalleryAccountProvider));
++		const provider = this._register(instantiationService.createInstance(MicrosoftGalleryAccountProvider));
+ 		accountService.setAccountProvider(provider);
+ 	}
+ }
+--- a/src/vs/workbench/services/extensionManagement/electron-browser/extensionGalleryManifestService.ts
++++ b/src/vs/workbench/services/extensionManagement/electron-browser/extensionGalleryManifestService.ts
+@@ -10,7 +10,7 @@ import { IHeaders } from '../../../../base/parts/request/common/request.js';
+ import { localize } from '../../../../nls.js';
+ import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+ import { IEnvironmentService } from '../../../../platform/environment/common/environment.js';
+-import { IExtensionGalleryManifestService, IExtensionGalleryManifest, ExtensionGalleryServiceUrlConfigKey, ExtensionGalleryAuthProviderConfigKey, ExtensionGalleryManifestStatus } from '../../../../platform/extensionManagement/common/extensionGalleryManifest.js';
++import { IExtensionGalleryManifestService, IExtensionGalleryManifest, ExtensionGalleryServiceUrlConfigKey, ExtensionGalleryManifestStatus } from '../../../../platform/extensionManagement/common/extensionGalleryManifest.js';
+ import { ExtensionGalleryManifestService } from '../../../../platform/extensionManagement/common/extensionGalleryManifestService.js';
+ import { resolveMarketplaceHeaders } from '../../../../platform/externalServices/common/marketplace.js';
+ import { IFileService } from '../../../../platform/files/common/files.js';
+@@ -156,8 +156,6 @@ export class WorkbenchExtensionGalleryManifestService extends ExtensionGalleryMa
+ 		this._register(this.configurationService.onDidChangeConfiguration(e => {
+ 			if (e.affectsConfiguration(ExtensionGalleryServiceUrlConfigKey)) {
+ 				this.requestRestart(localize('extensionGalleryManifestService.accountChange', "{0} is now configured to a different Marketplace. Please restart to apply the changes.", this.productService.nameLong));
+-			} else if (e.affectsConfiguration(ExtensionGalleryAuthProviderConfigKey)) {
+-				this.requestRestart(localize('extensionGalleryManifestService.configurationChange', "The Extensions Marketplace configuration has changed. Please restart to apply the changes."));
+ 			}
+ 		}));
+ 	}
+--- a/src/vs/workbench/services/github/common/githubService.ts
++++ b/src/vs/workbench/services/github/common/githubService.ts
+@@ -5,8 +5,7 @@
+ 
+ import { CancellationToken } from '../../../../base/common/cancellation.js';
+ import { Event } from '../../../../base/common/event.js';
+-import { IReference } from '../../../../base/common/lifecycle.js';
+-import { IGitHubClient, IGitHubService } from '../../../../platform/github/common/githubService.js';
++import { IGitHubService } from '../../../../platform/github/common/githubService.js';
+ import { refineServiceDecorator } from '../../../../platform/instantiation/common/instantiation.js';
+ import { IGitHubAccountClient } from '../../../../platform/github/common/account/account.js';
+ import { IGitHubAnonymousClient } from '../../../../platform/github/common/anonymous/anonymous.js';
+@@ -16,17 +15,8 @@ import { AuthenticationSession } from '../../authentication/common/authenticatio
+ export const IWorkbenchGitHubService = refineServiceDecorator<IGitHubService, IWorkbenchGitHubService>(IGitHubService);
+ 
+ export interface IWorkbenchGitHubService extends IGitHubService {
+-	/**
+-	 * Fires when the client returned by the default-account methods may be a different one. The default account is the default GitHub
+-	 * account or, while the default account is not a GitHub account, the person's GitHub account for repository data; not for Copilot features.
+-	 */
+-	readonly onDidChangeDefaultClient: Event<void>;
+ 	acquireAnonymousApiClient(cancellationToken: CancellationToken): Promise<IGitHubAnonymousClient>;
+ 	acquireAccountApiClient(providerId: string, session: AuthenticationSession, cancellationToken: CancellationToken): Promise<IGitHubAccountClient>;
+-	/** Acquires a client for the default GitHub account, or, while the default account is not a GitHub account, the person's GitHub account for repository data; not for Copilot features. */
+-	acquireDefaultAccountClient(cancellationToken: CancellationToken): Promise<IReference<IGitHubClient>>;
+-	/** Acquires an API client for the default GitHub account, or, while the default account is not a GitHub account, the person's GitHub account for repository data; not for Copilot features. */
+-	acquireDefaultAccountApiClient(cancellationToken: CancellationToken): Promise<IGitHubAccountClient>;
+ }
+ 
+ /** Captures the selected session's grant without retaining its tokens. */
+--- a/src/vs/workbench/services/github/electron-browser/githubService.ts
++++ b/src/vs/workbench/services/github/electron-browser/githubService.ts
+@@ -6,7 +6,6 @@
+ import { CancellationToken } from '../../../../base/common/cancellation.js';
+ import '../../../../platform/github/electron-browser/githubService.js';
+ import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+-import { IDefaultAccountService } from '../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { IGitHubAccountClient } from '../../../../platform/github/common/account/account.js';
+ import { IGitHubAnonymousClient } from '../../../../platform/github/common/anonymous/anonymous.js';
+ import { GitHubClientOptions } from '../../../../platform/github/common/githubTypes.js';
+@@ -15,22 +14,20 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
+ import { ILogService } from '../../../../platform/log/common/log.js';
+ import { IProductService } from '../../../../platform/product/common/productService.js';
+ import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
+-import { IAuthenticationExtensionsService, IAuthenticationService } from '../../authentication/common/authentication.js';
++import { IAuthenticationService } from '../../authentication/common/authentication.js';
+ import { WorkbenchGitHubService } from '../browser/githubService.js';
+ import { IWorkbenchGitHubService } from '../common/githubService.js';
+ 
+ export class NativeWorkbenchGitHubService extends WorkbenchGitHubService {
+ 	constructor(
+ 		@IAuthenticationService authenticationService: IAuthenticationService,
+-		@IDefaultAccountService defaultAccountService: IDefaultAccountService,
+ 		@ILogService logService: ILogService,
+ 		@ITelemetryService telemetryService: ITelemetryService,
+ 		@IProductService productService: IProductService,
+ 		@IConfigurationService configurationService: IConfigurationService,
+-		@IAuthenticationExtensionsService authenticationExtensionsService: IAuthenticationExtensionsService,
+ 		@ISharedProcessGitHubService private readonly sharedGitHubService: ISharedProcessGitHubService,
+ 	) {
+-		super(authenticationService, defaultAccountService, logService, telemetryService, productService, configurationService, authenticationExtensionsService);
++		super(authenticationService, logService, telemetryService, productService, configurationService);
+ 	}
+ 
+ 	override acquireAnonymousApiClient(cancellationToken: CancellationToken): Promise<IGitHubAnonymousClient> {
+--- a/src/vs/workbench/test/browser/parts/globalCompositeBar.test.ts
++++ b/src/vs/workbench/test/browser/parts/globalCompositeBar.test.ts
+@@ -6,7 +6,6 @@
+ import assert from 'assert';
+ import { URI } from '../../../../base/common/uri.js';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+-import { IDefaultAccount } from '../../../../base/common/defaultAccount.js';
+ import { AccountsActivityActionViewItem, GlobalCompositeBar } from '../../../browser/parts/globalCompositeBar.js';
+ import { AuthenticationSession, AuthenticationSessionAccount } from '../../../services/authentication/common/authentication.js';
+ import { ActionBar } from '../../../../base/browser/ui/actionbar/actionbar.js';
+@@ -89,8 +88,6 @@ interface IUpdateAvatarTestHarness {
+ 	label: HTMLElement;
+ 	configurationService: { getValue(): boolean };
+ 	groupedAccounts: Map<string, (AuthenticationSessionAccount & { canSignOut: boolean })[]>;
+-	defaultAccountService: { currentDefaultAccount: IDefaultAccount | null };
+-	getDefaultAccountAvatarIcon(): URI | undefined;
+ }
+ 
+ interface IAddOrUpdateAccountTestHarness {
+@@ -100,27 +97,15 @@ interface IAddOrUpdateAccountTestHarness {
+ }
+ 
+ const updateAvatar = Reflect.get(AccountsActivityActionViewItem.prototype, 'updateAvatar') as (this: IUpdateAvatarTestHarness) => void;
+-const getDefaultAccountAvatarIcon = Reflect.get(AccountsActivityActionViewItem.prototype, 'getDefaultAccountAvatarIcon') as (this: IUpdateAvatarTestHarness) => URI | undefined;
+ const addOrUpdateAccount = Reflect.get(AccountsActivityActionViewItem.prototype, 'addOrUpdateAccount') as (this: IAddOrUpdateAccountTestHarness, providerId: string, account: AuthenticationSessionAccount) => Promise<void>;
+ const resolveMainMenuActions = Reflect.get(AccountsActivityActionViewItem.prototype, 'resolveMainMenuActions') as (this: object, menu: object, disposables: DisposableStore) => Promise<IAction[]>;
+ 
+-function createDefaultAccount(providerId: string, accountName: string): IDefaultAccount {
+-	return {
+-		authenticationProvider: { id: providerId, name: providerId, enterprise: false },
+-		accountName,
+-		sessionId: 'test-session',
+-		enterprise: false,
+-	};
+-}
+-
+-function createHarness(groupedAccounts: Map<string, (AuthenticationSessionAccount & { canSignOut: boolean })[]>, currentDefaultAccount: IDefaultAccount | null): IUpdateAvatarTestHarness {
++function createHarness(groupedAccounts: Map<string, (AuthenticationSessionAccount & { canSignOut: boolean })[]>): IUpdateAvatarTestHarness {
+ 	return {
+ 		avatarImg: document.createElement('img'),
+ 		label: document.createElement('div'),
+ 		configurationService: { getValue: () => true },
+ 		groupedAccounts,
+-		defaultAccountService: { currentDefaultAccount },
+-		getDefaultAccountAvatarIcon,
+ 	};
+ }
+ 
+@@ -138,19 +123,8 @@ suite('AccountsActivityActionViewItem - updateAvatar', () => {
+ 		return groupedAccounts;
+ 	}
+ 
+-	test('prefers the current default account avatar over the first account with an icon', () => {
+-		const harness = createHarness(createGroupedAccounts(), createDefaultAccount('microsoft', 'default-account'));
+-
+-		updateAvatar.call(harness);
+-
+-		assert.deepStrictEqual(
+-			{ src: harness.avatarImg.src, hasAvatarClass: harness.label.classList.contains('has-avatar') },
+-			{ src: defaultIcon.toString(true), hasAvatarClass: true }
+-		);
+-	});
+-
+-	test('falls back to the first account with an icon when there is no default account', () => {
+-		const harness = createHarness(createGroupedAccounts(), null);
++	test('uses the first account with an icon', () => {
++		const harness = createHarness(createGroupedAccounts());
+ 
+ 		updateAvatar.call(harness);
+ 
+@@ -160,18 +134,6 @@ suite('AccountsActivityActionViewItem - updateAvatar', () => {
+ 		);
+ 	});
+ 
+-	test('falls back to the first account with an icon when the matching default account has no icon', () => {
+-		const groupedAccounts = createGroupedAccounts();
+-		groupedAccounts.set('microsoft', [{ id: 'default-id', label: 'default-account', icon: undefined, canSignOut: true }]);
+-		const harness = createHarness(groupedAccounts, createDefaultAccount('microsoft', 'default-account'));
+-
+-		updateAvatar.call(harness);
+-
+-		assert.deepStrictEqual(
+-			{ src: harness.avatarImg.src, hasAvatarClass: harness.label.classList.contains('has-avatar') },
+-			{ src: firstIcon.toString(true), hasAvatarClass: true }
+-		);
+-	});
+ });
+ 
+ suite('AccountsActivityActionViewItem - addOrUpdateAccount', () => {

@@ -1,0 +1,171 @@
+--- a/src/vs/platform/github/common/githubEndpoints.ts
++++ b/src/vs/platform/github/common/githubEndpoints.ts
+@@ -23,12 +23,6 @@ export interface IGitHubEndpoints {
+ /** The github.com REST API base, without a trailing slash. */
+ export const GITHUB_DOT_COM_API_BASE_URI = 'https://api.github.com';
+ 
+-/**
+- * The github.com Copilot API host, distinct from `api.github.com`.
+- * Enterprise overrides come from the Copilot token's `endpoints.api`, not the enterprise URI.
+- */
+-export const GITHUB_DOT_COM_COPILOT_API_BASE_URI = 'https://api.githubcopilot.com';
+-
+ /** Canonical github.com endpoints, used when no enterprise URI is configured. */
+ const GITHUB_DOT_COM_ENDPOINTS: IGitHubEndpoints = {
+ 	apiBaseUri: GITHUB_DOT_COM_API_BASE_URI,
+@@ -74,22 +68,6 @@ export function deriveGitHubEndpoints(enterpriseUri: string | undefined): IGitHu
+ 	};
+ }
+ 
+-/**
+- * Derives the official GitHub MCP server URL from the per-user Copilot API
+- * endpoint returned by `/copilot_internal/user`.
+- */
+-export function gitHubMcpServerUrl(copilotApiBaseUri: string | undefined): string | undefined {
+-	try {
+-		const uri = URI.parse(copilotApiBaseUri ?? GITHUB_DOT_COM_COPILOT_API_BASE_URI, true);
+-		if (!uri.authority) {
+-			return undefined;
+-		}
+-		return uri.with({ path: '/mcp', query: null, fragment: null }).toString(true);
+-	} catch {
+-		return undefined;
+-	}
+-}
+-
+ /** Normalizes a trusted HTTPS API base without permitting URL credentials, queries, or fragments. */
+ export function normalizeReadApiBaseUri(apiBaseUri: string): string {
+ 	let endpoint: URL;
+--- a/src/vs/platform/github/common/pullRequestFeedback.ts
++++ b/src/vs/platform/github/common/pullRequestFeedback.ts
+@@ -6,16 +6,8 @@
+ import { GitHubActor, PullRequestReview } from './githubPullRequestService.js';
+ 
+ const maintainerAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+-const copilotReviewerLogins = new Set(['copilot', 'copilot-pull-request-reviewer']);
+-
+-export function isCopilotReviewAuthor(login: string | undefined): boolean {
+-	return !!login && copilotReviewerLogins.has(login.toLowerCase().replace(/\[bot\]$/, ''));
+-}
+-
+ export function isPullRequestFeedbackAuthor(actor: GitHubActor | undefined): boolean {
+-	return !!actor && (maintainerAssociations.has(actor.association?.toUpperCase() ?? '')
+-		|| actor.id === '175728472'
+-		|| isCopilotReviewAuthor(actor.login));
++	return !!actor && maintainerAssociations.has(actor.association?.toUpperCase() ?? '');
+ }
+ 
+ /**
+--- a/src/vs/platform/github/test/common/githubEndpoints.test.ts
++++ b/src/vs/platform/github/test/common/githubEndpoints.test.ts
+@@ -5,7 +5,7 @@
+ 
+ import assert from 'assert';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+-import { deriveGitHubEndpoints, gitHubMcpServerUrl } from '../../common/githubEndpoints.js';
++import { deriveGitHubEndpoints } from '../../common/githubEndpoints.js';
+ 
+ suite('githubEndpoints', () => {
+ 	ensureNoDisposablesAreLeakedInTestSuite();
+@@ -66,24 +66,4 @@ suite('githubEndpoints', () => {
+ 			enterpriseHost: 'ghe.local:8080',
+ 		});
+ 	});
+-
+-	test('gitHubMcpServerUrl derives the MCP endpoint from the per-user Copilot API host', () => {
+-		assert.deepStrictEqual({
+-			default: gitHubMcpServerUrl(undefined),
+-			enterprise: gitHubMcpServerUrl('https://api.enterprise.githubcopilot.com/v1?tenant=acme#fragment'),
+-			ghe: gitHubMcpServerUrl('https://copilot-api.ghe.acme.com'),
+-			invalid: gitHubMcpServerUrl('not a uri'),
+-			empty: gitHubMcpServerUrl(''),
+-			malformed: gitHubMcpServerUrl('https:////api.githubcopilot.com'),
+-			noAuthority: gitHubMcpServerUrl('https:/api.githubcopilot.com'),
+-		}, {
+-			default: 'https://api.githubcopilot.com/mcp',
+-			enterprise: 'https://api.enterprise.githubcopilot.com/mcp',
+-			ghe: 'https://copilot-api.ghe.acme.com/mcp',
+-			invalid: undefined,
+-			empty: undefined,
+-			malformed: undefined,
+-			noAuthority: undefined,
+-		});
+-	});
+ });
+--- a/src/vs/platform/github/test/common/pullRequestFeedback.test.ts
++++ b/src/vs/platform/github/test/common/pullRequestFeedback.test.ts
+@@ -7,18 +7,15 @@ import assert from 'assert';
+ import { upcastPartial } from '../../../../base/test/common/mock.js';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+ import { GitHubActor } from '../../common/githubPullRequestService.js';
+-import { isCopilotReviewAuthor, isPullRequestFeedbackAuthor } from '../../common/pullRequestFeedback.js';
++import { isPullRequestFeedbackAuthor } from '../../common/pullRequestFeedback.js';
+ 
+ suite('PullRequestFeedback', () => {
+ 	ensureNoDisposablesAreLeakedInTestSuite();
+ 
+-	test('normalizes REST and GraphQL reviewer identities without accepting coding-agent replies or lookalikes', () => {
+-		const logins = ['copilot', 'Copilot[bot]', 'copilot-pull-request-reviewer', 'COPILOT-PULL-REQUEST-REVIEWER[bot]', 'copilot-swe-agent', 'my-copilot-account', 'reviewer'];
+-		assert.deepStrictEqual(logins.map(login => [
+-			isCopilotReviewAuthor(login),
+-			isPullRequestFeedbackAuthor(upcastPartial<GitHubActor>({ login })),
+-		]), [[true, true], [true, true], [true, true], [true, true], [false, false], [false, false], [false, false]]);
++	test('accepts feedback from maintainers and rejects other commenters', () => {
+ 		assert.deepStrictEqual(['OWNER', 'member', 'COLLABORATOR'].map(association =>
+ 			isPullRequestFeedbackAuthor(upcastPartial<GitHubActor>({ login: 'reviewer', association }))), [true, true, true]);
++		assert.deepStrictEqual(['NONE', undefined].map(association =>
++			isPullRequestFeedbackAuthor(upcastPartial<GitHubActor>({ login: 'reviewer', association }))), [false, false]);
+ 	});
+ });
+--- a/src/vs/workbench/browser/actions/helpActions.ts
++++ b/src/vs/workbench/browser/actions/helpActions.ts
+@@ -16,7 +16,6 @@ import { ServicesAccessor } from '../../../platform/instantiation/common/instant
+ import { KeybindingWeight } from '../../../platform/keybinding/common/keybindingsRegistry.js';
+ import { Categories } from '../../../platform/action/common/actionCommonCategories.js';
+ import { ICommandService } from '../../../platform/commands/common/commands.js';
+-import { ContextKeyExpr } from '../../../platform/contextkey/common/contextkey.js';
+ import { IsSessionsWindowContext } from '../../common/contextkeys.js';
+ 
+ class KeybindingsReferenceAction extends Action2 {
+@@ -335,36 +334,6 @@ class GetStartedWithAccessibilityFeatures extends Action2 {
+ 	}
+ }
+ 
+-class AskVSCodeCopilot extends Action2 {
+-	static readonly ID = 'workbench.action.askVScode';
+-
+-	constructor() {
+-		super({
+-			id: AskVSCodeCopilot.ID,
+-			title: localize2('askVScode', 'Ask @vscode'),
+-			category: Categories.Help,
+-			f1: true,
+-			precondition: ContextKeyExpr.and(ContextKeyExpr.equals('chatSetupHidden', false), ContextKeyExpr.equals('chatSetupDisabledInWorkspace', false), IsSessionsWindowContext.negate())
+-		});
+-	}
+-
+-	async run(accessor: ServicesAccessor): Promise<void> {
+-		const commandService = accessor.get(ICommandService);
+-		commandService.executeCommand('workbench.action.chat.open', { mode: 'agent', query: '@vscode ', isPartialQuery: true });
+-
+-	}
+-}
+-
+-MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, {
+-	command: {
+-		id: AskVSCodeCopilot.ID,
+-		title: localize2('askVScode', 'Ask @vscode'),
+-	},
+-	order: 7,
+-	group: '1_welcome',
+-	when: ContextKeyExpr.and(ContextKeyExpr.equals('chatSetupHidden', false), ContextKeyExpr.equals('chatSetupDisabledInWorkspace', false), IsSessionsWindowContext.negate())
+-});
+-
+ // --- Actions Registration
+ 
+ if (KeybindingsReferenceAction.AVAILABLE) {
+@@ -405,4 +374,3 @@ if (OpenPrivacyStatementUrlAction.AVAILABLE) {
+ 
+ registerAction2(GetStartedWithAccessibilityFeatures);
+ 
+-registerAction2(AskVSCodeCopilot);

@@ -1,0 +1,197 @@
+--- a/src/bootstrap-import.ts
++++ b/src/bootstrap-import.ts
+@@ -49,7 +49,6 @@ export async function initialize(injectPath: string): Promise<void> {
+ 			// Determine the entry point: prefer exports["."].import for ESM, then main.
+ 			// Handle conditional export targets where exports["."].import/default
+ 			// can be a string or an object with a string `default` field.
+-			// (Added for copilot-sdk)
+ 			let main: string | undefined;
+ 			if (pkgJson.exports?.['.']) {
+ 				const dotExport = pkgJson.exports['.'];
+--- a/src/vs/base/common/network.ts
++++ b/src/vs/base/common/network.ts
+@@ -181,10 +181,6 @@ export namespace Schemas {
+ 	export const chatEditingSnapshotScheme = 'chat-editing-snapshot-text-model';
+ 	export const chatEditingModel = 'chat-editing-text-model';
+ 
+-	/**
+-	 * Used for rendering multidiffs in copilot agent sessions
+-	 */
+-	export const copilotPr = 'copilot-pr';
+ }
+ 
+ export function matchesScheme(target: URI | string, scheme: string): boolean {
+--- a/src/vs/base/common/observableInternal/reactions/autorun.ts
++++ b/src/vs/base/common/observableInternal/reactions/autorun.ts
+@@ -263,7 +263,7 @@ export function autorunSelfDisposable(fn: (reader: IReaderWithDispose) => void,
+ /**
+  * An autorun with a `dispose()` method on its `reader` which cancels the autorun.
+  * It it safe to call `dispose()` synchronously.
+- * TODO@hediet/copilot: rename to delete autorunSelfDisposable, and rename autorunSelfDisposable2 to autorunSelfDisposable.
++ * TODO@hediet: rename to delete autorunSelfDisposable, and rename autorunSelfDisposable2 to autorunSelfDisposable.
+  */
+ export function registerAutorunSelfDisposable(store: DisposableStore, fn: (reader: IReaderWithDispose) => void, debugLocation = DebugLocation.ofCaller()): void {
+ 	/* eslint-disable prefer-const -- `fn` can dispose the autorun while it first runs, before `ar` is assigned. ESLint reports the assignment, oxlint the declaration. */
+--- a/src/vs/platform/browserView/electron-main/browserViewFrameInspector.ts
++++ b/src/vs/platform/browserView/electron-main/browserViewFrameInspector.ts
+@@ -158,7 +158,7 @@ export class BrowserViewFrameInspector extends Disposable {
+ 					// Only handle this event when VS Code's own element picker is active.
+ 					// This event also fires when the user inspects elements via the
+ 					// DevTools built-in inspect cursor — in that case we must not
+-					// silently add the element to Copilot Chat as context.
++					// silently add the element as chat context.
+ 					if (params?.backendNodeId && this.isInspecting) {
+ 						try {
+ 							// Verify the node belongs to this frame (important when
+--- a/src/vs/platform/telemetry/common/errorTelemetry.ts
++++ b/src/vs/platform/telemetry/common/errorTelemetry.ts
+@@ -34,13 +34,9 @@ type ListenerLeakDiagFragment = {
+ 	listenerCount?: { classification: 'SystemMetaData'; purpose: 'PerformanceAndHealth'; comment: 'Number of listeners on the emitter when the leak was detected.' };
+ };
+ 
+-type UnhandledErrorEvent = ErrorEvent & ListenerLeakDiagEvent & {
+-	copilotSku?: string;
+-};
++type UnhandledErrorEvent = ErrorEvent & ListenerLeakDiagEvent;
+ 
+-type UnhandledErrorClassification = ErrorEventFragment & ListenerLeakDiagFragment & {
+-	copilotSku?: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'The raw Copilot entitlement SKU for the authenticated GitHub account.' };
+-};
++type UnhandledErrorClassification = ErrorEventFragment & ListenerLeakDiagFragment;
+ 
+ export interface ErrorEvent {
+ 	callstack: string;
+--- a/src/vs/workbench/api/browser/mainThreadTelemetry.ts
++++ b/src/vs/workbench/api/browser/mainThreadTelemetry.ts
+@@ -62,13 +62,13 @@ export class MainThreadTelemetry extends Disposable implements MainThreadTelemet
+ }
+ 
+ /**
+- * The core telemetry property under which the Copilot CAPI flight assignment
++ * The core telemetry property under which the CAPI flight assignment
+  * context is surfaced. It mirrors the scope of `abexp.assignmentcontext`.
+  */
+ export const CAPI_ASSIGNMENT_CONTEXT_PROPERTY = 'capi.assignmentcontext';
+ 
+ /**
+- * The private command Copilot invokes to forward its CAPI flight assignments
++ * The private command that forwards CAPI flight assignments
+  * into core telemetry. Not part of the public API.
+  */
+ export const SET_CAPI_ASSIGNMENT_CONTEXT_COMMAND = '_telemetry.setCapiAssignmentContext';
+--- a/src/vs/workbench/api/common/extHostAuthentication.ts
++++ b/src/vs/workbench/api/common/extHostAuthentication.ts
+@@ -454,7 +454,7 @@ class TaskSingler<T> {
+ }
+ 
+ // Mirrors `MICROSOFT_AUTH_HOSTNAMES` and the `is_microsoft_authorization_server` / `is_microsoft_auth_endpoint_aware`
+-// matching in github/copilot-agent-runtime `src/runtime/src/auth_base/microsoft.rs`; keep them in sync.
++// matching in the auth runtime implementation; keep them in sync.
+ const MICROSOFT_AUTH_HOSTS = [
+ 	'login.microsoftonline.com',
+ 	'login.microsoftonline.de',
+--- a/src/vs/workbench/api/common/extHostCommands.ts
++++ b/src/vs/workbench/api/common/extHostCommands.ts
+@@ -296,10 +296,6 @@ export class ExtHostCommands implements ExtHostCommandsShape {
+ 		if (!command.extension) {
+ 			return;
+ 		}
+-		if (id.startsWith('code.copilot.logStructured')) {
+-			// This command is very active. See https://github.com/microsoft/vscode/issues/254153.
+-			return;
+-		}
+ 		type ExtensionActionTelemetry = {
+ 			extensionId: string;
+ 			id: TelemetryTrustedValue<string>;
+--- a/src/vs/workbench/contrib/extensions/browser/extensionEnablementContext.ts
++++ b/src/vs/workbench/contrib/extensions/browser/extensionEnablementContext.ts
+@@ -16,7 +16,7 @@ import { IWorkbenchContribution } from '../../../common/contributions.js';
+  *
+  * Because context keys are matched by exact string, the extension id is always
+  * lowercased. When clauses must therefore use the lowercased id (for example
+- * `extensionEnabled:github.copilot`, not `extensionEnabled:GitHub.copilot`).
++ * `extensionEnabled:ms-python.python`, not `extensionEnabled:ms-python.Python`).
+  */
+ export const EXTENSION_ENABLED_CONTEXT_KEY_PREFIX = 'extensionEnabled:';
+ 
+--- a/src/vs/workbench/contrib/issue/browser/baseIssueReporterService.ts
++++ b/src/vs/workbench/contrib/issue/browser/baseIssueReporterService.ts
+@@ -302,7 +302,7 @@ export class BaseIssueReporterService extends Disposable {
+ 			container.appendChild(filingNote);
+ 		}
+ 
+-		filingNote.textContent = escape(localize('internalPreviewMessage', 'If your copilot debug logs contain private information:'));
++		filingNote.textContent = escape(localize('internalPreviewMessage', 'If your debug logs contain private information:'));
+ 	}
+ 
+ 	private updatePublicGithubButton(container: HTMLElement): void {
+--- a/src/vs/workbench/contrib/mergeEditor/browser/model/diffComputer.ts
++++ b/src/vs/workbench/contrib/mergeEditor/browser/model/diffComputer.ts
+@@ -77,7 +77,6 @@ export class MergeDiffComputer implements IMergeDiffComputer {
+ 
+ 		assertFn(() => {
+ 			/*
+-			// This does not hold (see https://github.com/microsoft/vscode-copilot/issues/10610)
+ 			// TODO@hediet the diff algorithm should just use compute a string edit that transforms the input to the output, nothing else
+ 
+ 			for (const c of changes) {
+--- a/src/vs/workbench/contrib/preferences/browser/preferencesActions.ts
++++ b/src/vs/workbench/contrib/preferences/browser/preferencesActions.ts
+@@ -170,8 +170,8 @@ CommandsRegistry.registerCommand({
+ 		// reading the registry, otherwise extension settings may be missing.
+ 		await extensionService.whenInstalledExtensionsRegistered();
+ 
+-		// Some built-in extensions (e.g. Copilot when chat setup is incomplete) may be
+-		// disabled and therefore not contribute their configuration. Enable any disabled
++		// Some built-in extensions may be disabled and therefore not contribute
++		// their configuration. Enable any disabled
+ 		// built-in extensions and wait for them to register so their settings are dumped too.
+ 		const installed = await extensionManagementService.getInstalled();
+ 		const toEnable = installed.filter(e => e.isBuiltin && extensionEnablementService.canChangeEnablement(e) && !extensionEnablementService.isEnabled(e));
+--- a/src/vs/workbench/contrib/terminal/electron-browser/terminal.contribution.ts
++++ b/src/vs/workbench/contrib/terminal/electron-browser/terminal.contribution.ts
+@@ -13,7 +13,7 @@ import { ElectronTerminalProfileResolverService } from './terminalProfileResolve
+ import { LocalTerminalBackendContribution } from './localTerminalBackend.js';
+ import { registerAction2 } from '../../../../platform/actions/common/actions.js';
+ import { isMacintosh } from '../../../../base/common/platform.js';
+-import { InstallShellScriptWithCopilotAction, registerInstallShellScriptWithCopilotMenu } from './terminalInstallActions.js';
++import { InstallShellScriptAction } from '../../../electron-browser/actions/installActions.js';
+ 
+ // Register services
+ registerMainProcessRemoteService(ILocalPtyService, TerminalIpcChannels.LocalPty);
+@@ -27,6 +27,5 @@ registerWorkbenchContribution2(LocalTerminalBackendContribution.ID, LocalTermina
+ registerWorkbenchContribution2(TerminalNativeContribution.ID, TerminalNativeContribution, WorkbenchPhase.AfterRestored);
+ 
+ if (isMacintosh) {
+-	registerAction2(InstallShellScriptWithCopilotAction);
+-	registerInstallShellScriptWithCopilotMenu();
++	registerAction2(InstallShellScriptAction);
+ }
+--- a/src/vs/workbench/contrib/terminalContrib/stickyScroll/common/terminalStickyScrollConfiguration.ts
++++ b/src/vs/workbench/contrib/terminalContrib/stickyScroll/common/terminalStickyScrollConfiguration.ts
+@@ -42,13 +42,7 @@ export const terminalStickyScrollConfiguration: IStringDictionary<IConfiguration
+ 		default: [
+ 			'clear',
+ 			'cls',
+-			'clear-host',
+-			'agent',
+-			'agy',
+-			'copilot',
+-			'claude',
+-			'codex',
+-			'gemini'
++			'clear-host'
+ 		]
+ 	},
+ };
+--- a/src/vs/workbench/services/accounts/common/githubEnterprise.ts
++++ b/src/vs/workbench/services/accounts/common/githubEnterprise.ts
+@@ -68,7 +68,7 @@ type GheParseResult =
+ 	| { readonly kind: GheParseResultKind.FullUri; readonly resolvedUri: string }
+ 	| { readonly kind: GheParseResultKind.Invalid };
+ 
+-/** Accepts a GHE.com instance name or HTTPS URL for Copilot enrollment. */
++/** Accepts a GHE.com instance name or HTTPS URL. */
+ export function parseGheInstanceInput(value: string): GheParseResult {
+ 	const trimmed = value.trim();
+ 	if (!trimmed) {

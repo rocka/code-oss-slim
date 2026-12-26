@@ -1,0 +1,56 @@
+--- a/src/vs/platform/extensionManagement/test/common/extensionGalleryService.test.ts
++++ b/src/vs/platform/extensionManagement/test/common/extensionGalleryService.test.ts
+@@ -247,11 +247,9 @@ suite('Extension Gallery Service', () => {
+ 		assert.deepStrictEqual({
+ 			ordinary: report.deprecated['publisher.extension'],
+ 			migration: report.deprecated['publisher.old'],
+-			copilotMigration: report.deprecated[productService.defaultChatAgent.extensionId.toLowerCase()]?.extension?.autoMigrate
+ 		}, {
+ 			ordinary: {},
+ 			migration: { disallowInstall: true, extension: { id: 'publisher.new', displayName: 'New', autoMigrate: { storage: true }, preRelease: true } },
+-			copilotMigration: { storage: false, donotDisable: true }
+ 		});
+ 	});
+ 
+--- a/src/vs/workbench/services/extensionManagement/common/extensionManagement.ts
++++ b/src/vs/workbench/services/extensionManagement/common/extensionManagement.ts
+@@ -108,7 +108,6 @@ export const enum EnablementState {
+ 	DisabledByInvalidExtension,
+ 	DisabledByAllowlist,
+ 	DisabledByExtensionDependency,
+-	DisabledByUnification, // Temporary TODO@benibenj remove when unification transition is complete
+ 	DisabledGlobally,
+ 	DisabledWorkspace,
+ 	EnabledGlobally,
+--- a/src/vscode-dts/vscode.proposed.inlineCompletionsAdditions.d.ts
++++ b/src/vscode-dts/vscode.proposed.inlineCompletionsAdditions.d.ts
+@@ -22,14 +22,6 @@ declare module 'vscode' {
+ 		 */
+ 		export function registerInlineCompletionItemProvider(selector: DocumentSelector, provider: InlineCompletionItemProvider, metadata: InlineCompletionItemProviderMetadata): Disposable;
+ 
+-		/**
+-		 * temporary: to be removed
+-		 */
+-		export const inlineCompletionsUnificationState: InlineCompletionsUnificationState;
+-		/**
+-		 * temporary: to be removed
+-		 */
+-		export const onDidChangeCompletionsUnificationState: Event<void>;
+ 	}
+ 
+ 	export interface InlineCompletionItem {
+@@ -278,13 +270,5 @@ declare module 'vscode' {
+ 		enableForwardStability?: boolean;
+ 	}
+ 
+-	/**
+-	 * temporary: to be removed
+-	 */
+-	export interface InlineCompletionsUnificationState {
+-		codeUnification: boolean;
+-		modelUnification: boolean;
+-		extensionUnification: boolean;
+-		expAssignments: string[];
+-	}
++
+ }

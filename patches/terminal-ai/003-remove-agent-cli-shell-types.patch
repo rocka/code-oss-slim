@@ -1,0 +1,233 @@
+--- a/src/vs/platform/terminal/node/terminalProcess.ts
++++ b/src/vs/platform/terminal/node/terminalProcess.ts
+@@ -70,11 +70,6 @@ const posixShellTypeMap = new Map<string, PosixShellType>([
+ ]);
+ 
+ const generalShellTypeMap = new Map<string, GeneralShellType>([
+-	['claude', GeneralShellType.Claude],
+-	['codex', GeneralShellType.Codex],
+-	['commandcode', GeneralShellType.CommandCode],
+-	['copilot', GeneralShellType.Copilot],
+-	['gemini', GeneralShellType.Gemini],
+ 	['pwsh', GeneralShellType.PowerShell],
+ 	['powershell', GeneralShellType.PowerShell],
+ 	['python', GeneralShellType.Python],
+--- a/src/vs/platform/terminal/node/windowsShellHelper.ts
++++ b/src/vs/platform/terminal/node/windowsShellHelper.ts
+@@ -45,14 +45,6 @@ const SHELL_EXECUTABLE_REGEXES = [
+  * npm-installed agent CLIs appear in the process tree as plain `node.exe`, so we identify
+  * them by matching the package folder in node's command line.
+  */
+-const NODE_AGENT_CLI_PATTERNS: ReadonlyArray<{ regex: RegExp; executable: string }> = [
+-	{ regex: /[\\/]claude-code[\\/]/i, executable: 'claude.exe' },
+-	{ regex: /[\\/]codex[\\/]/i, executable: 'codex.exe' },
+-	{ regex: /[\\/]command-code[\\/]/i, executable: 'commandcode.exe' },
+-	{ regex: /[\\/]copilot[\\/]/i, executable: 'copilot.exe' },
+-	{ regex: /[\\/]gemini-cli[\\/]/i, executable: 'gemini.exe' },
+-];
+-
+ let windowsProcessTree: typeof WindowsProcessTreeType;
+ 
+ export class WindowsShellHelper extends Disposable implements IWindowsShellHelper {
+@@ -108,15 +100,6 @@ export class WindowsShellHelper extends Disposable implements IWindowsShellHelpe
+ 		if (!tree) {
+ 			return '';
+ 		}
+-		// Detect npm-installed agent CLIs running inside `node.exe` by inspecting the command line
+-		// passed to Node. Without this we'd treat them as a generic Node shell.
+-		if (tree.name === 'node.exe' && tree.commandLine) {
+-			for (const { regex, executable } of NODE_AGENT_CLI_PATTERNS) {
+-				if (regex.test(tree.commandLine)) {
+-					return executable;
+-				}
+-			}
+-		}
+ 		if (SHELL_EXECUTABLES.indexOf(tree.name) === -1) {
+ 			return tree.name;
+ 		}
+@@ -186,16 +169,6 @@ export class WindowsShellHelper extends Disposable implements IWindowsShellHelpe
+ 				return GeneralShellType.NuShell;
+ 			case 'xonsh.exe':
+ 				return GeneralShellType.Xonsh;
+-			case 'claude.exe':
+-				return GeneralShellType.Claude;
+-			case 'codex.exe':
+-				return GeneralShellType.Codex;
+-			case 'commandcode.exe':
+-				return GeneralShellType.CommandCode;
+-			case 'copilot.exe':
+-				return GeneralShellType.Copilot;
+-			case 'gemini.exe':
+-				return GeneralShellType.Gemini;
+ 			case 'wsl.exe':
+ 			case 'ubuntu.exe':
+ 			case 'ubuntu1804.exe':
+--- a/src/vs/workbench/contrib/terminal/browser/terminalInstance.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminalInstance.ts
+@@ -127,17 +127,6 @@ const shellIntegrationSupportedShellTypes: (PosixShellType | GeneralShellType |
+ 	GeneralShellType.Python,
+ ];
+ 
+-/**
+- * Patterns for detecting agent CLIs from the OSC title they emit.
+- */
+-const agentCliTitlePatterns: ReadonlyMap<GeneralShellType, RegExp> = new Map([
+-	[GeneralShellType.Claude, /claude\s*code/i],
+-	// [GeneralShellType.Codex, /\bcodex\b/i], // codex does not report osc title.
+-	[GeneralShellType.CommandCode, /command\s*code/i],
+-	[GeneralShellType.Copilot, /\bcopilot\b/i],
+-	[GeneralShellType.Gemini, /\bgemini\b/i],
+-]);
+-
+ export class TerminalInstance extends Disposable implements ITerminalInstance {
+ 	private static _lastKnownCanvasDimensions: ICanvasDimensions | undefined;
+ 	private static _lastKnownGridDimensions: IGridDimensions | undefined;
+@@ -166,7 +155,6 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
+ 	private _exitCode: number | undefined;
+ 	private _exitReason: TerminalExitReason | undefined;
+ 	private _shellType: TerminalShellType | undefined;
+-	private _agentShellTypeFromSequence: GeneralShellType | undefined;
+ 	private _title: string = '';
+ 	private _titleSource: TitleEventSource = TitleEventSource.Process;
+ 	private _container: HTMLElement | undefined;
+@@ -509,7 +497,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
+ 						e.capability.promptInputModel.onDidFinishInput
+ 					)(refreshInfo));
+ 					store.add(e.capability.onCommandExecuted(async (command) => {
+-						// Only generate ID if command doesn't already have one (i.e., it's a manual command, not Copilot-initiated)
++						// Only generate ID if command doesn't already have one (i.e., it's a manual command)
+ 						// The tool terminal sets the command ID before command start, so this won't override it
+ 						if (!command.id && command.command) {
+ 							const commandId = generateUuid();
+@@ -1946,7 +1934,6 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
+ 
+ 		// Set the new shell launch config
+ 		this._shellLaunchConfig = shell; // Must be done before calling _createProcess()
+-		this._agentShellTypeFromSequence = undefined;
+ 		await this._processManager.relaunch(this._shellLaunchConfig, this._cols || Constants.DefaultCols, this._rows || Constants.DefaultRows, reset).then(result => {
+ 			if (result) {
+ 				if (hasKey(result, { message: true })) {
+@@ -1972,25 +1959,9 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
+ 		if (this.isTitleSetByProcess) {
+ 			this._setTitle(title, TitleEventSource.Sequence);
+ 		}
+-		// Agent CLIs run as `node`, so the OSC title is our only cross-platform signal.
+-		for (const [shellType, pattern] of agentCliTitlePatterns) {
+-			if (pattern.test(title)) {
+-				this._agentShellTypeFromSequence = shellType;
+-				this.setShellType(shellType);
+-				break;
+-			}
+-		}
+ 	}
+ 
+ 	private _handleShellTypeChange(shellType: TerminalShellType | undefined): void {
+-		// Once an agent CLI is locked in, ignore stale `node`/undefined reports from the pty
+-		// until a real shell takes over (meaning the agent exited).
+-		if (this._agentShellTypeFromSequence) {
+-			if (shellType === GeneralShellType.Node || shellType === undefined) {
+-				return;
+-			}
+-			this._agentShellTypeFromSequence = undefined;
+-		}
+ 		this.setShellType(shellType);
+ 	}
+ 
+@@ -2795,18 +2766,6 @@ export class TerminalLabelComputer extends Disposable {
+ 	private readonly _onDidChangeLabel = this._register(new Emitter<{ title: string; description: string }>());
+ 	readonly onDidChangeLabel = this._onDidChangeLabel.event;
+ 
+-	/**
+-	 * Agent CLIs whose tab title should come from their own escape sequences rather
+-	 * than the configured template or a static profile name.
+-	 */
+-	static readonly agentCliShellTypes: ReadonlySet<GeneralShellType> = new Set([
+-		GeneralShellType.Claude,
+-		GeneralShellType.Codex,
+-		GeneralShellType.CommandCode,
+-		GeneralShellType.Copilot,
+-		GeneralShellType.Gemini,
+-	]);
+-
+ 	constructor(
+ 		@IFileService private readonly _fileService: IFileService,
+ 		@ITerminalConfigurationService private readonly _terminalConfigurationService: ITerminalConfigurationService,
+@@ -2817,8 +2776,7 @@ export class TerminalLabelComputer extends Disposable {
+ 
+ 	refreshLabel(instance: Pick<ITerminalInstance, 'shellLaunchConfig' | 'shellType' | 'cwd' | 'fixedCols' | 'fixedRows' | 'initialCwd' | 'processName' | 'sequence' | 'userHome' | 'workspaceFolder' | 'staticTitle' | 'capabilities' | 'title' | 'description' | 'os'>, reset?: boolean): void {
+ 		const tabs = this._terminalConfigurationService.config.tabs;
+-		const useAgentCliTitle = tabs.allowAgentCliTitle && TerminalLabelComputer.agentCliShellTypes.has(instance.shellType as GeneralShellType);
+-		const titleTemplate = instance.shellLaunchConfig.titleTemplate ?? (useAgentCliTitle ? '${sequence}' : tabs.title);
++		const titleTemplate = instance.shellLaunchConfig.titleTemplate ?? tabs.title;
+ 		this._title = this.computeLabel(instance, titleTemplate, TerminalLabelType.Title, reset);
+ 		this._description = this.computeLabel(instance, tabs.description, TerminalLabelType.Description);
+ 		if (this._title !== instance.title || this._description !== instance.description || reset) {
+--- a/src/vs/workbench/contrib/terminal/test/browser/terminalInstance.test.ts
++++ b/src/vs/workbench/contrib/terminal/test/browser/terminalInstance.test.ts
+@@ -604,34 +604,6 @@ suite('Workbench - TerminalInstance', () => {
+ 			deepStrictEqual(labels, expected);
+ 		});
+ 
+-		test('should preserve agent shell type detected from sequence until the parent shell returns', async () => {
+-			const instance = await createTerminalInstance() as TerminalInstance;
+-			const onTitleChange = (title: string) => (instance as unknown as Record<string, (value: string) => void>)['_onTitleChange'](title);
+-			const handleShellTypeChange = (shellType: GeneralShellType | PosixShellType | undefined) => (instance as unknown as Record<string, (value: GeneralShellType | PosixShellType | undefined) => void>)['_handleShellTypeChange'](shellType);
+-
+-			strictEqual(instance.shellType, undefined);
+-			onTitleChange('Claude Code');
+-			strictEqual(instance.shellType, GeneralShellType.Claude);
+-
+-			handleShellTypeChange(GeneralShellType.Node);
+-			strictEqual(instance.shellType, GeneralShellType.Claude);
+-
+-			handleShellTypeChange(undefined);
+-			strictEqual(instance.shellType, GeneralShellType.Claude);
+-
+-			handleShellTypeChange(PosixShellType.Zsh);
+-			strictEqual(instance.shellType, PosixShellType.Zsh);
+-		});
+-
+-		test('should detect Command Code agent shell type from its OSC title', async () => {
+-			const instance = await createTerminalInstance() as TerminalInstance;
+-			const onTitleChange = (title: string) => (instance as unknown as Record<string, (value: string) => void>)['_onTitleChange'](title);
+-
+-			strictEqual(instance.shellType, undefined);
+-			onTitleChange('\u2733 Command Code \u00b7 my-project');
+-			strictEqual(instance.shellType, GeneralShellType.CommandCode);
+-		});
+-
+ 		test('runCommand should wait for prompt input when command detection already exists', async () => {
+ 			const instance = await createTerminalInstance();
+ 			await writeP(instance.xterm!.raw, '\x1b]633;A\x07');
+@@ -1088,31 +1060,6 @@ suite('Workbench - TerminalInstance', () => {
+ 			strictEqual(terminalLabelComputer.title, 'my-sequence');
+ 			strictEqual(terminalLabelComputer.description, 'cwd');
+ 		});
+-		test('should use ${sequence} for agent CLI shell types', () => {
+-			const terminalLabelComputer = createLabelComputer({ terminal: { integrated: { tabs: { separator: ' - ', title: '${process}', description: '${cwd}', allowAgentCliTitle: true } } } });
+-			terminalLabelComputer.refreshLabel(createInstance({ capabilities, shellType: GeneralShellType.Copilot, sequence: 'Copilot Agent', processName: 'copilot' }));
+-			strictEqual(terminalLabelComputer.title, 'Copilot Agent');
+-		});
+-		test('should use ${sequence} for Gemini agent CLI shell type', () => {
+-			const terminalLabelComputer = createLabelComputer({ terminal: { integrated: { tabs: { separator: ' - ', title: '${process}', description: '${cwd}', allowAgentCliTitle: true } } } });
+-			terminalLabelComputer.refreshLabel(createInstance({ capabilities, shellType: GeneralShellType.Gemini, sequence: 'Gemini - my-project', processName: 'node' }));
+-			strictEqual(terminalLabelComputer.title, 'Gemini - my-project');
+-		});
+-		test('should use ${sequence} for Command Code agent CLI shell type', () => {
+-			const terminalLabelComputer = createLabelComputer({ terminal: { integrated: { tabs: { separator: ' - ', title: '${process}', description: '${cwd}', allowAgentCliTitle: true } } } });
+-			terminalLabelComputer.refreshLabel(createInstance({ capabilities, shellType: GeneralShellType.CommandCode, sequence: 'Fix Parser Bug', processName: 'node' }));
+-			strictEqual(terminalLabelComputer.title, 'Fix Parser Bug');
+-		});
+-		test('should prefer shellLaunchConfig.titleTemplate over agent CLI shell type override', () => {
+-			const terminalLabelComputer = createLabelComputer({ terminal: { integrated: { tabs: { separator: ' - ', title: '${process}', description: '${cwd}', allowAgentCliTitle: true } } } });
+-			terminalLabelComputer.refreshLabel(createInstance({ capabilities, shellType: GeneralShellType.Copilot, sequence: 'Copilot Agent', processName: 'copilot', shellLaunchConfig: { titleTemplate: '${process}' } }));
+-			strictEqual(terminalLabelComputer.title, 'copilot');
+-		});
+-		test('should fall back to configured title when allowAgentCliTitle is disabled', () => {
+-			const terminalLabelComputer = createLabelComputer({ terminal: { integrated: { tabs: { separator: ' - ', title: '${process}', description: '${cwd}', allowAgentCliTitle: false } } } });
+-			terminalLabelComputer.refreshLabel(createInstance({ capabilities, shellType: GeneralShellType.Copilot, sequence: 'Copilot Agent', processName: 'copilot' }));
+-			strictEqual(terminalLabelComputer.title, 'copilot');
+-		});
+ 		test('should provide cwdFolder for all cwds only when in multi-root', () => {
+ 			const terminalLabelComputer = createLabelComputer({ terminal: { integrated: { tabs: { separator: ' ~ ', title: '${process}${separator}${cwdFolder}', description: '${cwdFolder}' } } } });
+ 			terminalLabelComputer.refreshLabel(createInstance({ capabilities, processName: 'process', workspaceFolder: { uri: URI.from({ scheme: Schemas.file, path: ROOT_1 }) } as IWorkspaceFolder, cwd: ROOT_1 }));

@@ -1,0 +1,97 @@
+--- a/src/vs/editor/browser/services/editorWorkerService.ts
++++ b/src/vs/editor/browser/services/editorWorkerService.ts
+@@ -37,7 +37,6 @@ import { EditorWorkerHost } from '../../common/services/editorWorkerHost.js';
+ import { StringEdit } from '../../common/core/edits/stringEdit.js';
+ import { OffsetRange } from '../../common/core/ranges/offsetRange.js';
+ import { FileAccess } from '../../../base/common/network.js';
+-import { isCompletionsEnabledWithTextResourceConfig } from '../../common/services/completionsEnablement.js';
+ import { ITelemetryService } from '../../../platform/telemetry/common/telemetry.js';
+ import { DiffAlgorithmRollout } from './diffAlgorithmRollout.js';
+ import { IDiffAlgorithmOptions } from '../../common/services/diffTiming.js';
+@@ -311,8 +310,7 @@ class WordBasedCompletionItemProvider implements languages.CompletionItemProvide
+ 		}
+ 
+ 		if (config.wordBasedSuggestions === 'offWithInlineSuggestions'
+-			&& this.languageFeaturesService.inlineCompletionsProvider.has(model)
+-			&& isCompletionsEnabledWithTextResourceConfig(this._configurationService, model.uri, model.getLanguageId())) {
++			&& this.languageFeaturesService.inlineCompletionsProvider.has(model)) {
+ 			return undefined;
+ 		}
+ 
+--- a/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts
++++ b/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts
+@@ -177,7 +177,7 @@ export abstract class AbstractExtensionManagementService extends CommontExtensio
+ 			if (result?.error) {
+ 				throw result.error;
+ 			}
+-			// Extension might have been redirected due to deprecation (e.g., github.copilot -> github.copilot-chat)
++			// Extension might have been redirected due to deprecation to its replacement extension
+ 			// In this case, the result will have the redirected extension's identifier
+ 			const redirectedResult = results[0];
+ 			if (redirectedResult?.local) {
+@@ -998,9 +998,6 @@ export abstract class AbstractExtensionManagementService extends CommontExtensio
+ 		if (checked.indexOf(extension) !== -1) {
+ 			return [];
+ 		}
+-		if (areSameExtensions(extension.identifier, { id: this.productService.defaultChatAgent.extensionId })) {
+-			return [];
+-		}
+ 		checked.push(extension);
+ 		const extensionsPack = extension.manifest.extensionPack ? extension.manifest.extensionPack : [];
+ 		if (extensionsPack.length) {
+--- a/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
++++ b/src/vs/platform/extensionManagement/common/extensionGalleryService.ts
+@@ -1256,18 +1256,10 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
+ 			const { extensions, total } = await this.queryGalleryExtensions(query, { targetPlatform: CURRENT_TARGET_PLATFORM, compatible: false, includePreRelease: !!options.includePreRelease, productVersion: options.productVersion ?? { version: this.productService.version, date: this.productService.date } }, extensionGalleryManifest, token);
+ 
+ 			const result: IGalleryExtension[] = [];
+-			let defaultChatAgentExtension: IGalleryExtension | undefined;
+ 			for (let index = 0; index < extensions.length; index++) {
+ 				const extension = extensions[index];
+ 				setTelemetry(extension, ((query.pageNumber - 1) * query.pageSize) + index, options.source);
+-				if (areSameExtensions(extension.identifier, { id: this.productService.defaultChatAgent.extensionId, })) {
+-					defaultChatAgentExtension = extension;
+-				} else {
+-					result.push(extension);
+-				}
+-			}
+-			if (defaultChatAgentExtension) {
+-				result.push(defaultChatAgentExtension);
++				result.push(extension);
+ 			}
+ 
+ 			return { extensions: result, total };
+@@ -2084,16 +2076,6 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
+ 			}
+ 		}
+ 
+-		deprecated[this.productService.defaultChatAgent.extensionId.toLowerCase()] = {
+-			disallowInstall: true,
+-			extension: {
+-				id: this.productService.defaultChatAgent.chatExtensionId,
+-				displayName: 'GitHub Copilot Chat',
+-				autoMigrate: { storage: false, donotDisable: true },
+-				preRelease: this.productService.quality !== 'stable'
+-			}
+-		};
+-
+ 		return { malicious, deprecated, search, autoUpdate };
+ 	}
+ 
+--- a/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
++++ b/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
+@@ -3051,11 +3051,9 @@ export class ExtensionsWorkbenchService extends Disposable implements IExtension
+ 		}
+ 
+ 		const extensionsToUninstall: UninstallExtensionInfo[] = [{ extension: extension.local }];
+-		if (!areSameExtensions(extension.identifier, { id: this.productService.defaultChatAgent.extensionId })) {
+-			for (const packExtension of this.getAllPackedExtensions(extension, this.local)) {
+-				if (packExtension.local && !extensionsToUninstall.some(e => areSameExtensions(e.extension.identifier, packExtension.identifier))) {
+-					extensionsToUninstall.push({ extension: packExtension.local });
+-				}
++		for (const packExtension of this.getAllPackedExtensions(extension, this.local)) {
++			if (packExtension.local && !extensionsToUninstall.some(e => areSameExtensions(e.extension.identifier, packExtension.identifier))) {
++				extensionsToUninstall.push({ extension: packExtension.local });
+ 			}
+ 		}
+ 

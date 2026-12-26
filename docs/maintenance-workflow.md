@@ -3,20 +3,24 @@
 This repository prepares a pinned upstream VS Code tree through zx scripts, patches,
 source overrides, and product overlays.
 
+Related: [Current State](current-state.md), [Patch Categories](patch-categories.md),
+[Goals and Guidelines](goals-and-guidelines.md), [Failure Modes](failure-modes.md),
+and the [project README](../README.md).
+
 ## Repository Layout
 
 ```text
 vscode/                # shallow submodule pinned by gitlink
 patches/               # slim/removal patches, always git-apply'd
-  A000-*.patch         # patch-stack typecheck relaxation
-  A001-*.patch         # build/package graph
-  B001-*.patch         # platform/runtime subsystem changes
-  C001-*.patch         # chat framework core entrypoints
-  D001-*.patch         # Copilot chat UX/onboarding affordances
-  E001-*.patch         # other workbench integrations
+  agent-host/          # removed feature categories
+  agents-window/
+  chat/
+  copilot/
+  shared-entrypoints/  # shared files spanning multiple feature domains
+  ...                  # see docs/patch-categories.md
 features/              # product feature patches, applied by default
   0001-*.patch         # distribution default settings
-  0002-*.patch         # workbench size customizations
+  0002-*.patch         # control corner-radius size customizations
   0003-*.patch         # Open VSX signature verification
   0004-*.patch         # VSDA compatibility package for selected Microsoft extensions
 product-overlay.json   # product.json key overlay
@@ -45,6 +49,27 @@ Useful environment variables:
 - `VSCODE_SOURCE`: alternate prepared source directory passed to
   `npm run source:prepare`; defaults to `vscode`.
 
+## Local Build Notes
+
+After `source:prepare`, a local `darwin-arm64` package build needs the normal
+install lifecycle so native modules are compiled (do not pass
+`--ignore-scripts`), then `node build/azure-pipelines/distro/mixin-npm.ts`,
+`node build/npm/electronTypes.ts`, `pnpm run gulp core-ci`, and finally
+`CI=1 pnpm run gulp vscode-darwin-arm64-min-ci`. `CI=1` strips source maps so
+local sizes match CI artifacts. The slim patches also remove the agent-host
+readiness kind from Node compile-cache generation and accept the Node 24.22.3
+cache-tag suffix.
+
+The current baseline has been validated with `source:prepare`, the client
+TypeScript check, `build/next/index.ts transpile --out out-build --exclude-tests`,
+and a local `darwin-arm64` `vscode-darwin-arm64-min-ci` package build.
+
+Local server packages for Dev Containers can be built with:
+
+```sh
+npm run build:reh -- linux arm64
+```
+
 Optional local product verification, matching the GitHub Actions packaging
 pipeline for the current host platform:
 
@@ -61,7 +86,7 @@ dependencies. Without it, a local macOS `.app` can be much larger than the GitHu
 Actions artifact even when the source and patches are identical.
 
 Use `SKIP_NPM_INSTALL=1` only when `vscode/node_modules` already exists and matches
-the prepared `package-lock.json`. Omit it when refreshing dependencies.
+the prepared `pnpm-lock.yaml`. Omit it when refreshing dependencies.
 
 `postpack` is still required after build to match the workflow artifact. It removes
 post-package payloads that only exist inside the final product, currently Chromium
@@ -76,40 +101,41 @@ ELECTRON_ENABLE_LOGGING=1 "<app>/Contents/MacOS/Code - OSS Slim" --user-data-dir
 Expected signal: `<user-data>/logs/*/window1/renderer.log` exists and includes
 `Render performance baseline`.
 
-## Slim Patch Layers
+## Slim Patch Categories
 
-Patches under `patches/` are applied by `scripts/prepare.mjs` in filename order.
-This patch set is the core slim/removal baseline.
+Patches under `patches/` are collected recursively by `scripts/prepare.mjs` and
+applied in relative-path order. This patch set is the core slim/removal baseline.
+Top-level directories identify the removed feature domain; the directory path is
+the classification and there is no separate manifest.
 
-- **A — build/package graph**: `build/**`, gulpfiles, `buildfile.ts`,
-  `build/next`, `lib/extensions`, and `npm/dirs`. This layer decides what is
-  compiled or packaged. It should not contain `src/` runtime changes.
+The feature categories are `agent-host`, `agents-window`, `chat`, `copilot`,
+`inline-completions`, `voice-dictation`, `terminal-ai`, `extension-api`,
+`bundled-extensions`, and `workbench-ai`. `build` holds shared build/package and
+typecheck maintenance; feature-specific build changes stay with their feature
+(for example `agent-host/001-remove-build`). `telemetry` holds the removed
+product-telemetry runtime. See
+[Patch Categories](patch-categories.md) for the category scopes.
 
-  `A000` is the deliberate exception in this layer. It relaxes unused
-  local/parameter diagnostics for the prepared upstream tree so slim deletions do
-  not force broad mechanical import and argument churn. Keep it limited to
-  patch-stack typecheck maintenance, such as obsolete `@ts-expect-error` cleanup;
-  do not use it as a home for runtime behavior changes.
+`shared-entrypoints` is the one intentional cross-feature category. It is limited
+to shared registration, assembly, or protocol files whose removals in the same
+file span multiple feature domains, such as `workbench.common.main.ts` or
+`extHost.protocol.ts`. It is not a catch-all: tests, fixtures, docs, and
+feature-owned files stay with their owning feature, and a shared file whose patch
+only removes one feature belongs in that feature category. Do not add `misc`,
+`cleanup`, or `leftovers` categories.
 
-- **B — platform/runtime subsystems**: `src/vs/platform/**`, `src/vs/code/**`,
-  and `src/vs/workbench/*.main.ts`. Use this layer for main process, window,
-  bootstrap, server, and broad runtime subsystem wiring.
+For a new change, choose the category by the feature being removed. Keep each
+modified upstream file in exactly one patch across the whole `patches/` tree. If
+one patch mixes shared-entrypoint files and feature-owned files, split it by file
+ownership. Since no file is owned by two patches, application order is not a
+semantic dependency; the numeric filename prefix only keeps the directory
+deterministic and readable.
 
-- **C — chat framework core**: high-fanout chat/session registrations and shared
-  chat framework entrypoints. Keep this layer small because upstream chat wiring
-  changes frequently.
-
-- **D — Copilot chat UX**: Copilot chat affordances, onboarding, quota/setup
-  prompts, and welcome surfaces. This layer should not contain platform runtime
-  changes.
-
-- **E — other workbench integrations**: AI affordances surfaced through existing
-  non-chat workbench features such as SCM, terminal, command center, debug, and
-  browser integrations.
-
-For a new change, name it by the deepest layer it touches. Keep each modified
-upstream file in one patch where practical; this keeps patches mostly
-order-independent and avoids hidden dependencies between patch files.
+Two cleanup rules follow from the same ownership model. Do not keep patch hunks
+for a file that `overrides/` replaces wholesale: those hunks have no effect
+after prepare. Also remove both sides of a hunk pair that cancels itself out
+(for example a removal that a later patch adds back) instead of preserving the
+rollback in the series.
 
 Patch files are stored as minimal unified diffs. Keep only file paths
 (`---`/`+++`), hunk headers (`@@`), and hunk lines. Do not keep Git extended
@@ -122,14 +148,14 @@ Generate or refresh patches through the repository scripts instead of redirectin
 raw `git diff` output:
 
 ```bash
-npm run patch:export -- --output patches/A001-build-config-remove-ai.patch -- build/buildfile.ts build/gulpfile.reh.ts
+npm run patch:export -- --output patches/build/002-build-config-remove-ai.patch -- build/gulpfile.vscode.ts build/lib/extensions.ts
 npm run patch:normalize
 npm run patch:check
 ```
 
 `patch:export` reads from `VSCODE_SOURCE` or `vscode`, supports `--cached` for
 staged changes, and writes the clean format directly. `patch:normalize` rewrites
-existing `patches/*.patch` and `features/*.patch` into the same format. The
+existing `patches/**/*.patch` and `features/*.patch` into the same format. The
 normalizer refuses binary patches, renames/copies, or non-`100644` mode metadata,
 because those cases carry semantics that cannot be represented by the minimal
 format without a different maintenance mechanism.
@@ -146,14 +172,22 @@ format-patch` output:
 
 ```text
 features/0001-add-slim-defaults-contribution.patch
-features/0002-add-size-customizations.patch
+features/0002-add-control-size-customizations.patch
 features/0003-add-open-vsx-signature-verification.patch
 features/0004-add-vsda-mock-distro-npm.patch
+features/0005-add-gallery-latest-url-template.patch
 ```
 
 Use this area for intentional product behavior additions such as distribution
 default settings or theme/UX capabilities. If a change is required to remove or
 neutralize built-in AI code, keep it in `patches/` instead.
+
+The new `0002` restores control corner-radius customization on top of the
+1.151.1 `workbench.sizeCustomizations` / `ISizeService` mechanism. It exposes
+`cornerRadius.small`, `cornerRadius.editorSelection`, and
+`cornerRadius.listRow` as bounded integer customizations and wires the affected
+button, input, editor-selection, list-row, and SCM rules to the generated size
+variables. The old theme-scoped implementation remains retired.
 
 `features/0003-add-open-vsx-signature-verification.patch` adds a small delegation
 from the upstream extension signature service to a standalone Open VSX verifier.
@@ -168,9 +202,16 @@ Open VSX path uses local Node crypto and existing VS Code request/zip helpers; i
 intentionally does not add `node-ovsx-sign`, `@vscode/vsce`, or
 `@vscode/vsce-sign` as dependencies.
 
+`features/0005-add-gallery-latest-url-template.patch` teaches the extension
+gallery manifest to honor `extensionsGallery.latestUrlTemplate` from product
+configuration, falling back to the upstream
+`{serviceUrl}/vscode/{publisher}/{name}/latest` template when the field is
+absent. This keeps OpenVSX-compatible registries from having to provide the
+official `open-vsx.org` compatibility rewrite for latest extension metadata.
+
 `features/0004-add-vsda-mock-distro-npm.patch` injects a small local `vsda`
 package through upstream's `.build/distro/npm` mechanism. This avoids changing the
-upstream root `package.json` or `package-lock.json` while still letting
+upstream root `package.json` or `pnpm-lock.yaml` while still letting
 `build/npm/dirs.ts`, `npm install`, `getProductionDependencies`, and
 `mixin-npm.ts` treat the package as a normal distribution dependency. Product and
 REH build scripts run `node build/azure-pipelines/distro/mixin-npm.ts` after
@@ -198,10 +239,33 @@ Choose the mechanism by how the target behaves across upstream releases.
   Do not encode large implementation removals as patch hunks when the same result
   can be expressed as a whole-file or whole-directory removal.
 
-- Use `overrides/**` only for whole-file replacements of large, high-churn upstream
-  files where a line patch would mostly be a large deletion. Current examples are
-  `defaultAccount.ts`, `chatEntitlementService.ts`, the workbench telemetry
-  services, and the workbench assignment service.
+  If a file exists only to serve the removed feature, delete the whole file and
+  remove its import/registration from the remaining owner instead of patching
+  it line by line. This is preferred over an override because it removes the
+  file from the maintenance surface entirely. Do the same for tests and
+  component fixtures when the behavior they cover is out of scope (for example
+  the removed session window); do not keep editing shared test files to preserve
+  coverage for behavior the slim product no longer keeps.
+
+- Use `overrides/**` for whole-file replacements of large, high-churn upstream
+  files where a line patch would mostly be a large deletion. Current overrides
+  are the no-op telemetry and assignment service implementations. `overrides/`
+  mirrors the upstream relative paths because `prepare.mjs` copies each file
+  directly into place; it is not organized by feature category.
+
+  A removed upstream file that is replaced by a small no-op stub should be kept
+  out of `removedPaths` and replaced from `overrides/`; the override target must
+  still exist after removals. Narrow a directory removal to its remaining files
+  when one file in that directory needs to survive as an override target. Do
+  not add a patch hunk that recreates a whole stub file.
+
+- Use `trimPackageDependencies` in `scripts/prepare.mjs` for dependency-only
+  removals. It updates the root, remote, and remote/web manifests and the
+  matching pnpm importer entries. Orphan package/snapshot records are left for
+  the next `pnpm install --no-frozen-lockfile` to prune.
+  Move test/build-only root dependencies to devDependencies instead of leaving
+  them in the packaged dependency graph, and drop a dependency whose only
+  consumer was deleted.
 
 - Use `scripts/postpack.mjs` for files that exist only after packaging, such as
   Chromium locale packs or optional bundled binaries.
@@ -212,13 +276,15 @@ Update the `vscode` submodule gitlink to the target upstream commit. To fetch a
 single upstream tag into the local submodule checkout with shallow history:
 
 ```bash
-git -C vscode fetch --depth=1 origin tag <tag_name>
-git -C vscode switch --detach <tag_name>
+git -C vscode fetch --depth=1 origin tag 1.129.1
+git -C vscode checkout --detach 1.129.1
 git add vscode
 ```
 
-The `origin tag <tag_name>` form fetches the remote tag into a same-named local tag
-without spelling out `refs/tag/<tag_name>:refs/tag/<tag_name>`.
+The `origin tag <tag>` form fetches the remote tag into a same-named local tag
+without spelling out `refs/tags/<tag>:refs/tags/<tag>`.
+If you need to avoid tag auto-follow entirely, use the explicit refspec form:
+`git -C vscode fetch --depth=1 --no-tags origin refs/tags/1.129.1:refs/tags/1.129.1`.
 
 Then run:
 
@@ -237,8 +303,8 @@ another upstream tag; those builds are development artifacts unless the current
 `code-oss-slim` commit is tagged with the exact `package.json` version.
 
 If a patch fails, fix the conflict against the pinned submodule checkout and
-regenerate the affected patch. `A001`, `B001`, `C001`, and `D001` are currently the
-most churn-prone layers.
+regenerate the affected patch. `agent-host`, `agents-window`, `workbench-ai`, and
+`shared-entrypoints` are currently the most churn-prone categories.
 
 Patchset maintainability is measured by rebase cost against the pinned release and
 nearby patch releases, not by supporting arbitrary historical or future upstream
@@ -247,8 +313,8 @@ revisions.
 - Current pinned release and same-minor patch releases should usually apply with
   low rebase cost.
 - Previous minor releases and upstream `main` are probes, not compatibility targets.
-- Failures in A/C/core-chat patches are expected when the upstream subsystem is
-  actively changing.
+- Failures in agent-host, agents-window, workbench-ai, and shared-entrypoints
+  patches are expected when the upstream subsystem is actively changing.
 - Shared high-churn framework files should stay close to upstream unless they are
   concrete Copilot or agent-host implementation.
 
@@ -267,11 +333,11 @@ GitHub-hosted runners for:
 Workflow triggers:
 
 - `workflow_dispatch`: manual run with optional upstream tag input.
-- `push` to `master`: full platform matrix.
+- `push` to `master` and `*-slim.*` tags: full platform matrix.
 - `pull_request` to `master`: full platform matrix.
-- Daily cron: check current upstream release behavior.
 
-Artifact names follow:
+The workflow installs target dependencies with pnpm and does not use the old
+`node_modules` cache steps. Artifact names follow:
 
 ```text
 Code-OSS-Slim-<distributionVersion>-<platform>-<arch>

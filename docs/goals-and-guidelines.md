@@ -5,8 +5,8 @@ submodule. The repository carries local changes as patches, source overrides,
 product overlays, and zx scripts rather than as a long-lived fork.
 
 The product goal is to remove bundled Copilot and adjacent built-in AI
-implementations while keeping the public extension API shape where core services
-depend on it.
+implementations while keeping only the framework shape that non-AI core services
+still require.
 
 ## Scope
 
@@ -19,14 +19,16 @@ Remove bundled implementations and binaries where practical:
 - Post-package files that are not part of the source tree, such as Chromium locale
   packs and optional `code-tunnel`.
 
-Keep framework shape where it is tied to public extension APIs or non-AI core
-services:
+Keep only framework shape still required by non-AI core services:
 
-- `vscode.chat` and `vscode.lm` extension API namespaces.
-- ExtHost/main-thread bridges such as `mainThreadChatAgents2`,
-  `mainThreadLanguageModels*`, and `mainThreadMcp`.
-- Load-bearing services such as `IChatService` and entitlement context keys when
-  non-AI workbench features still depend on them.
+- Service shells and types required by non-AI workbench features.
+- MCP authentication and profile/sync plumbing still referenced by account and
+  profile services.
+- Low-coupling generic context integrations that would add churn to remove without
+  removing a built-in provider.
+
+Remove the `vscode.chat`/`vscode.lm` extension API and AI-specific built-in
+extension contributions with the rest of the built-in AI surface.
 
 ## Removal Criteria
 
@@ -37,12 +39,12 @@ Use the target's reference surface and runtime role to choose the removal mechan
    integrations.
 
 2. **Gate with `when` or `precondition = false`** when a UI entry is also a command
-   or contract used elsewhere. Example: keep the New Chat command id resolvable while
-   hiding the menu entry.
+   or contract used elsewhere. Example: keep a compatibility command id resolvable
+   while hiding its menu entry.
 
 3. **Register a no-op command handler** when a command id must continue resolving
-   but the behavior should be disabled. Example: setup command ids remain registered
-   after the former `chatSetup/` runtime is removed.
+   but the behavior should be disabled. Example: retain a command id after its
+   runtime is removed.
 
 4. **Delete the registration, imports, and files** for self-contained UI
    contributions with no external runtime dependents. Example: status-bar and SCM
@@ -61,14 +63,16 @@ Before choosing a mechanism, check:
 - Whether whole files or trees can move to `scripts/prepare.mjs` `removedPaths`
   instead of being represented as large deletion hunks.
 - Whether the remaining line patch is deleting load-bearing references or just
-  satisfying unused-code diagnostics. `A000` relaxes unused local/parameter checks
+  satisfying unused-code diagnostics. `build/001` relaxes unused local/parameter checks
   for the prepared upstream tree to avoid broad mechanical cleanup, but patches
   should still remove touched imports and references when that keeps the owning
   file coherent.
 
 ## Local Boundary
 
-Local work focuses on preparing and validating the patch set:
+Local work focuses on preparing and validating the patch set. See
+[Maintenance Workflow](maintenance-workflow.md) for the commands and
+[Current State](current-state.md) for the current removal surface.
 
 ```bash
 npm ci

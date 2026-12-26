@@ -4,6 +4,9 @@ This file records failure modes seen while maintaining the patch set. Treat entr
 as version-sensitive; re-check them against the current upstream tag and runner image
 when they affect a change.
 
+See [Maintenance Workflow](maintenance-workflow.md) for the local workflow and
+[Current State](current-state.md) for the current removal surface.
+
 ## Build And Packaging
 
 ### TypeScript checks do not cover every packaged asset
@@ -26,6 +29,67 @@ exceptions. Examples observed during cleanup:
 
 For runtime checks, launch with `ELECTRON_ENABLE_LOGGING=1` and confirm that
 `renderer.log` exists and includes `Render performance baseline`.
+
+### macOS `.app` artifacts must be archived before upload
+
+macOS app bundles contain framework symlinks and executable bits that must be
+preserved in CI artifacts.
+
+Package the platform output as an archive before upload. Do not upload a raw
+`.app` directory.
+
+### REH archives built on macOS can contain macOS native modules
+
+`vscode-reh-<platform>-<arch>-min-ci` packages production dependencies from
+`remote/node_modules`. If `remote/node_modules` was installed on macOS, a
+`vscode-server-linux-arm64.tar.gz` archive can still contain Mach-O `.node` files
+for modules such as `node-pty`, `@vscode/spdlog`, `@parcel/watcher`, or
+`@vscode/sqlite3`.
+
+Observed symptoms in Dev Containers:
+
+- `invalid ELF header` for `@vscode/spdlog` or `@parcel/watcher`.
+- `node-pty` cannot load or the remote terminal panel is blank.
+- `server-main` starts, but pty/file-watcher behavior is broken.
+
+Reinstall `vscode/remote/node_modules` in a Linux container for the target
+architecture before running `build:reh`, then verify key `.node` files with
+`file`. They should report `ELF ... ARM aarch64` for Linux arm64.
+
+### Dev Containers requires matching client and server commits
+
+The remote agent handshake compares the desktop app's `product.json` `commit`
+with the REH server's `product.json` `commit`. A local REH package built with a
+different `BUILD_SOURCEVERSION` can be placed in the correct directory and still
+fail during connection.
+
+Observed symptom:
+
+```text
+Connection error: Client refused: version mismatch
+```
+
+For local injection tests, read the commit from the exact desktop app under test
+and pass it as `BUILD_SOURCEVERSION` when running `npm run build:reh`.
+
+### OSS Dev Containers uses `.vscode-server-oss`
+
+Code - OSS products use `product.serverDataFolderName`, currently
+`.vscode-server-oss`, for remote server discovery. Injecting a local server into
+`.vscode-server/bin/<commit>` only satisfies Microsoft VS Code's default path and
+does not satisfy Code - OSS Slim.
+
+Observed symptoms:
+
+- Dev Containers logs show `test -d '/home/node/.vscode-server-oss/bin/<commit>'`
+  returning exit code 1.
+- The extension then tries
+  `https://update.code.visualstudio.com/commit:<commit>/server-linux-arm64/stable`
+  and receives 404 for a slim-only commit.
+
+Inject local test servers under
+`/home/<remote-user>/.vscode-server-oss/bin/<product.commit>`, or publish the
+archive behind the configured server download base URL.
 
 ## Upstream And Patch Drift
 

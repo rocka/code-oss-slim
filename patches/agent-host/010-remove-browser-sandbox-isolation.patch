@@ -1,0 +1,294 @@
+--- a/src/vs/platform/browserView/common/browserViewGroup.ts
++++ b/src/vs/platform/browserView/common/browserViewGroup.ts
+@@ -7,7 +7,6 @@ import { Event } from '../../../base/common/event.js';
+ import { IDisposable } from '../../../base/common/lifecycle.js';
+ import { IBrowserViewAudience, IBrowserViewCreationContext, IBrowserViewOwner, matchesBrowserViewAudience } from './browserView.js';
+ import { CDPEvent, CDPRequest, CDPResponse } from './cdp/types.js';
+-import { ISandboxNetworkRestrictions } from '../../sandbox/common/sandboxSettingsResolutionHelper.js';
+ 
+ export const ipcBrowserViewGroupChannelName = 'browserViewGroup';
+ 
+@@ -26,8 +25,6 @@ export interface IBrowserViewGroup extends IDisposable {
+ }
+ 
+ export interface IBrowserViewGroupFilter {
+-	/** Require agent ownership and isolated storage for this session, even for explicitly added views. */
+-	readonly sandboxSessionId?: string;
+ 	/** Include views granted to this audience. */
+ 	readonly audience?: IBrowserViewAudience;
+ 	/** Include these views regardless of their audiences. */
+@@ -40,12 +37,6 @@ export function matchesBrowserViewGroupFilter(browserId: string, audiences: read
+ 		|| (audienceFilter !== undefined && audiences.some(audience => matchesBrowserViewAudience(audienceFilter, audience)));
+ }
+ 
+-/** Shared visibility gate for sandboxed automation and its workbench page list. */
+-export function matchesBrowserViewSandboxSession(owner: IBrowserViewOwner | undefined, sandboxSessionId: string | undefined, expectedSessionId: string | undefined): boolean {
+-	return expectedSessionId === undefined || (owner?.type === 'agent'
+-		&& owner.sessionId === expectedSessionId && sandboxSessionId === expectedSessionId);
+-}
+-
+ /**
+  * Common service for managing browser view groups across processes.
+  *
+@@ -56,7 +47,6 @@ export function matchesBrowserViewSandboxSession(owner: IBrowserViewOwner | unde
+  * The main-process implementation is {@link BrowserViewGroupMainService}.
+  */
+ export interface IBrowserViewGroupService {
+-	setSessionNetworkRestrictions(sessionId: string, restrictions: ISandboxNetworkRestrictions): Promise<void>;
+ 
+ 	// Dynamic events - one per group instance, keyed by group ID.
+ 	onDynamicDidDestroy(groupId: string): Event<void>;
+--- a/src/vs/platform/browserView/electron-main/browserViewGroup.ts
++++ b/src/vs/platform/browserView/electron-main/browserViewGroup.ts
+@@ -8,7 +8,7 @@ import { Emitter, Event } from '../../../base/common/event.js';
+ import { BrowserView } from './browserView.js';
+ import { ICDPTarget, CDPBrowserVersion, CDPWindowBounds, CDPTargetInfo, ICDPConnection, ICDPBrowserTarget, CDPRequest, CDPResponse, CDPEvent } from '../common/cdp/types.js';
+ import { CDPBrowserProxy } from '../common/cdp/proxy.js';
+-import { IBrowserViewGroup, IBrowserViewGroupFilter, matchesBrowserViewGroupFilter, matchesBrowserViewSandboxSession } from '../common/browserViewGroup.js';
++import { IBrowserViewGroup, IBrowserViewGroupFilter, matchesBrowserViewGroupFilter } from '../common/browserViewGroup.js';
+ import { BrowserViewStorageScope, getBrowserViewSessionNetwork, IBrowserViewCreationContext } from '../common/browserView.js';
+ import { IBrowserViewMainService } from './browserViewMainService.js';
+ import { IProductService } from '../../product/common/productService.js';
+@@ -89,7 +89,6 @@ export class BrowserViewGroup extends Disposable implements ICDPBrowserTarget, I
+ 		if (this._isActive) {
+ 			return;
+ 		}
+-		this._validateAgentGroupStorageScope();
+ 		this._isActive = true;
+ 
+ 		const views = await this.browserViewMainService.getBrowserViews(this.targetContext.host.windowId);
+@@ -122,9 +121,7 @@ export class BrowserViewGroup extends Disposable implements ICDPBrowserTarget, I
+ 	}
+ 
+ 	private async _reconcileView(view: BrowserView): Promise<void> {
+-		const isolatedSessionId = this.filter.sandboxSessionId;
+-		const isolated = matchesBrowserViewSandboxSession(view.owner, view.session.sandboxSessionId, isolatedSessionId);
+-		const matches = isolated && matchesBrowserViewGroupFilter(view.id, view.audiences, this.filter);
++		const matches = matchesBrowserViewGroupFilter(view.id, view.audiences, this.filter);
+ 		if (matches) {
+ 			await this.addView(view.id);
+ 		} else {
+@@ -163,13 +160,6 @@ export class BrowserViewGroup extends Disposable implements ICDPBrowserTarget, I
+ 		if (!view) {
+ 			throw new Error(`Browser view ${viewId} not found`);
+ 		}
+-		const isolatedSessionId = this.filter.sandboxSessionId;
+-		if (!matchesBrowserViewSandboxSession(view.owner, view.session.sandboxSessionId, isolatedSessionId)) {
+-			throw new Error(`Browser view ${viewId} is not isolated for agent session ${isolatedSessionId}`);
+-		}
+-		if (this.filter.audience?.type === 'agent') {
+-			this.browserViewMainService.validateAgentAccess(view);
+-		}
+ 		this.views.set(view.id, view);
+ 		this.knownContextIds.add(view.session.id);
+ 
+@@ -286,17 +276,9 @@ export class BrowserViewGroup extends Disposable implements ICDPBrowserTarget, I
+ 	}
+ 
+ 	async createTarget(url: string, browserContextId?: string): Promise<ICDPTarget> {
+-		this._validateAgentGroupStorageScope();
+ 		if (browserContextId && !this.knownContextIds.has(browserContextId)) {
+ 			throw new Error(`Unknown browser context ${browserContextId}`);
+ 		}
+-		if (browserContextId && this.filter.audience?.type === 'agent') {
+-			const browserSession = BrowserSession.get(browserContextId);
+-			if (!browserSession) {
+-				throw new Error(`Browser context ${browserContextId} no longer exists`);
+-			}
+-			this.browserViewMainService.validateAgentStorageScope(browserSession.storageScope);
+-		}
+ 
+ 		const target = await this.browserViewMainService.createTarget(url, {
+ 			...this.targetContext,
+@@ -342,7 +324,6 @@ export class BrowserViewGroup extends Disposable implements ICDPBrowserTarget, I
+ 	}
+ 
+ 	async createBrowserContext(): Promise<string> {
+-		this._validateAgentGroupStorageScope();
+ 		const contextId = generateUuid();
+ 		const sessionSelector = this.targetContext.session;
+ 		const parentSession = typeof sessionSelector === 'string' ? BrowserSession.get(sessionSelector) : undefined;
+@@ -359,12 +340,6 @@ export class BrowserViewGroup extends Disposable implements ICDPBrowserTarget, I
+ 		return browserSession.id;
+ 	}
+ 
+-	private _validateAgentGroupStorageScope(): void {
+-		if (this.filter.audience?.type === 'agent') {
+-			this.browserViewMainService.validateAgentStorageScope(this._getTargetStorageScope());
+-		}
+-	}
+-
+ 	private _getTargetStorageScope(): BrowserViewStorageScope {
+ 		if (typeof this.targetContext.session === 'string') {
+ 			const browserSession = BrowserSession.get(this.targetContext.session);
+--- a/src/vs/platform/browserView/electron-main/browserViewGroupMainService.ts
++++ b/src/vs/platform/browserView/electron-main/browserViewGroupMainService.ts
+@@ -12,7 +12,6 @@ import { IBrowserViewCreationContext } from '../common/browserView.js';
+ import { BrowserViewGroup } from './browserViewGroup.js';
+ import { CDPEvent, CDPRequest, CDPResponse } from '../common/cdp/types.js';
+ import { IBrowserViewMainService } from './browserViewMainService.js';
+-import { ISandboxNetworkRestrictions } from '../../sandbox/common/sandboxSettingsResolutionHelper.js';
+ 
+ export const IBrowserViewGroupMainService = createDecorator<IBrowserViewGroupMainService>('browserViewGroupMainService');
+ 
+@@ -57,10 +56,6 @@ export class BrowserViewGroupMainService extends Disposable implements IBrowserV
+ 
+ 	}
+ 
+-	setSessionNetworkRestrictions(sessionId: string, restrictions: ISandboxNetworkRestrictions): Promise<void> {
+-		return this.browserViewMainService.setSessionNetworkRestrictions(sessionId, restrictions);
+-	}
+-
+ 	async destroyGroup(groupId: string): Promise<void> {
+ 		this.groups.deleteAndDispose(groupId);
+ 	}
+--- a/src/vs/platform/browserView/electron-main/browserViewMainService.ts
++++ b/src/vs/platform/browserView/electron-main/browserViewMainService.ts
+@@ -6,7 +6,7 @@
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Disposable, DisposableMap, DisposableStore } from '../../../base/common/lifecycle.js';
+ import { VSBuffer } from '../../../base/common/buffer.js';
+-import { BrowserViewPresentation, BrowserViewSessionSelector, BrowserViewStorageScope, isBrowserViewStorageScopeShareableWithAgent, IBrowserElementCommentsUpdate, IBrowserElementSelectionOptions, IBrowserViewAudience, IBrowserViewBounds, IBrowserViewState, IBrowserViewDialogResponse, IBrowserViewService, IBrowserViewCaptureScreenshotOptions, IBrowserViewFindInPageOptions, BrowserViewCommandId, IBrowserViewOwner, IBrowserViewInfo, IBrowserViewCreatedEvent, IBrowserViewEditorOpenOptions, IBrowserViewCreateOptions, IBrowserViewCreationContext, IBrowserViewWindowConfiguration, IBrowserDeviceProfile, BrowserViewChangeEvent, BrowserViewEvent, BrowserViewEventMap, serializeBrowserViewInfo, IBrowserViewAccessibilitySnapshot, getBrowserViewSessionNetwork } from '../common/browserView.js';
++import { BrowserViewPresentation, BrowserViewSessionSelector, BrowserViewStorageScope, IBrowserElementCommentsUpdate, IBrowserElementSelectionOptions, IBrowserViewAudience, IBrowserViewBounds, IBrowserViewState, IBrowserViewDialogResponse, IBrowserViewService, IBrowserViewCaptureScreenshotOptions, IBrowserViewFindInPageOptions, BrowserViewCommandId, IBrowserViewOwner, IBrowserViewInfo, IBrowserViewCreatedEvent, IBrowserViewEditorOpenOptions, IBrowserViewCreateOptions, IBrowserViewCreationContext, IBrowserViewWindowConfiguration, IBrowserDeviceProfile, BrowserViewChangeEvent, BrowserViewEvent, BrowserViewEventMap, serializeBrowserViewInfo, IBrowserViewAccessibilitySnapshot, getBrowserViewSessionNetwork } from '../common/browserView.js';
+ import { ITunnelProxyInfo } from '../../tunnel/common/tunnelProxy.js';
+ import { clipboard, Menu, MenuItem } from 'electron';
+ import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
+@@ -27,9 +27,7 @@ import { BrowserViewInspectElementId } from './browserViewInspector.js';
+ import { equals } from '../../../base/common/objects.js';
+ import { URI } from '../../../base/common/uri.js';
+ import { ILogService } from '../../log/common/log.js';
+-import { IAgentNetworkFilterService } from '../../networkFilter/common/networkFilterService.js';
+ import { formatBrowserViewAccessibility } from './browserViewAccessibility.js';
+-import { ISandboxNetworkRestrictions } from '../../sandbox/common/sandboxSettingsResolutionHelper.js';
+ 
+ export const IBrowserViewMainService = createDecorator<IBrowserViewMainService>('browserViewMainService');
+ 
+@@ -43,11 +41,6 @@ export interface IBrowserViewMainService extends IBrowserViewService {
+ 	/** Create a new target and return it. */
+ 	createTarget(url: string, context: IBrowserViewCreationContext): Promise<BrowserView>;
+ 
+-	/** Validate that a view can be exposed to an agent audience. */
+-	validateAgentAccess(view: BrowserView): void;
+-
+-	/** Validate that a storage scope can be exposed to an agent. */
+-	validateAgentStorageScope(storageScope: BrowserViewStorageScope): void;
+ }
+ 
+ export class BrowserViewMainService extends Disposable implements IBrowserViewMainService {
+@@ -84,13 +77,8 @@ export class BrowserViewMainService extends Disposable implements IBrowserViewMa
+ 		@INativeHostMainService private readonly nativeHostMainService: INativeHostMainService,
+ 		@IApplicationStorageMainService private readonly applicationStorageMainService: IApplicationStorageMainService,
+ 		@ILogService private readonly logService: ILogService,
+-		@IAgentNetworkFilterService private readonly agentNetworkFilterService: IAgentNetworkFilterService,
+ 	) {
+ 		super();
+-		this._register(this.agentNetworkFilterService.onDidChange(() => {
+-			BrowserSession.updateNetworkFiltering();
+-			this._updateAgentAccess();
+-		}));
+ 	}
+ 
+ 	async getOrCreateBrowserView(id: string, options: IBrowserViewCreateOptions): Promise<IBrowserViewInfo> {
+@@ -208,22 +196,9 @@ export class BrowserViewMainService extends Disposable implements IBrowserViewMa
+ 
+ 	async setAudience(id: string, audience: IBrowserViewAudience, enabled: boolean): Promise<void> {
+ 		const view = this._getBrowserView(id);
+-		if (enabled && audience.type === 'agent') {
+-			this.validateAgentAccess(view);
+-		}
+ 		view.setAudience(audience, enabled);
+ 	}
+ 
+-	validateAgentAccess(view: BrowserView): void {
+-		this.validateAgentStorageScope(view.session.storageScope);
+-	}
+-
+-	validateAgentStorageScope(storageScope: BrowserViewStorageScope): void {
+-		if (!isBrowserViewStorageScopeShareableWithAgent(storageScope, this.agentNetworkFilterService.isEnabled())) {
+-			throw new Error('Browser session cannot be exposed to an agent because it does not enforce the current network policy.');
+-		}
+-	}
+-
+ 	async destroyBrowserView(id: string): Promise<void> {
+ 		return this.browserViews.deleteAndDispose(id);
+ 	}
+@@ -484,18 +459,7 @@ export class BrowserViewMainService extends Disposable implements IBrowserViewMa
+ 
+ 	private _createBrowserView(id: string, options: IBrowserViewCreateOptions, editorOpenRequest?: IBrowserViewEditorOpenOptions, electronOptions?: Electron.WebContentsViewConstructorOptions): BrowserView {
+ 		const hasAgentAccess = options.owner.type === 'agent' || options.initialAudiences?.some(audience => audience.type === 'agent') === true;
+-		if (options.sandboxNetworkRestrictions && (options.owner.type !== 'agent'
+-			|| typeof options.session === 'string' || options.session.scope !== BrowserViewStorageScope.Agent
+-			|| options.session.affinity !== options.owner.sessionId)) {
+-			throw new Error('Sandboxed browser views must use their owning agent session storage affinity');
+-		}
+ 		const browserSession = this._resolveBrowserSession(id, options.host.windowId, options.session);
+-		if (options.sandboxNetworkRestrictions && options.owner.type === 'agent') {
+-			browserSession.setSandboxNetworkRestrictions(options.owner.sessionId, options.sandboxNetworkRestrictions);
+-		}
+-		if (hasAgentAccess) {
+-			this.validateAgentStorageScope(browserSession.storageScope);
+-		}
+ 		const view = this._createNativeBrowserView(id, options.host, options.owner, options.presentation ?? BrowserViewPresentation.Listed, browserSession, URI.revive(options.associatedResource), electronOptions);
+ 		if (options.initialAudiences) {
+ 			view.setAudiences(options.initialAudiences);
+@@ -559,34 +523,6 @@ export class BrowserViewMainService extends Disposable implements IBrowserViewMa
+ 		listeners.add(Event.once(view.onDidClose)(() => this.viewEventListeners.deleteAndDispose(view.id)));
+ 	}
+ 
+-	private _updateAgentAccess(): void {
+-		if (!this.agentNetworkFilterService.isEnabled()) {
+-			return;
+-		}
+-
+-		const staleAgentViewIds: string[] = [];
+-		for (const [, view] of this.browserViews) {
+-			if (isBrowserViewStorageScopeShareableWithAgent(view.session.storageScope, true)) {
+-				continue;
+-			}
+-			view.setAudience({ type: 'agent' }, false);
+-			if (view.owner.type === 'agent') {
+-				staleAgentViewIds.push(view.id);
+-			}
+-		}
+-		for (const viewId of staleAgentViewIds) {
+-			this.browserViews.deleteAndDispose(viewId);
+-		}
+-	}
+-
+-	async setSessionNetworkRestrictions(sessionId: string, restrictions: ISandboxNetworkRestrictions): Promise<void> {
+-		for (const [, view] of this.browserViews) {
+-			if (view.owner.type === 'agent' && view.owner.sessionId === sessionId && view.session.sandboxSessionId === sessionId) {
+-				view.session.setSandboxNetworkRestrictions(sessionId, restrictions);
+-			}
+-		}
+-	}
+-
+ 	private async openNew(
+ 		url: string,
+ 		context: IBrowserViewCreationContext,
+--- a/src/vs/platform/browserView/test/common/browserViewGroup.test.ts
++++ b/src/vs/platform/browserView/test/common/browserViewGroup.test.ts
+@@ -5,22 +5,11 @@
+ 
+ import assert from 'assert';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+-import { matchesBrowserViewGroupFilter, matchesBrowserViewSandboxSession } from '../../common/browserViewGroup.js';
++import { matchesBrowserViewGroupFilter } from '../../common/browserViewGroup.js';
+ 
+ suite('BrowserViewGroup', () => {
+ 	ensureNoDisposablesAreLeakedInTestSuite();
+ 
+-	test('sandboxed visibility excludes user pages, other agents and non-isolated storage', () => {
+-		assert.deepStrictEqual([
+-			matchesBrowserViewSandboxSession({ type: 'user' }, undefined, undefined),
+-			matchesBrowserViewSandboxSession({ type: 'user' }, 'session', 'session'),
+-			matchesBrowserViewSandboxSession({ type: 'agent', sessionId: 'other' }, 'session', 'session'),
+-			matchesBrowserViewSandboxSession({ type: 'agent', sessionId: 'session' }, undefined, 'session'),
+-			matchesBrowserViewSandboxSession({ type: 'agent', sessionId: 'session' }, 'other', 'session'),
+-			matchesBrowserViewSandboxSession({ type: 'agent', sessionId: 'session' }, 'session', 'session'),
+-		], [true, false, false, false, false, true]);
+-	});
+-
+ 	test('matches browser IDs and audiences', () => {
+ 		const sessionAudience = [{ type: 'agent', sessionId: 'session' }] as const;
+ 		const allAgentsAudience = [{ type: 'agent' }] as const;

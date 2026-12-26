@@ -1,0 +1,359 @@
+--- a/src/vs/platform/browserView/common/browserView.ts
++++ b/src/vs/platform/browserView/common/browserView.ts
+@@ -9,9 +9,6 @@ import { matchesSomeScheme, Schemas } from '../../../base/common/network.js';
+ import { extUri, extUriBiasedIgnorePathCase, extUriIgnorePathCase, IExtUri } from '../../../base/common/resources.js';
+ import { URI, UriComponents } from '../../../base/common/uri.js';
+ import { localize } from '../../../nls.js';
+-import { AGENT_HOST_SCHEME, fromAgentHostUri, toAgentHostUri } from '../../agentHost/common/agentHostUri.js';
+-import { AGENT_HOST_SESSION_LINK_SCHEME } from '../../agentHost/common/openSessionLink.js';
+-import { ISandboxNetworkRestrictions } from '../../sandbox/common/sandboxSettingsResolutionHelper.js';
+ import { ITunnelProxyInfo } from '../../tunnel/common/tunnelProxy.js';
+ import { IPermissionCategoryState, ISerializedBrowserPermissionsSnapshot, IBrowserDeviceCandidate, BrowserDeviceType, PermissionCategory } from './browserPermissions.js';
+ import type { IntegratedBrowserOpenSource } from './browserViewTelemetry.js';
+@@ -194,8 +191,6 @@ export interface IBrowserViewWindowConfiguration {
+ 
+ /** What is behind a remote network's files. */
+ export interface IBrowserViewNetworkFileSystem {
+-	/** The scheme the remote's files are read with: `vscode-remote` or `vscode-agent-host`. */
+-	readonly scheme: string;
+ 	/** Whether the remote's file system distinguishes paths by case, which depends on its operating system. */
+ 	readonly caseSensitive: boolean;
+ }
+@@ -210,11 +205,11 @@ export interface IBrowserViewRemoteNetwork extends IBrowserViewNetworkFileSystem
+ 	readonly trustAllFiles: boolean;
+ }
+ 
+-/** Resource schemes that address files on a remote's own file system: the window's remote, or a remote agent host. */
+-export const BROWSER_REMOTE_FILE_SCHEMES: readonly string[] = [Schemas.vscodeRemote, AGENT_HOST_SCHEME];
++/** Resource schemes that address files on a remote's own file system: the window's remote. */
++export const BROWSER_REMOTE_FILE_SCHEMES: readonly string[] = [Schemas.vscodeRemote];
+ 
+ /**
+- * The remote a `vscode-remote:` or `vscode-agent-host:` URI points into, and the `file:` URI of the same
++ * The remote a `vscode-remote:` URI points into, and the `file:` URI of the same
+  * location on that remote's own file system, or `undefined` for anything else. The inverse of {@link fileUrlToRemoteUri}.
+  */
+ export function getBrowserViewRemoteFile(uri: URI): { readonly scheme: string; readonly authority: string; readonly fileUri: URI } | undefined {
+@@ -224,13 +219,6 @@ export function getBrowserViewRemoteFile(uri: URI): { readonly scheme: string; r
+ 	if (uri.scheme === Schemas.vscodeRemote) {
+ 		return { scheme: uri.scheme, authority: uri.authority, fileUri: uri.with({ scheme: Schemas.file, authority: '', path }) };
+ 	}
+-	if (uri.scheme === AGENT_HOST_SCHEME) {
+-		const fileUri = fromAgentHostUri(uri.with({ path }));
+-		// A file with an authority (`file://server/share`) is not on the host's own file system.
+-		if (fileUri.scheme === Schemas.file && !fileUri.authority) {
+-			return { scheme: uri.scheme, authority: uri.authority, fileUri };
+-		}
+-	}
+ 	return undefined;
+ }
+ 
+@@ -327,18 +315,14 @@ export const enum BrowserViewPresentation {
+ 	Unlisted = 'unlisted',
+ }
+ 
+-/**
+- * @param allowAgentSessionLinks Whether the window hosting the view has an opener for `agent-host-session://` links,
+- * which makes them open externally as web links do. Otherwise they are denied.
+- */
+-export function getBrowserViewPopupAction(presentation: BrowserViewPresentation, url: string, hasRecentUserGesture: boolean, remoteNetwork = false, allowAgentSessionLinks = false): { action: 'integrated' | 'external' | 'deny'; consumeUserGesture: boolean } {
++export function getBrowserViewPopupAction(presentation: BrowserViewPresentation, url: string, hasRecentUserGesture: boolean, remoteNetwork = false): { action: 'integrated' | 'external' | 'deny'; consumeUserGesture: boolean } {
+ 	if (presentation === BrowserViewPresentation.Listed) {
+ 		return { action: 'integrated', consumeUserGesture: false };
+ 	}
+ 	if (remoteNetwork) {
+ 		return { action: 'deny', consumeUserGesture: hasRecentUserGesture };
+ 	}
+-	if (hasRecentUserGesture && (matchesSomeScheme(url, Schemas.http, Schemas.https) || (allowAgentSessionLinks && matchesSomeScheme(url, AGENT_HOST_SESSION_LINK_SCHEME)))) {
++	if (hasRecentUserGesture && matchesSomeScheme(url, Schemas.http, Schemas.https)) {
+ 		return { action: 'external', consumeUserGesture: true };
+ 	}
+ 	return { action: 'deny', consumeUserGesture: false };
+@@ -377,7 +361,6 @@ export interface IBrowserViewCreatedEvent {
+ 
+ /** Host, ownership, storage, and initial access for a newly created browser view. */
+ export interface IBrowserViewCreationContext {
+-	readonly sandboxNetworkRestrictions?: ISandboxNetworkRestrictions;
+ 	readonly host: IBrowserViewHost;
+ 	readonly owner: IBrowserViewOwner;
+ 	readonly session: BrowserViewSessionSelector;
+@@ -406,7 +389,7 @@ export function splitUrlSuffix(url: string): { readonly base: string; readonly q
+ }
+ 
+ /**
+- * Maps a `vscode-remote:` or `vscode-agent-host:` URL of the remote a session is bound to onto the
++ * Maps a `vscode-remote:` URL of the remote a session is bound to onto the
+  * `file:` URL that sessions on that network serve from the remote's file system.
+  * Other URLs are returned as is.
+  */
+@@ -421,23 +404,15 @@ export function remoteUrlToFileUrl(network: IBrowserViewNetwork | undefined, url
+ 	const fileUrl = 'file://' + original.path.split('/').map(segment => encodeURIComponent(segment).replace(/%3A/gi, ':')).join('/');
+ 	// The query and fragment stay exactly as written, since decoding them would change their meaning.
+ 	const { query, fragment } = splitUrlSuffix(url);
+-	if (remote.scheme === Schemas.vscodeRemote) {
+-		return fileUrl + query + fragment;
+-	}
+-	// The query of an agent host URL is encoded metadata, so the page's query is the one of the file URL it wraps.
+-	const pageQuery = URI.from({ scheme: Schemas.file, path: '/', query: original.query }).toString(true).slice('file:///'.length);
+-	return fileUrl + pageQuery + fragment;
++	return fileUrl + query + fragment;
+ }
+ 
+ /**
+  * The inverse of {@link remoteUrlToFileUrl} for a resource: maps a `file:` URI on the file system of the
+- * remote {@link network} onto the `vscode-remote:` or `vscode-agent-host:` URI that reads it, as given by {@link scheme}.
++ * remote {@link network} onto the `vscode-remote:` URI that reads it.
+  */
+-export function fileUrlToRemoteUri(network: IBrowserViewNetwork, scheme: string, fileUri: URI): URI {
+-	if (scheme === Schemas.vscodeRemote) {
+-		return fileUri.with({ scheme, authority: network.authority });
+-	}
+-	return toAgentHostUri(fileUri, network.authority);
++export function fileUrlToRemoteUri(network: IBrowserViewNetwork, fileUri: URI): URI {
++	return fileUri.with({ scheme: Schemas.vscodeRemote, authority: network.authority });
+ }
+ 
+ /**
+@@ -466,7 +441,6 @@ export interface IBrowserViewStorageKeys {
+ }
+ 
+ export interface IBrowserViewState {
+-	readonly sandboxSessionId?: string;
+ 	url: string;
+ 	title: string;
+ 	canGoBack: boolean;
+@@ -666,10 +640,6 @@ export function isInMemoryStorageScope(scope: BrowserViewStorageScope): boolean
+ 	return scope === BrowserViewStorageScope.Ephemeral || scope === BrowserViewStorageScope.Agent;
+ }
+ 
+-export function isBrowserViewStorageScopeShareableWithAgent(scope: BrowserViewStorageScope, networkFilteringEnabled: boolean): boolean {
+-	return !networkFilteringEnabled || scope === BrowserViewStorageScope.Agent;
+-}
+-
+ /** Selects an existing browser context by ID or resolves one from storage options. */
+ export type BrowserViewSessionSelector = string | IBrowserViewSessionOptions;
+ 
+@@ -764,7 +734,6 @@ export function reviveBrowserViewInfo(info: IBrowserViewSerializedInfo, lastScre
+ }
+ 
+ export interface IBrowserViewService {
+-	setSessionNetworkRestrictions(sessionId: string, restrictions: ISandboxNetworkRestrictions): Promise<void>;
+ 	/** Read-only accessibility snapshot that does not grant agent access. */
+ 	getAccessibilitySnapshot(id: string, expectedHostWindowId: number): Promise<IBrowserViewAccessibilitySnapshot>;
+ 
+--- a/src/vs/platform/browserView/electron-main/browserSession.ts
++++ b/src/vs/platform/browserView/electron-main/browserSession.ts
+@@ -23,8 +23,6 @@ import { authorizeRemoteFilePath, type IRemoteFileAccess } from './browserSessio
+ import { FileAccess, Schemas } from '../../../base/common/network.js';
+ import { IInstantiationService } from '../../instantiation/common/instantiation.js';
+ import { localize } from '../../../nls.js';
+-import { IAgentNetworkFilterService } from '../../networkFilter/common/networkFilterService.js';
+-import { ISandboxNetworkRestrictions } from '../../sandbox/common/sandboxSettingsResolutionHelper.js';
+ 
+ /**
+  * Holds an Electron session along with its storage scope and unique browser
+@@ -121,18 +119,6 @@ export class BrowserSession {
+ 		return ids;
+ 	}
+ 
+-	/** Update network filtering on all live browser sessions. */
+-	static updateNetworkFiltering(): void {
+-		for (const [id, ref] of BrowserSession._byId) {
+-			const browserSession = ref.deref();
+-			if (browserSession) {
+-				browserSession.updateNetworkFilter();
+-			} else {
+-				BrowserSession._byId.delete(id);
+-			}
+-		}
+-	}
+-
+ 	/**
+ 	 * Get or create the singleton global-scope session.
+ 	 */
+@@ -292,21 +278,6 @@ export class BrowserSession {
+ 	private readonly _history: BrowserSessionHistory;
+ 	private readonly _remote: BrowserSessionRemote;
+ 	private readonly _permissions: BrowserSessionPermissions;
+-	private _networkFilterEnabled = false;
+-	private _sandboxNetworkRestrictions?: ISandboxNetworkRestrictions;
+-	sandboxSessionId?: string;
+-
+-	setSandboxNetworkRestrictions(sessionId: string, restrictions: ISandboxNetworkRestrictions): void {
+-		if (this.storageScope !== BrowserViewStorageScope.Agent) {
+-			throw new Error('Sandbox network restrictions require an isolated Agent browser session');
+-		}
+-		if (this.sandboxSessionId !== undefined && this.sandboxSessionId !== sessionId) {
+-			throw new Error('Browser sandbox restrictions cannot be shared across agent sessions');
+-		}
+-		this.sandboxSessionId = sessionId;
+-		this._sandboxNetworkRestrictions = restrictions;
+-		this.updateNetworkFilter(true);
+-	}
+ 
+ 	/**
+ 	 * @deprecated Don't use this directly. Create sessions via the static factory methods.
+@@ -324,7 +295,6 @@ export class BrowserSession {
+ 		readonly storageScope: BrowserViewStorageScope,
+ 		private _network: IBrowserViewNetwork | undefined,
+ 		private readonly affinity: string | undefined,
+-		@IAgentNetworkFilterService private readonly agentNetworkFilterService: IAgentNetworkFilterService,
+ 		@IWindowsMainService private readonly windowsMainService: IWindowsMainService,
+ 		@IProtocolMainService private readonly protocolMainService: IProtocolMainService,
+ 	) {
+@@ -332,7 +302,6 @@ export class BrowserSession {
+ 		this._history = new BrowserSessionHistory(this);
+ 		this._remote = new BrowserSessionRemote(this);
+ 		this._permissions = new BrowserSessionPermissions(this);
+-		this.updateNetworkFilter();
+ 		this.configure();
+ 		BrowserSession.knownSessions.add(electronSession);
+ 		BrowserSession._bySession.set(electronSession, this);
+@@ -395,31 +364,6 @@ export class BrowserSession {
+ 		this._permissions.connectStorage(storage);
+ 	}
+ 
+-	/**
+-	 * Dynamically apply network filtering to Agent sessions.
+-	 */
+-	private updateNetworkFilter(force = false): void {
+-		if (this.storageScope !== BrowserViewStorageScope.Agent) {
+-			return;
+-		}
+-
+-		const enabled = this.agentNetworkFilterService.isEnabled(this._sandboxNetworkRestrictions);
+-		if (!force && this._networkFilterEnabled === enabled) {
+-			return;
+-		}
+-		this._networkFilterEnabled = enabled;
+-		this.electronSession.webRequest.onBeforeRequest(enabled ? (details, callback) => {
+-			let uri: URI;
+-			try {
+-				uri = URI.parse(details.url, true);
+-			} catch {
+-				callback({ cancel: true });
+-				return;
+-			}
+-			callback({ cancel: !this.agentNetworkFilterService.isUriAllowed(uri, this._sandboxNetworkRestrictions) });
+-		} : null);
+-	}
+-
+ 	/**
+ 	 * Apply permissions, protocols, and preload scripts to the session.
+ 	 */
+@@ -463,7 +407,7 @@ export class BrowserSession {
+ 			path,
+ 			scheme: Schemas.vscodeManagedRemoteResource,
+ 			authority: `window:${window.id}`,
+-			query: new URLSearchParams({ authority, scheme: access.scheme }).toString(),
++			query: new URLSearchParams({ authority }).toString(),
+ 			fragment: ''
+ 		}));
+ 	}
+--- a/src/vs/platform/browserView/electron-main/browserSessionFiles.ts
++++ b/src/vs/platform/browserView/electron-main/browserSessionFiles.ts
+@@ -20,10 +20,10 @@ export interface IRemoteFileAccess extends IBrowserViewNetworkFileSystem {
+  * A window only contributes to the networks it is connected to.
+  */
+ export function computeRemoteFileAccess(windows: Iterable<{ readonly [authority: string]: IBrowserViewRemoteNetwork } | undefined>): Map<string, IRemoteFileAccess> {
+-	const merged = new Map<string, { roots: Set<string>; trustAllFiles: boolean; scheme: string; caseSensitive: boolean }>();
++	const merged = new Map<string, { roots: Set<string>; trustAllFiles: boolean; caseSensitive: boolean }>();
+ 	for (const networks of windows) {
+ 		for (const [authority, network] of Object.entries(networks ?? {})) {
+-			const remote = merged.get(authority) ?? { roots: new Set<string>(), trustAllFiles: false, scheme: network.scheme, caseSensitive: network.caseSensitive };
++			const remote = merged.get(authority) ?? { roots: new Set<string>(), trustAllFiles: false, caseSensitive: network.caseSensitive };
+ 			remote.trustAllFiles ||= network.trustAllFiles;
+ 			remote.caseSensitive &&= network.caseSensitive;
+ 			for (const root of network.trustedRoots) {
+--- a/src/vs/platform/browserView/electron-main/browserView.ts
++++ b/src/vs/platform/browserView/electron-main/browserView.ts
+@@ -213,7 +213,7 @@ export class BrowserView extends Disposable {
+ 		this._ownerWindow.win?.contentView.addChildView(this._view);
+ 
+ 		this._view.webContents.setWindowOpenHandler((details) => {
+-			const { action, consumeUserGesture } = getBrowserViewPopupAction(this.presentation, details.url, this.hasRecentUserGesture(), this.session.network !== undefined, !this._ownerWindow.config?.isSessionsWindow);
++			const { action, consumeUserGesture } = getBrowserViewPopupAction(this.presentation, details.url, this.hasRecentUserGesture(), this.session.network !== undefined);
+ 			if (action !== 'integrated') {
+ 				if (consumeUserGesture) {
+ 					this._lastUserGestureTimestamp = -Infinity;
+@@ -719,7 +719,6 @@ export class BrowserView extends Disposable {
+ 			lastError: this._lastError,
+ 			certificateError: this.session.trust.getCertificateError(url),
+ 			session: this.session.options,
+-			sandboxSessionId: this.session.sandboxSessionId,
+ 			storageKeys: { ...this.session.history.storageKeys, ...this.session.permissions.storageKeys },
+ 			permissions: this.session.permissions.serialize(),
+ 			pendingDialog: this.dialogs.pendingDialog,
+--- a/src/vs/platform/environment/common/argv.ts
++++ b/src/vs/platform/environment/common/argv.ts
+@@ -91,8 +91,6 @@ export interface NativeParsedArgs {
+ 	debugRenderer?: boolean; // whether we expect a debugger (js-debug) to attach to the renderer, incl webviews+webworker
+ 	'inspect-ptyhost'?: string;
+ 	'inspect-brk-ptyhost'?: string;
+-	'inspect-agenthost'?: string;
+-	'inspect-brk-agenthost'?: string;
+ 	'inspect-sharedprocess'?: string;
+ 	'inspect-brk-sharedprocess'?: string;
+ 	'disable-extensions'?: boolean;
+--- a/src/vs/platform/environment/node/argv.ts
++++ b/src/vs/platform/environment/node/argv.ts
+@@ -173,8 +173,6 @@ export const OPTIONS: OptionDescriptions<Required<NativeParsedArgs>> = {
+ 	'debugRenderer': { type: 'boolean' },
+ 	'inspect-ptyhost': { type: 'string', allowEmptyValue: true },
+ 	'inspect-brk-ptyhost': { type: 'string', allowEmptyValue: true },
+-	'inspect-agenthost': { type: 'string', allowEmptyValue: true },
+-	'inspect-brk-agenthost': { type: 'string', allowEmptyValue: true },
+ 	'inspect-sharedprocess': { type: 'string', allowEmptyValue: true },
+ 	'inspect-brk-sharedprocess': { type: 'string', allowEmptyValue: true },
+ 	'export-default-configuration': { type: 'string' },
+--- a/src/vs/platform/environment/node/environmentService.ts
++++ b/src/vs/platform/environment/node/environmentService.ts
+@@ -26,10 +26,6 @@ export function parsePtyHostDebugPort(args: NativeParsedArgs, isBuilt: boolean):
+ 	return parseDebugParams(args['inspect-ptyhost'], args['inspect-brk-ptyhost'], 5877, isBuilt, args.extensionEnvironment);
+ }
+ 
+-export function parseAgentHostDebugPort(args: NativeParsedArgs, isBuilt: boolean): IDebugParams {
+-	return parseDebugParams(args['inspect-agenthost'], args['inspect-brk-agenthost'], 5878, isBuilt, args.extensionEnvironment);
+-}
+-
+ export function parseSharedProcessDebugPort(args: NativeParsedArgs, isBuilt: boolean): IDebugParams {
+ 	return parseDebugParams(args['inspect-sharedprocess'], args['inspect-brk-sharedprocess'], 5879, isBuilt, args.extensionEnvironment);
+ }
+--- a/src/vs/platform/remote/electron-browser/electronRemoteResourceLoader.ts
++++ b/src/vs/platform/remote/electron-browser/electronRemoteResourceLoader.ts
+@@ -10,7 +10,6 @@ import { Disposable } from '../../../base/common/lifecycle.js';
+ import { getMediaOrTextMime } from '../../../base/common/mime.js';
+ import { Schemas } from '../../../base/common/network.js';
+ import { URI } from '../../../base/common/uri.js';
+-import { AGENT_HOST_SCHEME, toAgentHostUri } from '../../agentHost/common/agentHostUri.js';
+ import { IServerChannel } from '../../../base/parts/ipc/common/ipc.js';
+ import { FileOperationError, FileOperationResult, IFileContent, IFileService } from '../../files/common/files.js';
+ import { IBrowserResourceService } from '../../files/common/browserResourceService.js';
+@@ -67,13 +66,11 @@ export class ElectronRemoteResourceLoader extends Disposable {
+ 
+ 		let content: IFileContent;
+ 		try {
+-			const actual = params.get('scheme') === AGENT_HOST_SCHEME
+-				? toAgentHostUri(URI.from({ scheme: Schemas.file, path: uri.path }), authority)
+-				: uri.with({
+-					scheme: Schemas.vscodeRemote,
+-					authority,
+-					query: '',
+-				});
++			const actual = uri.with({
++				scheme: Schemas.vscodeRemote,
++				authority,
++				query: '',
++			});
+ 			content = await this.fileService.readFile(actual);
+ 		} catch (e) {
+ 			const str = encodeBase64(VSBuffer.fromString(e.message));
+@@ -92,7 +89,7 @@ export class ElectronRemoteResourceLoader extends Disposable {
+ 		return (uri: URI) => uri.with({
+ 			scheme: Schemas.vscodeManagedRemoteResource,
+ 			authority: `window:${this.windowId}`,
+-			query: new URLSearchParams({ authority: uri.authority, scheme: uri.scheme }).toString(),
++			query: new URLSearchParams({ authority: uri.authority }).toString(),
+ 		});
+ 	}
+ }

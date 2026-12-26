@@ -1,0 +1,370 @@
+--- a/src/vs/workbench/contrib/remoteTunnel/electron-browser/remoteTunnel.contribution.ts
++++ b/src/vs/workbench/contrib/remoteTunnel/electron-browser/remoteTunnel.contribution.ts
+@@ -28,7 +28,6 @@ import { IProductService } from '../../../../platform/product/common/productServ
+ import { IProgress, IProgressService, IProgressStep, ProgressLocation } from '../../../../platform/progress/common/progress.js';
+ import { IQuickInputService, IQuickPickItem, IQuickPickSeparator, QuickPickItem } from '../../../../platform/quickinput/common/quickInput.js';
+ import { Registry } from '../../../../platform/registry/common/platform.js';
+-import { AgentHostRemoteConnectionsBackend, AgentHostRemoteConnectionsSettingId, IMissionControlSharingService, isGitHubEnvironmentBackend } from '../../../../platform/agentHost/common/missionControlEnvironment.js';
+ import { CONFIGURATION_KEY_HOST_NAME, CONFIGURATION_KEY_PREFIX, CONFIGURATION_KEY_PREVENT_SLEEP, ConnectionInfo, INACTIVE_TUNNEL_MODE, IRemoteTunnelService, IRemoteTunnelSession, LOGGER_NAME, LOG_ID, MAX_TUNNEL_NAME_LENGTH, TunnelStatus } from '../../../../platform/remoteTunnel/common/remoteTunnel.js';
+ import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
+ import { IWorkspaceContextService, isUntitledWorkspace } from '../../../../platform/workspace/common/workspace.js';
+@@ -157,8 +156,6 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 		@IWorkspaceContextService private workspaceContextService: IWorkspaceContextService,
+ 		@IProgressService private progressService: IProgressService,
+ 		@INotificationService private notificationService: INotificationService,
+-		@IConfigurationService private readonly configurationService: IConfigurationService,
+-		@IMissionControlSharingService private readonly missionControlSharingService: IMissionControlSharingService,
+ 	) {
+ 		super();
+ 
+@@ -341,33 +338,18 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 		return session.session.accessToken || session.session.idToken;
+ 	}
+ 
+-	/**
+-	 * How this computer is shared as a GitHub environment, which stops tunnels other than one shared next to it with the
+-	 * environment's GitHub account, the one its clients connect with: `undefined` when it isn't, and an `accountId` once
+-	 * the environment is registered with that account.
+-	 */
+-	private getGitHubEnvironmentSharing(): { readonly accountId: string | undefined } | undefined {
+-		if (!isGitHubEnvironmentBackend(this.configurationService.getValue<AgentHostRemoteConnectionsBackend>(AgentHostRemoteConnectionsSettingId)) || !this.missionControlSharingService.enabled.get()) {
+-			return undefined;
+-		}
+-		return { accountId: this.missionControlSharingService.state.get() === 'enabled' ? this.missionControlSharingService.accountId : undefined };
+-	}
+-
+-	private async startTunnel(asService: boolean, authenticationProviderId?: 'github', gitHubEnvironmentAccountId?: string): Promise<ConnectionInfo | 'canceled' | undefined> {
++	private async startTunnel(asService: boolean, authenticationProviderId?: 'github'): Promise<ConnectionInfo | 'canceled' | undefined> {
+ 		if (this.connectionInfo) {
+ 			return this.connectionInfo;
+ 		}
+ 
+ 		this.storageService.store(REMOTE_TUNNEL_HAS_USED_BEFORE, true, StorageScope.APPLICATION, StorageTarget.MACHINE);
+ 
+-		let startedNextToGitHubEnvironment = false;
+-		let connected = false;
+-		try {
+-			let tokenProblems = false;
++		let tokenProblems = false;
+ 			for (let i = 0; i < INVALID_TOKEN_RETRIES; i++) {
+ 				tokenProblems = false;
+ 
+-				const authenticationSession = await this.getAuthenticationSession(authenticationProviderId, gitHubEnvironmentAccountId);
++				const authenticationSession = await this.getAuthenticationSession(authenticationProviderId);
+ 				if (authenticationSession === 'canceled') {
+ 					this.logger.info('Account selection canceled, not starting tunnel');
+ 					return 'canceled';
+@@ -376,14 +358,6 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 					this.logger.info('No authentication session available, not starting tunnel');
+ 					return undefined;
+ 				}
+-				const sharing = this.getGitHubEnvironmentSharing();
+-				if ((sharing !== undefined) !== (gitHubEnvironmentAccountId !== undefined) || sharing?.accountId !== gitHubEnvironmentAccountId) {
+-					// Otherwise the tunnel would be stopped, or replace how this computer is shared now.
+-					this.logger.info('Sharing changed while choosing an account, not starting tunnel');
+-					this.notificationService.info(localize('startTunnel.sharingChanged', "Remote Tunnel Access wasn't turned on because the way this computer is shared changed in the meantime. Try again."));
+-					return 'canceled';
+-				}
+-
+ 				const result = await this.progressService.withProgress(
+ 					{
+ 						location: ProgressLocation.Notification,
+@@ -423,11 +397,7 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 							});
+ 							const token = this.getPreferredTokenFromSession(authenticationSession);
+ 							const account: IRemoteTunnelSession = { sessionId: authenticationSession.session.id, token, providerId: authenticationSession.providerId, accountLabel: authenticationSession.session.account.label };
+-							// A tunnel next to the GitHub environment keeps a tunnel that already runs, e.g. one started for its clients.
+-							startedNextToGitHubEnvironment ||= gitHubEnvironmentAccountId !== undefined;
+-							const started = gitHubEnvironmentAccountId !== undefined
+-								? this.remoteTunnelService.startSecondaryTunnel(account)
+-								: this.remoteTunnelService.startTunnel({ active: true, asService, session: account });
++							const started = this.remoteTunnelService.startTunnel({ active: true, asService, session: account });
+ 							started.then(status => {
+ 								if (!completed && (status.type === 'connected' || status.type === 'disconnected')) {
+ 									listener.dispose();
+@@ -443,28 +413,16 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 					}
+ 				);
+ 				if (result || !tokenProblems) {
+-					connected = !!result;
+ 					return result;
+ 				}
+ 			}
+ 			return undefined;
+-		} finally {
+-			if (startedNextToGitHubEnvironment && !connected) {
+-				// Its tunnel disconnected; doesn't leave the computer shared through it, unless another request started it
+-				// again in the meantime, e.g. for a client of the GitHub environment.
+-				try {
+-					await this.remoteTunnelService.stopSecondaryTunnel({ onlyIfDisconnected: true });
+-				} catch (error) {
+-					this.logger.error(error);
+-				}
+-			}
+-		}
+ 	}
+ 
+ 	/** Resolves to `'canceled'` when the account picker is dismissed without choosing an account, or the user declines to sign in. */
+-	private async getAuthenticationSession(authenticationProviderId?: 'github', accountId?: string): Promise<ExistingSessionItem | 'canceled' | undefined> {
++	private async getAuthenticationSession(authenticationProviderId?: 'github'): Promise<ExistingSessionItem | 'canceled' | undefined> {
+ 		if (authenticationProviderId) {
+-			return this.getAuthenticationSessionForProvider(authenticationProviderId, accountId);
++			return this.getAuthenticationSessionForProvider(authenticationProviderId);
+ 		}
+ 
+ 		const authenticationProviders = await this.getAuthenticationProviders();
+@@ -501,41 +459,35 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 	}
+ 
+ 	/**
+-	 * Resolves to `'canceled'` when the user declines to sign in, or, with an `accountId`, signs in with another account.
++	 * Resolves to `'canceled'` when the user declines to sign in.
+ 	 */
+-	private async getAuthenticationSessionForProvider(providerId: 'github', accountId?: string): Promise<ExistingSessionItem | 'canceled' | undefined> {
++	private async getAuthenticationSessionForProvider(providerId: 'github'): Promise<ExistingSessionItem | 'canceled' | undefined> {
+ 		const provider = (await this.getAuthenticationProviders()).find(provider => provider.id === providerId);
+ 		if (!provider) {
+ 			return undefined;
+ 		}
+ 
+-		const session = (await this.getAllSessions([provider])).find(session => accountId === undefined || session.session.account.id === accountId);
++		const session = (await this.getAllSessions([provider]))[0];
+ 		if (session) {
+ 			return session;
+ 		}
+ 
+-		if (!await this.confirmGitHubSignIn(provider, accountId)) {
++		if (!await this.confirmGitHubSignIn(provider)) {
+ 			return 'canceled';
+ 		}
+ 
+-		const account = accountId !== undefined ? (await this.authenticationService.getAccounts(provider.id)).find(account => account.id === accountId) : undefined;
+-		const created = await this.authenticationService.createSession(provider.id, provider.scopes, account ? { account } : undefined);
+-		if (accountId !== undefined && created.account.id !== accountId) {
+-			this.notificationService.error(localize('signIn.github.otherAccount', "Remote Tunnel Access wasn't turned on because you signed in with {0}. Sign in with the GitHub account that this computer is shared with as a GitHub environment.", created.account.label));
+-			return 'canceled';
+-		}
++		const created = await this.authenticationService.createSession(provider.id, provider.scopes);
+ 		return this.createExistingSessionItem(created, provider.id);
+ 	}
+ 
+ 	/**
+ 	 * Explains why sharing needs a GitHub sign-in before the browser opens for it, and resolves to
+-	 * whether the user wants to continue. With an `accountId`, only that account's sign-in counts.
++	 * whether the user wants to continue.
+ 	 */
+-	private async confirmGitHubSignIn(provider: IAuthenticationProvider, accountId?: string): Promise<boolean> {
+-		const isAccount = (id: string) => accountId === undefined || id === accountId;
++	private async confirmGitHubSignIn(provider: IAuthenticationProvider): Promise<boolean> {
+ 		// Sessions with the tunnel scopes that `getAllSessions` skipped were rejected by the tunnel service.
+-		const hasRejectedSession = (await this.authenticationService.getSessions(provider.id, provider.scopes)).some(session => isAccount(session.account.id));
+-		const isSignedIn = !hasRejectedSession && (await this.authenticationService.getAccounts(provider.id)).some(account => isAccount(account.id));
++		const hasRejectedSession = (await this.authenticationService.getSessions(provider.id, provider.scopes)).length > 0;
++		const isSignedIn = !hasRejectedSession && (await this.authenticationService.getAccounts(provider.id)).length > 0;
+ 		const { confirmed } = await this.dialogService.confirm({
+ 			type: 'info',
+ 			message: localize('signIn.github.message', "Sign in with GitHub to share this computer?"),
+@@ -679,15 +631,7 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 					storageService.store(REMOTE_TUNNEL_PROMPTED_PREVIEW_STORAGE_KEY, true, StorageScope.APPLICATION, StorageTarget.USER);
+ 				}
+ 
+-				// While this computer is shared as a GitHub environment, which stops other tunnels, the tunnel runs next to it
+-				// with its GitHub account and turns off with it, so it doesn't run as a service.
+-				const gitHubEnvironment = that.getGitHubEnvironmentSharing();
+-				if (gitHubEnvironment && gitHubEnvironment.accountId === undefined) {
+-					notificationService.info(localize('turnOn.gitHubEnvironmentPending', "Remote Tunnel Access wasn't turned on because sharing this computer as a GitHub environment hasn't finished. Try again once it is shared."));
+-					return 'canceled';
+-				}
+-				const gitHubEnvironmentAccountId = gitHubEnvironment?.accountId;
+-				const asService = options?.showServiceOption === false || gitHubEnvironmentAccountId !== undefined
++				const asService = options?.showServiceOption === false
+ 					? false
+ 					: await new Promise<boolean | undefined>(resolve => {
+ 						const disposables = new DisposableStore();
+@@ -712,7 +656,7 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
+ 					return 'canceled';
+ 				}
+ 
+-				const connectionInfo = await that.startTunnel(/* installAsService= */ asService, gitHubEnvironmentAccountId !== undefined ? 'github' : options?.authenticationProviderId, gitHubEnvironmentAccountId);
++				const connectionInfo = await that.startTunnel(/* installAsService= */ asService, options?.authenticationProviderId);
+ 				if (connectionInfo === 'canceled') {
+ 					return 'canceled';
+ 				}
+--- a/src/vs/workbench/contrib/terminal/browser/terminal.contribution.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminal.contribution.ts
+@@ -48,7 +48,6 @@ import { TerminalProfileService } from './terminalProfileService.js';
+ import { TerminalService } from './terminalService.js';
+ import { TerminalUnattendedRestartParticipant } from './terminalUnattendedRestart.js';
+ import { TerminalViewPane } from './terminalView.js';
+-import { AgentHostTerminalService, IAgentHostTerminalService } from './agentHostTerminalService.js';
+ 
+ // Register services
+ registerSingleton(ITerminalLogService, TerminalLogService, InstantiationType.Delayed);
+@@ -59,7 +58,6 @@ registerSingleton(ITerminalEditingService, TerminalEditingService, Instantiation
+ registerSingleton(ITerminalGroupService, TerminalGroupService, InstantiationType.Delayed);
+ registerSingleton(ITerminalInstanceService, TerminalInstanceService, InstantiationType.Delayed);
+ registerSingleton(ITerminalProfileService, TerminalProfileService, InstantiationType.Delayed);
+-registerSingleton(IAgentHostTerminalService, AgentHostTerminalService, InstantiationType.Delayed);
+ registerSingleton(ITerminalAppearanceCustomization, TerminalAppearanceCustomization, InstantiationType.Delayed);
+ 
+ // Register workbench contributions
+--- a/src/vs/workbench/contrib/terminal/browser/terminal.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminal.ts
+@@ -103,19 +103,6 @@ export interface ITerminalInstanceService {
+ 	didRegisterBackend(backend: ITerminalBackend): void;
+ }
+ 
+-/**
+- * A lightweight command detection source for terminals connected via the Agent Host Protocol.
+- * Provides a subset of {@link ICommandDetectionCapability} driven by AHP protocol actions
+- * (`terminal/commandExecuted`, `terminal/commandFinished`) rather than local shell integration.
+- */
+-export interface IAhpTerminalCommandSource extends IDisposable {
+-	readonly commands: readonly ITerminalCommand[];
+-	readonly executingCommandObject: ITerminalCommand | undefined;
+-	readonly onCommandExecuted: Event<ITerminalCommand>;
+-	readonly onCommandFinished: Event<ITerminalCommand>;
+-	getCommandById(id: string): ITerminalCommand | undefined;
+-}
+-
+ /**
+  * Service enabling communication between the chat tool implementation in terminal contrib and workbench contribs.
+  * Acts as a communication mechanism for chat-related terminal features.
+@@ -306,21 +293,6 @@ export interface ITerminalChatService {
+ 	 */
+ 	readonly onDidContinueInBackground: Event<string>;
+ 
+-	/**
+-	 * Register an AHP command source for a tool session. The source provides command detection
+-	 * events for terminals connected via the Agent Host Protocol.
+-	 * @param terminalToolSessionId The tool session ID to associate with the source
+-	 * @param source The AHP command source
+-	 * @returns A disposable that unregisters the source when disposed
+-	 */
+-	registerAhpCommandSource(terminalToolSessionId: string, source: IAhpTerminalCommandSource, promisedTerminal: Promise<ITerminalInstance>): IDisposable;
+-
+-	/**
+-	 * Retrieve the AHP command source for a given tool session.
+-	 * @param terminalToolSessionId The tool session ID to look up
+-	 * @returns The AHP command source if registered, undefined otherwise
+-	 */
+-	getAhpCommandSource(terminalToolSessionId: string): IAhpTerminalCommandSource | undefined;
+ }
+ 
+ /**
+--- a/src/vs/workbench/contrib/terminal/browser/terminalEditorInput.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminalEditorInput.ts
+@@ -183,7 +183,7 @@ export class TerminalEditorInput extends EditorInput implements IEditorCloseHand
+ 			dispose(disposeListeners);
+ 
+ 			// Don't touch processes if the shutdown was a result of reload as they will be reattached. As in the panel, only
+-			// those that persist: a detached process nothing reattaches to, such as of an agent host terminal, would outlive
++			// those that persist: a detached process nothing reattaches to, such as of a tool terminal, would outlive
+ 			// the window.
+ 			const shouldPersistTerminals = this._configurationService.getValue<boolean>(TerminalSettingId.EnablePersistentSessions) && e.reason === ShutdownReason.RELOAD;
+ 			if (shouldPersistTerminals && instance.shouldPersist) {
+--- a/src/vs/workbench/contrib/terminal/browser/terminalProfileResolverService.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminalProfileResolverService.ts
+@@ -189,18 +189,6 @@ export abstract class BaseTerminalProfileResolverService extends Disposable impl
+ 	}
+ 
+ 	private async _getUnresolvedDefaultProfile(options: IShellLaunchConfigResolveOptions): Promise<ITerminalProfile> {
+-		// If agent host shell is allowed, prefer that.
+-		if (options.allowAgentHostShell) {
+-			const raw = this._configurationService.getValue(`terminal.integrated.agentHostProfile.${this._getOsKey(options.os)}`);
+-			if (isString(raw)) {
+-				await this._terminalProfileService.profilesReady;
+-			}
+-			const agentHostShellProfile = this._getUnresolvedAgentHostShellProfile(options);
+-			if (agentHostShellProfile) {
+-				return agentHostShellProfile;
+-			}
+-		}
+-
+ 		// If automation shell is allowed, prefer that
+ 		if (options.allowAutomationShell) {
+ 			const automationShellProfile = this._getUnresolvedAutomationShellProfile(options);
+@@ -283,31 +271,6 @@ export abstract class BaseTerminalProfileResolverService extends Disposable impl
+ 		return undefined;
+ 	}
+ 
+-	private _getUnresolvedAgentHostShellProfile(options: IShellLaunchConfigResolveOptions): ITerminalProfile | undefined {
+-		const agentHostProfile = this._configurationService.getValue(`terminal.integrated.agentHostProfile.${this._getOsKey(options.os)}`);
+-
+-		// Allow a string value as a reference to a named profile under
+-		// `terminal.integrated.profiles.<os>` — same convention as
+-		// `terminal.integrated.defaultProfile.<os>` — so users don't have
+-		// to inline the path when they already have the profile defined.
+-		if (isString(agentHostProfile)) {
+-			const named = this._terminalProfileService.availableProfiles.find(p => p.profileName === agentHostProfile && !p.isAutoDetected);
+-			if (named) {
+-				const cloned = deepClone(named);
+-				cloned.icon = this._getCustomIcon(cloned.icon) || Codicon.tools;
+-				return cloned;
+-			}
+-			return undefined;
+-		}
+-
+-		if (this._isValidAutomationProfile(agentHostProfile, options.os)) {
+-			agentHostProfile.icon = this._getCustomIcon(agentHostProfile.icon) || Codicon.tools;
+-			return agentHostProfile;
+-		}
+-
+-		return undefined;
+-	}
+-
+ 	private async _resolveProfile(profile: ITerminalProfile, options: IShellLaunchConfigResolveOptions): Promise<ITerminalProfile> {
+ 		const env = await this._context.getEnvironment(options.remoteAuthority);
+ 
+--- a/src/vs/workbench/contrib/terminal/common/terminal.ts
++++ b/src/vs/workbench/contrib/terminal/common/terminal.ts
+@@ -97,7 +97,6 @@ export interface IShellLaunchConfigResolveOptions {
+ 	remoteAuthority: string | undefined;
+ 	os: OperatingSystem;
+ 	allowAutomationShell?: boolean;
+-	allowAgentHostShell?: boolean;
+ }
+ 
+ export type FontWeight = 'normal' | 'bold' | number;
+@@ -199,7 +198,6 @@ export interface ITerminalConfiguration {
+ 		title: string;
+ 		description: string;
+ 		separator: string;
+-		allowAgentCliTitle: boolean;
+ 	};
+ 	bellDuration: number;
+ 	defaultLocation: TerminalLocationConfigValue;
+--- a/src/vs/workbench/contrib/terminal/common/terminalConfiguration.ts
++++ b/src/vs/workbench/contrib/terminal/common/terminalConfiguration.ts
+@@ -24,7 +24,7 @@ const terminalDescriptors = '\n- ' + [
+ 	'`\${workspaceFolder}`: ' + localize('workspaceFolder', "the workspace in which the terminal was launched."),
+ 	'`\${workspaceFolderName}`: ' + localize('workspaceFolderName', "the `name` of the workspace in which the terminal was launched."),
+ 	'`\${local}`: ' + localize('local', "indicates a local terminal in a remote workspace."),
+-	'`\${host}`: ' + localize('host', "the name of the remote agent host the terminal runs on."),
++	'`\${host}`: ' + localize('host', "the name of the host the terminal runs on."),
+ 	'`\${process}`: ' + localize('process', "the name of the terminal process."),
+ 	'`\${progress}`: ' + localize('progress', "the progress state as reported by the `OSC 9;4` sequence."),
+ 	'`\${separator}`: ' + localize('separator', "a conditional separator {0} that only shows when it's surrounded by variables with values or static text.", '(` - `)'),
+@@ -137,11 +137,6 @@ export const terminalConfiguration: IStringDictionary<IConfigurationPropertySche
+ 		default: 'doubleClick',
+ 		description: localize('terminal.integrated.tabs.focusMode', "Controls whether focusing the terminal of a tab happens on double or single click.")
+ 	},
+-	[TerminalSettingId.TabsAllowAgentCliTitle]: {
+-		description: localize('terminal.integrated.tabs.allowAgentCliTitle', "Controls whether agentic CLIs (such as Claude Code, Codex, Command Code, GitHub Copilot CLI, and Gemini CLI) are allowed to set the terminal tab title via escape sequences. When disabled, the configured tab title template is used instead."),
+-		type: 'boolean',
+-		default: true,
+-	},
+ 	[TerminalSettingId.MacOptionIsMeta]: {
+ 		description: localize('terminal.integrated.macOptionIsMeta', "Controls whether to treat the option key as the meta key in the terminal on macOS."),
+ 		type: 'boolean',
+--- a/src/vs/workbench/contrib/terminalContrib/typeAhead/common/terminalTypeAheadConfiguration.ts
++++ b/src/vs/workbench/contrib/terminalContrib/typeAhead/common/terminalTypeAheadConfiguration.ts
+@@ -38,7 +38,7 @@ export const terminalTypeAheadConfiguration: IStringDictionary<IConfigurationPro
+ 		enumDescriptions: [
+ 			localize('terminal.integrated.localEchoEnabled.on', "Always enabled"),
+ 			localize('terminal.integrated.localEchoEnabled.off', "Always disabled"),
+-			localize('terminal.integrated.localEchoEnabled.auto', "Enabled only for remote terminals, such as those in remote workspaces or on remote agent hosts")
++			localize('terminal.integrated.localEchoEnabled.auto', "Enabled only for remote terminals, such as those in remote workspaces")
+ 		],
+ 		default: 'off',
+ 		tags: ['preview'],

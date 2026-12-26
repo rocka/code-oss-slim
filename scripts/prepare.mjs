@@ -1266,7 +1266,9 @@ async function trimPackageDependencies() {
     if (!await fs.pathExists(lockPath)) {
       continue;
     }
-    const lockText = await fs.readFile(lockPath, 'utf8');
+    // Git can check the upstream lockfile out with CRLF on Windows. Normalize
+    // before the line-based importer trimming below looks for section headers.
+    const lockText = (await fs.readFile(lockPath, 'utf8')).replace(/\r\n/g, '\n');
     let updated = removePnpmImporterDependencies(lockText, importers, removeDeps);
     if (lockPath === path.join(src, 'pnpm-lock.yaml')) {
       for (const dep of moveToDevDependencies) {

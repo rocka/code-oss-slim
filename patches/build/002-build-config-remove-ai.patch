@@ -1,0 +1,396 @@
+--- a/build/gulpfile.extensions.ts
++++ b/build/gulpfile.extensions.ts
+@@ -65,9 +65,7 @@ const compilations = [
+ 	'extensions/markdown-language-features/tsconfig.json',
+ 	'extensions/markdown-math/tsconfig.json',
+ 	'extensions/merge-conflict/tsconfig.json',
+-	'extensions/mermaid-markdown-features/tsconfig.json',
+ 	'extensions/terminal-suggest/tsconfig.json',
+-	'extensions/microsoft-authentication/tsconfig.json',
+ 	'extensions/notebook-renderers/tsconfig.json',
+ 	'extensions/npm/tsconfig.json',
+ 	'extensions/pdf-preview/tsconfig.json',
+--- a/build/gulpfile.reh.ts
++++ b/build/gulpfile.reh.ts
+@@ -24,14 +24,14 @@ import glob from 'glob';
+ import { promisify } from 'util';
+ import rceditCallback from 'rcedit';
+ import { compileApiProposalNamesTask, copyCodiconsTask } from './lib/compilation.ts';
+-import { cleanExtensionsBuildTask, compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileExtensionMediaBuildTask, compileCopilotExtensionBuildTask } from './gulpfile.extensions.ts';
++import { cleanExtensionsBuildTask, compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileExtensionMediaBuildTask } from './gulpfile.extensions.ts';
+ import * as cp from 'child_process';
+ import crypto from 'crypto';
+ import log from 'fancy-log';
+ import { runEsbuildBundle, getBootstrapEntryPointsForTarget } from './lib/esbuild.ts';
+ import { fetchUrls } from './lib/fetch.ts';
+ import { downloadFeedPackage } from './lib/azureFeed.ts';
+-import { ensureCopilotPlatformPackage, getCopilotExcludeFilter, getCopilotRuntimePrebuildFiles, getCopilotTgrepExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts';
++import { getRipgrepExcludeFilter } from './lib/copilot.ts';
+ import { readAgentSdkResults } from './agent-sdk/common.ts';
+ import { getServerNodeVersion } from './lib/node.ts';
+ 
+@@ -357,11 +357,8 @@ function packageTask(type: string, platform: string, arch: string, sourceFolderN
+ 			.pipe(filter(['**', '!**/package-lock.json', '!**/*.{js,css}.map']))
+ 			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, '.moduleignore')))
+ 			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, `.moduleignore.${process.platform}`)));
+-		ensureCopilotPlatformPackage(platform, arch, 'remote/node_modules');
+-		const copilotRuntimePrebuilds = gulp.src(getCopilotRuntimePrebuildFiles(platform, arch, 'remote/node_modules'), { base: 'remote', dot: true, allowEmpty: true });
+-		const deps = merge(cleanedDeps, copilotRuntimePrebuilds)
+-			.pipe(filter(getCopilotExcludeFilter(platform, arch)))
+-			.pipe(filter(getCopilotTgrepExcludeFilter(platform, arch)))
++		const deps = cleanedDeps
++			.pipe(filter(['**', '!**/node_modules/@microsoft/copilot-sdk/**', '!**/node_modules/@microsoft/copilot-sdk-*/**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@anthropic-ai/**', '!**/node_modules/@microsoft/mxc-sdk/**']))
+ 			.pipe(filter(getRipgrepExcludeFilter(platform, arch)))
+ 			.pipe(jsFilter)
+ 			.pipe(util.stripSourceMappingURL())
+@@ -551,7 +548,6 @@ function patchWin32DependenciesTask(destinationFolderName: string) {
+ 				compileApiProposalNamesTask,
+ 				cleanExtensionsBuildTask,
+ 				compileNonNativeExtensionsBuildTask,
+-				compileCopilotExtensionBuildTask,
+ 				compileExtensionMediaBuildTask,
+ 				writeISODate('out-build'),
+ 				minified ? esbuildBundleMinTask : esbuildBundleTask,
+--- a/build/gulpfile.vscode.ts
++++ b/build/gulpfile.vscode.ts
+@@ -25,13 +25,11 @@ import { getProductionDependencies, toPackagedLayout } from './lib/dependencies.
+ import { config } from './lib/electron.ts';
+ import { createAsar } from './lib/asar.ts';
+ import minimist from 'minimist';
+-import { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask, compileCopilotExtensionBuildTask } from './gulpfile.extensions.ts';
++import { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask } from './gulpfile.extensions.ts';
+ import { checkApiProposalNamesTask, copyCodiconsTask } from './lib/compilation.ts';
+-import { ensureCopilotPlatformPackage, getCopilotExcludeFilter, getCopilotRuntimePrebuildFiles, getCopilotRuntimeVersion, getCopilotTgrepExcludeFilter, getRipgrepExcludeFilter, renderCopilotShimLauncher } from './lib/copilot.ts';
+-import { getLockedVersion } from './lib/pnpmLock.ts';
++import { getRipgrepExcludeFilter, renderCopilotShimLauncher } from './lib/copilot.ts';
+ import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
+ import { readAgentSdkResults } from './agent-sdk/common.ts';
+-import { readDictationRuntimeResults } from './dictation-runtime/common.ts';
+ import { promisify } from 'util';
+ import globCallback from 'glob';
+ import rceditCallback from 'rcedit';
+@@ -44,19 +42,6 @@ const glob = promisify(globCallback);
+ const rcedit = promisify(rceditCallback);
+ const root = path.dirname(import.meta.dirname);
+ const commit = getVersion(root);
+-const copilotRuntimeVersion = getCopilotRuntimeVersion(path.join(root, 'node_modules'));
+-if (packageJson.copilotRuntimeVersion !== copilotRuntimeVersion) {
+-	throw new Error(`package.json declares Copilot runtime ${packageJson.copilotRuntimeVersion}, but @microsoft/copilot-sdk bundles ${copilotRuntimeVersion}.`);
+-}
+-
+-function getLockedPackageVersion(packageName: string): string {
+-	const version = getLockedVersion('', packageName, root);
+-	if (!version) {
+-		throw new Error(`Package ${packageName} is missing a version in pnpm-lock.yaml.`);
+-	}
+-
+-	return version;
+-}
+ 
+ const sourceMappingURLBase = `https://main.vscode-cdn.net/sourcemaps/${commit}`;
+ const isCI = !!process.env['CI'] || !!process.env['BUILD_ARTIFACTSTAGINGDIRECTORY'] || !!process.env['GITHUB_WORKSPACE'];
+@@ -148,10 +133,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			'vs/workbench/api/node/extensionHostProcess.js',
+ 			'vs/code/electron-browser/workbench/workbench.html',
+ 			'vs/code/electron-browser/workbench/workbench.js',
+-			'vs/sessions/sessions.desktop.main.js',
+-			'vs/sessions/sessions.desktop.main.css',
+-			'vs/sessions/electron-browser/sessions.html',
+-			'vs/sessions/electron-browser/sessions.js'
+ 		]);
+ 
+ 		const src = gulp.src(out + '/**', { base: '.' })
+@@ -205,10 +186,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 				json.date = readISODate(out);
+ 				json.checksums = checksums;
+ 				json.version = version;
+-				json.copilotVersions = {
+-					runtime: copilotRuntimeVersion,
+-					sdk: getLockedPackageVersion('@microsoft/copilot-sdk'),
+-				};
+ 				// Stamp agentSdks from the per-platform results file produced
+ 				// by `build/agent-sdk/produce.ts` (an earlier pipeline step).
+ 				// Local dev: file absent → empty → not stamped.
+@@ -216,13 +193,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 				if (Object.keys(agentSdks).length > 0) {
+ 					json.agentSdks = agentSdks;
+ 				}
+-				// Stamp dictationRuntime from the per-platform results file
+-				// produced by `build/dictation-runtime/produce.ts`. Local dev /
+-				// unsupported target: file absent → undefined → not stamped.
+-				const dictationRuntime = readDictationRuntimeResults();
+-				if (dictationRuntime) {
+-					json.dictationRuntime = dictationRuntime;
+-				}
+ 				return json;
+ 			}))
+ 			.pipe(through(function (file: File.BufferFile) {
+@@ -252,14 +222,11 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			.pipe(filter(depFilterPattern))
+ 			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, '.moduleignore')))
+ 			.pipe(util.cleanNodeModules(path.join(import.meta.dirname, `.moduleignore.${process.platform}`)));
+-		ensureCopilotPlatformPackage(platform, arch);
+-		const copilotRuntimePrebuilds = gulp.src(getCopilotRuntimePrebuildFiles(platform, arch), { base: '.', dot: true, allowEmpty: true });
+ 		ensureOSProxyResolverPlatformPackage(platform, arch);
+ 		const osProxyResolverPlatformPackage = gulp.src(getOSProxyResolverPlatformFiles(platform, arch), { base: '.', dot: true, allowEmpty: true });
+ 		// `cleanedDeps` has already dropped dot files; keep those of the platform packages, such as SDK plugin manifests.
+-		const deps = merge(cleanedDeps, copilotRuntimePrebuilds, osProxyResolverPlatformPackage)
+-			.pipe(filter(getCopilotExcludeFilter(platform, arch), { dot: true }))
+-			.pipe(filter(getCopilotTgrepExcludeFilter(platform, arch), { dot: true }))
++		const deps = merge(cleanedDeps, osProxyResolverPlatformPackage)
++			.pipe(filter(['**', '!**/node_modules/@microsoft/copilot-sdk/**', '!**/node_modules/@microsoft/copilot-sdk-*/**', '!**/node_modules/@github/copilot*/**', '!**/node_modules/@vscode/copilot-api/**', '!**/node_modules/@vscode/sandbox-runtime/**', '!**/node_modules/@anthropic-ai/**', '!**/node_modules/@microsoft/mxc-sdk/**'], { dot: true }))
+ 			.pipe(filter(getRipgrepExcludeFilter(platform, arch), { dot: true }))
+ 			.pipe(filter(getFoundryLocalExcludeFilter(), { dot: true }))
+ 			.pipe(filter(getOSProxyResolverExcludeFilter(platform, arch), { dot: true }))
+@@ -291,14 +258,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			], [
+ 				'**/*.mk',
+ 			], [
+-				'node_modules/vsda/**', // retain copy of `vsda` in node_modules for internal use
+-				// The sandbox runtime is spawned as a standalone Node subprocess (no ASAR
+-				// resolution hook), so it and its transitive JS dependencies must remain as
+-				// real files under `node_modules`. Keep them duplicated out of the archive.
+-				'node_modules/@vscode/sandbox-runtime/**', // includes its nested `commander`
+-				'node_modules/@pondwader/socks5-server/**',
+-				'node_modules/shell-quote/**',
+-				'node_modules/zod/**'
+ 			], 'node_modules.asar'));
+ 
+ 		const mergeStreams = [
+@@ -616,7 +575,6 @@ BUILD_TARGETS.forEach(buildTarget => {
+ 			copyCodiconsTask,
+ 			cleanExtensionsBuildTask,
+ 			compileNonNativeExtensionsBuildTask,
+-			compileCopilotExtensionBuildTask,
+ 			compileExtensionMediaBuildTask,
+ 			writeISODate('out-build'),
+ 			esbuildBundleTask,
+--- a/build/lib/extensions.ts
++++ b/build/lib/extensions.ts
+@@ -355,7 +355,6 @@ export function fromGithub({ name, version, repo, sha256, metadata }: IExtension
+  */
+ const nativeExtensions = [
+ 	'git',
+-	'microsoft-authentication',
+ ];
+ 
+ const excludedExtensions = [
+@@ -735,7 +734,6 @@ const esbuildMediaScripts: { script: string; tsconfig: string }[] = [
+ 	{ script: 'markdown-language-features/esbuild.webview.mts', tsconfig: 'markdown-language-features/preview-src/tsconfig.json' },
+ 	{ script: 'markdown-language-features/esbuild.markdownEditor.mts', tsconfig: 'markdown-language-features/markdown-editor-src/tsconfig.json' },
+ 	{ script: 'markdown-math/esbuild.notebook.mts', tsconfig: 'markdown-math/notebook/tsconfig.json' },
+-	{ script: 'mermaid-markdown-features/esbuild.webview.mts', tsconfig: 'mermaid-markdown-features/preview-src/tsconfig.json' },
+ 	{ script: 'notebook-renderers/esbuild.notebook.mts', tsconfig: 'notebook-renderers/tsconfig.json' },
+ 	{ script: 'pdf-preview/esbuild.webview.mts', tsconfig: 'pdf-preview/preview-src/tsconfig.json' },
+ 	{ script: 'simple-browser/esbuild.webview.mts', tsconfig: 'simple-browser/preview-src/tsconfig.json' },
+--- a/build/lib/nodeCompileCache.ts
++++ b/build/lib/nodeCompileCache.ts
+@@ -8,8 +8,8 @@ import * as fs from 'fs';
+ import * as os from 'os';
+ import * as path from 'path';
+ 
+-const nodeCompileCacheKinds = ['main', 'extension-host', 'shared-process', 'pty-host', 'agent-host'] as const;
+-const nodeCompileCacheTagPattern = /^v\d+\.\d+\.\d+-(arm64|x64)-[0-9a-f]{8}$/;
++const nodeCompileCacheKinds = ['main', 'extension-host', 'shared-process', 'pty-host'] as const;
++const nodeCompileCacheTagPattern = /^v\d+\.\d+\.\d+-(arm64|x64)-[0-9a-f]{8}(?:-\d+)?$/;
+ const nodeCompileCacheEntryPattern = /^[0-9a-f]{8}$/;
+ // Node writes each entry to `<entry>.XXXXXX` (uv_fs_mkstemp) and renames it into place, so a process that is
+ // stopped while it flushes on exit can leave one behind. The last completed write of that entry is intact.
+--- a/build/next/index.ts
++++ b/build/next/index.ts
+@@ -20,8 +20,6 @@ import product from '../../product.json' with { type: 'json' };
+ import packageJson from '../../package.json' with { type: 'json' };
+ import { isWebExtension, type IScannedBuiltinExtension } from '../lib/extensions.ts';
+ import { runBuildFast } from './build-fast.ts';
+-import { bundleDevTunnelsWeb, devTunnelsWebOutDir } from './devTunnelsWeb.ts';
+-import { agentHostCryptoOutDir, bundleAgentHostCrypto } from './agentHostCrypto.ts';
+ import { copyFile, mapWithConcurrency, MAX_CONCURRENT_FILE_OPERATIONS, transpileFile } from './transpile.ts';
+ import { copyResources } from './resources.ts';
+ import { optimizeSvgFiles } from './svg.ts';
+@@ -104,16 +102,8 @@ const desktopWorkerEntryPoints = [
+ // Desktop workbench and code entry points
+ const desktopEntryPoints = [
+ 	desktopWorkbenchEntryPoint,
+-	'vs/sessions/sessions.desktop.main',
+-	'vs/workbench/contrib/debug/node/telemetryApp',
+ 	'vs/platform/files/node/watcher/watcherMain',
+-	'vs/platform/localTranscription/node/localTranscriptionMain',
+ 	'vs/platform/terminal/node/ptyHostMain',
+-	'vs/platform/agentHost/node/agentHostMain',
+-	'vs/platform/agentHost/node/diffWorkerMain',
+-	'vs/platform/agentHost/node/containerWrapper/containerWrapperMain',
+-	'vs/platform/agentHost/node/copilot/extensionHost/agentHostExtensionBootstrap',
+-	'vs/platform/agentHost/node/copilot/extensionHost/agentHostExtensionApi',
+ 	'vs/workbench/api/node/extensionHostProcess',
+ ];
+ 
+@@ -121,14 +111,10 @@ const codeEntryPoints = [
+ 	'vs/code/node/cliProcessMain',
+ 	'vs/code/electron-utility/sharedProcess/sharedProcessMain',
+ 	'vs/code/electron-browser/workbench/workbench',
+-	'vs/sessions/electron-browser/sessions',
+ ];
+ 
+ // Additional web-only entry points (CDN build only, not in server-web)
+-const sessionsWebEntryPoint = 'vs/sessions/sessions.web.main.internal';
+-const webOnlyEntryPoints = [
+-	sessionsWebEntryPoint,
+-];
++const webOnlyEntryPoints: string[] = [];
+ 
+ const keyboardMapEntryPoints = [
+ 	'vs/workbench/services/keybinding/browser/keyboardLayouts/layout.contribution.linux',
+@@ -141,9 +127,6 @@ const serverEntryPoints = [
+ 	'vs/workbench/api/node/extensionHostProcess',
+ 	'vs/platform/files/node/watcher/watcherMain',
+ 	'vs/platform/terminal/node/ptyHostMain',
+-	'vs/platform/agentHost/node/agentHostMain',
+-	'vs/platform/agentHost/node/diffWorkerMain',
+-	'vs/platform/agentHost/node/containerWrapper/containerWrapperMain',
+ ];
+ 
+ /**
+@@ -196,8 +179,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
+ 			return new Set([
+ 				desktopWorkbenchEntryPoint,
+ 				'vs/code/electron-browser/workbench/workbench',
+-				'vs/sessions/sessions.desktop.main',
+-				'vs/sessions/electron-browser/sessions',
+ 			]);
+ 		case 'server':
+ 			return new Set(); // Server has no UI
+@@ -208,7 +189,6 @@ function getCssBundleEntryPointsForTarget(target: BuildTarget): Set<string> {
+ 		case 'web':
+ 			return new Set([
+ 				'vs/workbench/workbench.web.main.internal',
+-				'vs/sessions/sessions.web.main.internal',
+ 			]);
+ 		case 'mobile':
+ 			return new Set([mobileEntryPoint]);
+@@ -748,22 +728,6 @@ async function bundleToOutput(outDir: string, doMinify: boolean, doNls: boolean,
+ 	// Compile standalone TypeScript files (like Electron preload scripts) that cannot be bundled
+ 	await compileStandaloneFiles(path.join(REPO_ROOT, SRC_DIR), outDirPath, target, doMinify, sourceMapBaseUrl);
+ 
+-	if (target !== 'server') {
+-		await bundleAgentHostCrypto({
+-			minify: doMinify,
+-			outDir: path.join(outDir, agentHostCryptoOutDir),
+-			sourceMapBaseUrl: sourceMapBaseUrl ? `${sourceMapBaseUrl}/${agentHostCryptoOutDir}` : undefined,
+-		});
+-	}
+-
+-	if (allEntryPoints.includes(sessionsWebEntryPoint) || mobile) {
+-		await bundleDevTunnelsWeb({
+-			minify: doMinify,
+-			outDir: path.join(outDir, devTunnelsWebOutDir),
+-			sourceMapBaseUrl: sourceMapBaseUrl ? `${sourceMapBaseUrl}/${devTunnelsWebOutDir}` : undefined,
+-		});
+-	}
+-
+ 	// Finish emitted assets and copied resources before packaging computes integrity data.
+ 	await optimizeSvgFiles(outDirPath, doMinify);
+ 
+@@ -797,7 +761,6 @@ async function watch(): Promise<void> {
+ 	try {
+ 		await transpile(outDir, false);
+ 		await copyAllNonTsFiles(outDir, false);
+-		await bundleAgentHostCrypto({ outDir: path.join(outDir, agentHostCryptoOutDir) });
+ 		console.log(`Finished transpilation with 0 errors after ${Date.now() - t1} ms`);
+ 	} catch (err) {
+ 		console.error('[watch] Initial build failed:', err);
+@@ -960,8 +923,7 @@ async function main(): Promise<void> {
+ 					const t1 = Date.now();
+ 					await transpile(outDir, options.excludeTests);
+ 					await copyAllNonTsFiles(outDir, options.excludeTests);
+-					await bundleAgentHostCrypto({ outDir: path.join(outDir, agentHostCryptoOutDir) });
+-					console.log(`[transpile] Done in ${Date.now() - t1}ms`);
++								console.log(`[transpile] Done in ${Date.now() - t1}ms`);
+ 				}
+ 				break;
+ 
+--- a/build/npm/dirs.ts
++++ b/build/npm/dirs.ts
+@@ -21,8 +21,6 @@ export const workspaceMembers = [
+ 	'.vscode/extensions/vscode-pr-pinger',
+ 	'extensions',
+ 	'extensions/configuration-editing',
+-	'extensions/copilot',
+-	'extensions/copilot/chat-lib',
+ 	'extensions/css-language-features',
+ 	'extensions/css-language-features/server',
+ 	'extensions/debug-auto-launch',
+@@ -45,8 +43,6 @@ export const workspaceMembers = [
+ 	'extensions/markdown-language-features/test-workspace/checkbox-count-extension',
+ 	'extensions/markdown-math',
+ 	'extensions/merge-conflict',
+-	'extensions/mermaid-markdown-features',
+-	'extensions/microsoft-authentication',
+ 	'extensions/notebook-renderers',
+ 	'extensions/npm',
+ 	'extensions/pdf-preview',
+@@ -62,7 +58,6 @@ export const workspaceMembers = [
+ 	'extensions/vscode-colorize-tests',
+ 	'extensions/vscode-test-resolver',
+ 	'scripts',
+-	'src/vs/sessions/test/e2e',
+ 	'test/automation',
+ 	'test/componentFixtures/playwright',
+ 	'test/integration/browser',
+@@ -84,7 +79,6 @@ export const workspaceMembers = [
+  */
+ export const layoutRoots = [
+ 	'extensions',
+-	'extensions/copilot',
+ ];
+ 
+ /**
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -5,8 +5,6 @@ packages:
+   - .vscode/extensions/vscode-pr-pinger
+   - extensions
+   - extensions/configuration-editing
+-  - extensions/copilot
+-  - extensions/copilot/chat-lib
+   - extensions/css-language-features
+   - extensions/css-language-features/server
+   - extensions/debug-auto-launch
+@@ -29,8 +27,6 @@ packages:
+   - extensions/markdown-language-features/test-workspace/checkbox-count-extension
+   - extensions/markdown-math
+   - extensions/merge-conflict
+-  - extensions/mermaid-markdown-features
+-  - extensions/microsoft-authentication
+   - extensions/notebook-renderers
+   - extensions/npm
+   - extensions/pdf-preview
+@@ -46,7 +42,6 @@ packages:
+   - extensions/vscode-colorize-tests
+   - extensions/vscode-test-resolver
+   - scripts
+-  - src/vs/sessions/test/e2e
+   - test/automation
+   - test/componentFixtures/playwright
+   - test/integration/browser
+@@ -138,7 +133,6 @@ allowBuilds:
+   es5-ext: false
+   esbuild@0.27.2: true
+   esbuild@0.28.1: true
+-  foundry-local-sdk@2.2.1: true
+   fsevents@1.2.13: true
+   fsevents@2.3.2: true
+   fsevents@2.3.3: true
+@@ -162,7 +156,6 @@ overrides:
+   '@vscode/web-editors@0.0.2-150>@vscode/hubrpc': 0.0.2-54
+   '@vscode/web-editors@0.0.2-104>@vscode/hubrpc': 0.0.2-54
+   '@vscode/web-editors@0.0.2-41>@vscode/hubrpc': 0.0.2-15
+-  '@azure/msal-node-extensions@5.3.2>keytar': file:extensions/microsoft-authentication/packageMocks/keytar
+   # pdf.js needs a native canvas only in Node.js; the PDF preview runs it in a webview
+   'pdfjs-dist>@napi-rs/canvas': '-'
+ # @vscode/extension-telemetry requires @microsoft/applicationinsights-common without declaring it. Each
+@@ -172,5 +165,3 @@ packageExtensions:
+   '@vscode/extension-telemetry':
+     dependencies:
+       '@microsoft/applicationinsights-common': ^3.3.4
+-patchedDependencies:
+-  foundry-local-sdk: build/npm/patches/foundry-local-sdk.patch

@@ -11,55 +11,11 @@
   },
   "showTelemetryOptOut": false,
   "removeTelemetryMachineId": true,
+  "onboardingThemes": null,
   "aiConfig": null,
   "tasConfig": null,
   "agentsTelemetryAppName": null,
-  "defaultChatAgent": {
-    "extensionId": "GitHub.copilot",
-    "chatExtensionId": "GitHub.copilot-chat",
-    "chatExtensionOutputId": "",
-    "chatExtensionOutputExtensionStateCommand": "",
-    "documentationUrl": "",
-    "termsStatementUrl": "",
-    "privacyStatementUrl": "",
-    "skusDocumentationUrl": "",
-    "optimizeUsageDocumentationUrl": "",
-    "publicCodeMatchesUrl": "",
-    "managePlanUrl": "",
-    "upgradePlanUrl": "",
-    "signUpUrl": "",
-    "provider": {
-      "default": {
-        "id": "github",
-        "name": "GitHub"
-      },
-      "enterprise": {
-        "id": "github-enterprise",
-        "name": "GHE"
-      },
-      "google": {
-        "id": "",
-        "name": ""
-      },
-      "apple": {
-        "id": "",
-        "name": ""
-      }
-    },
-    "providerExtensionId": "vscode.github-authentication",
-    "providerUriSetting": "",
-    "providerScopes": [],
-    "chatQuotaExceededContext": "",
-    "completionsQuotaExceededContext": "",
-    "walkthroughCommand": "",
-    "completionsMenuCommand": "",
-    "chatRefreshTokenCommand": "",
-    "generateCommitMessageCommand": "",
-    "resolveMergeConflictsCommand": "",
-    "completionsAdvancedSetting": "",
-    "completionsEnablementSetting": "",
-    "nextEditSuggestionsSetting": ""
-  },
+  "defaultChatAgent": null,
   "extensionsGallery": {
     "serviceUrl": "https://open-vsx.org/vscode/gallery",
     "itemUrl": "https://open-vsx.org/vscode/item",
@@ -68,5 +24,10 @@
   },
   "linkProtectionTrustedDomains": [
     "https://open-vsx.org"
-  ]
+  ],
+  "trustedExtensionAuthAccess": {
+    "microsoft": [
+      "vscode.github-authentication"
+    ]
+  }
 }

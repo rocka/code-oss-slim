@@ -1,0 +1,1917 @@
+--- a/src/vs/workbench/api/browser/extensionHost.contribution.ts
++++ b/src/vs/workbench/api/browser/extensionHost.contribution.ts
+@@ -16,15 +16,8 @@ import { StatusBarItemsExtensionPoint } from './statusBarExtensionPoint.js';
+ import { CSSExtensionPoint } from '../../services/themes/browser/cssExtensionPoint.js';
+ 
+ // --- mainThread participants
+-import './mainThreadAgentEditorComments.js';
+ import './mainThreadLocalization.js';
+ import './mainThreadBulkEdits.js';
+-import './mainThreadLanguageModels.js';
+-import './mainThreadChatAgents2.js';
+-import './mainThreadChatArtifactIntegrations.js';
+-import './mainThreadChatCodeMapper.js';
+-import './mainThreadLanguageModelTools.js';
+-import './mainThreadEmbeddings.js';
+ import './mainThreadCodeInsets.js';
+ import './mainThreadCLICommands.js';
+ import './mainThreadClipboard.js';
+@@ -57,7 +50,6 @@ import './mainThreadQuickDiff.js';
+ import './mainThreadDocumentDiff.js';
+ import './mainThreadQuickOpen.js';
+ import './mainThreadRemoteConnectionData.js';
+-import './mainThreadRemoteAgentHosts.js';
+ import './mainThreadSaveParticipant.js';
+ import './mainThreadSpeech.js';
+ import './mainThreadEditSessionIdentityParticipant.js';
+@@ -94,17 +86,6 @@ import './mainThreadTesting.js';
+ import './mainThreadSecretState.js';
+ import './mainThreadShare.js';
+ import './mainThreadProfileContentHandlers.js';
+-import './mainThreadAiRelatedInformation.js';
+-import './mainThreadAiEmbeddingVector.js';
+-import './mainThreadAiSettingsSearch.js';
+-import './mainThreadMcp.js';
+-import './mainThreadChatContext.js';
+-import './mainThreadChatDebug.js';
+-import './mainThreadChatStatus.js';
+-import './mainThreadChatQuota.js';
+-import './mainThreadChatInputNotification.js';
+-import './mainThreadChatOutputRenderer.js';
+-import './mainThreadChatSessions.js';
+ import './mainThreadDataChannels.js';
+ import './mainThreadMeteredConnection.js';
+ import './mainThreadGitExtensionService.js';
+--- a/src/vs/workbench/api/common/configurationExtensionPoint.ts
++++ b/src/vs/workbench/api/common/configurationExtensionPoint.ts
+@@ -8,7 +8,7 @@ import * as objects from '../../../base/common/objects.js';
+ import { Registry } from '../../../platform/registry/common/platform.js';
+ import { IJSONSchema } from '../../../base/common/jsonSchema.js';
+ import { ExtensionsRegistry, IExtensionPointUser } from '../../services/extensions/common/extensionsRegistry.js';
+-import { IConfigurationNode, IConfigurationRegistry, Extensions, validateProperty, ConfigurationScope, OVERRIDE_PROPERTY_REGEX, IConfigurationDefaults, configurationDefaultsSchemaId, IConfigurationDelta, getDefaultValue, getAllConfigurationProperties, parseScope, EXTENSION_UNIFICATION_EXTENSION_IDS, overrideIdentifiersFromKey } from '../../../platform/configuration/common/configurationRegistry.js';
++import { IConfigurationNode, IConfigurationRegistry, Extensions, validateProperty, ConfigurationScope, OVERRIDE_PROPERTY_REGEX, IConfigurationDefaults, configurationDefaultsSchemaId, IConfigurationDelta, getDefaultValue, getAllConfigurationProperties, parseScope, overrideIdentifiersFromKey } from '../../../platform/configuration/common/configurationRegistry.js';
+ import { IJSONContributionRegistry, Extensions as JSONExtensions } from '../../../platform/jsonschemas/common/jsonContributionRegistry.js';
+ import { workspaceSettingsSchemaId, launchSchemaId, tasksSchemaId, MCP_CONFIGURATION_KEY, mcpSchemaId } from '../../services/configuration/common/configuration.js';
+ import { hasKey, isObject, isUndefined } from '../../../base/common/types.js';
+@@ -309,7 +309,7 @@ configurationExtPoint.setHandler((extensions, { added, removed }) => {
+ 					extension.collector.warn(message);
+ 					continue;
+ 				}
+-				if (seenProperties.has(key) && !EXTENSION_UNIFICATION_EXTENSION_IDS.has(extension.description.identifier.value.toLowerCase())) {
++				if (seenProperties.has(key)) {
+ 					delete properties[key];
+ 					extension.collector.warn(nls.localize('config.property.duplicate', "Cannot register '{0}'. This property is already registered.", key));
+ 					continue;
+@@ -334,16 +334,7 @@ configurationExtPoint.setHandler((extensions, { added, removed }) => {
+ 					propertyConfiguration.experiment = {
+ 						mode: 'startup'
+ 					};
+-				}
+-				if (propertyConfiguration.agentsWindow && !isProposedApiEnabled(extension.description, 'agentsWindowConfiguration')) {
+-					extension.collector.error(nls.localize('config.property.agentsWindow.proposed', "Extension '{0}' CANNOT use 'agentsWindow' property on configuration '{1}' without enabling the 'agentsWindowConfiguration' API proposal.", extension.description.identifier.value, key));
+-					delete propertyConfiguration.agentsWindow;
+-				}
+-				if (propertyConfiguration.agentHost) {
+-					extension.collector.error(nls.localize('config.property.agentHost.unsupported', "Extension '{0}' CANNOT use the 'agentHost' property on configuration '{1}'.", extension.description.identifier.value, key));
+-					delete propertyConfiguration.agentHost;
+-				}
+-				if (propertyConfiguration.layoutOverridable) {
++				}				if (propertyConfiguration.layoutOverridable) {
+ 					extension.collector.error(nls.localize('config.property.layoutOverridable.unsupported', "Extension '{0}' CANNOT use the 'layoutOverridable' property on configuration '{1}'.", extension.description.identifier.value, key));
+ 					delete propertyConfiguration.layoutOverridable;
+ 				}
+--- a/src/vs/workbench/api/common/extHost.api.impl.ts
++++ b/src/vs/workbench/api/common/extHost.api.impl.ts
+@@ -24,29 +24,18 @@ import { getRemoteName } from '../../../platform/remote/common/remoteHosts.js';
+ import { TelemetryTrustedValue } from '../../../platform/telemetry/common/telemetryUtils.js';
+ import { EditSessionIdentityMatch } from '../../../platform/workspace/common/editSessions.js';
+ import { DebugConfigurationProviderTriggerKind } from '../../contrib/debug/common/debug.js';
+-import { PromptsType } from '../../contrib/chat/common/promptSyntax/promptTypes.js';
+ import { ExtensionDescriptionRegistry } from '../../services/extensions/common/extensionDescriptionRegistry.js';
+ import { UIKind } from '../../services/extensions/common/extensionHostProtocol.js';
+ import { checkProposedApiEnabled, isProposedApiEnabled } from '../../services/extensions/common/extensions.js';
+ import { ProxyIdentifier } from '../../services/extensions/common/proxyIdentifier.js';
+-import { AISearchKeyword, ExcludeSettingOptions, TextSearchCompleteMessageType, TextSearchContext2, TextSearchMatch2 } from '../../services/search/common/searchExtTypes.js';
++import { ExcludeSettingOptions, TextSearchCompleteMessageType, TextSearchContext2, TextSearchMatch2 } from '../../services/search/common/searchExtTypes.js';
+ import { CandidatePortSource, ExtHostContext, ExtHostLogLevelServiceShape, IDocumentDiffLineChangeDto, MainContext } from './extHost.protocol.js';
+-import { ExtHostRelatedInformation } from './extHostAiRelatedInformation.js';
+-import { ExtHostAiSettingsSearch } from './extHostAiSettingsSearch.js';
+ import { ExtHostApiCommands } from './extHostApiCommands.js';
+ import { IExtHostApiDeprecationService } from './extHostApiDeprecationService.js';
+ import { IExtHostAuthentication } from './extHostAuthentication.js';
+ import { ExtHostBulkEdits } from './extHostBulkEdits.js';
+-import { ExtHostChatAgents2 } from './extHostChatAgents2.js';
+-import { ExtHostChatArtifactIntegrations } from './extHostChatArtifactIntegrations.js';
+-import { ExtHostChatOutputRenderer } from './extHostChatOutputRenderer.js';
+-import { ExtHostChatSessions } from './extHostChatSessions.js';
+-import { ExtHostChatStatus } from './extHostChatStatus.js';
+-import { ExtHostChatQuota } from './extHostChatQuota.js';
+-import { ExtHostChatInputNotification } from './extHostChatInputNotification.js';
+ import { ExtHostClipboard } from './extHostClipboard.js';
+ import { ExtHostEditorInsets } from './extHostCodeInsets.js';
+-import { ExtHostCodeMapper } from './extHostCodeMapper.js';
+ import { IExtHostCommands } from './extHostCommands.js';
+ import { createExtHostComments } from './extHostComments.js';
+ import { ExtHostConfigProvider, IExtHostConfiguration } from './extHostConfiguration.js';
+@@ -61,8 +50,6 @@ import { ExtHostDocumentSaveParticipant } from './extHostDocumentSaveParticipant
+ import { ExtHostDocuments } from './extHostDocuments.js';
+ import { IExtHostDocumentsAndEditors } from './extHostDocumentsAndEditors.js';
+ import { IExtHostEditorTabs } from './extHostEditorTabs.js';
+-import { ExtHostEmbeddings } from './extHostEmbedding.js';
+-import { ExtHostAiEmbeddingVector } from './extHostEmbeddingVector.js';
+ import { Extension, IExtHostExtensionService } from './extHostExtensionService.js';
+ import { ExtHostFileSystem } from './extHostFileSystem.js';
+ import { IExtHostConsumerFileSystem } from './extHostFileSystemConsumer.js';
+@@ -72,13 +59,10 @@ import { IExtHostInitDataService } from './extHostInitDataService.js';
+ import { ExtHostInteractive } from './extHostInteractive.js';
+ import { ExtHostLabelService } from './extHostLabelService.js';
+ import { ExtHostLanguageFeatures } from './extHostLanguageFeatures.js';
+-import { ExtHostLanguageModelTools } from './extHostLanguageModelTools.js';
+-import { IExtHostLanguageModels } from './extHostLanguageModels.js';
+ import { ExtHostLanguages } from './extHostLanguages.js';
+ import { IExtHostLocalizationService } from './extHostLocalizationService.js';
+ import { IExtHostManagedSockets } from './extHostManagedSockets.js';
+ import { IExtHostBrowserTunnelProxy } from './extHostBrowserTunnelProxy.js';
+-import { IExtHostMpcService } from './extHostMcp.js';
+ import { ExtHostMessageService } from './extHostMessageService.js';
+ import { ExtHostNotebookController } from './extHostNotebook.js';
+ import { ExtHostNotebookDocumentSaveParticipant } from './extHostNotebookDocumentSaveParticipant.js';
+@@ -90,8 +74,6 @@ import { IExtHostOutputService } from './extHostOutput.js';
+ import { ExtHostProfileContentHandlers } from './extHostProfileContentHandler.js';
+ import { IExtHostProgress } from './extHostProgress.js';
+ import { ExtHostQuickDiff } from './extHostQuickDiff.js';
+-import { ExtHostRemoteAgentHosts } from './extHostRemoteAgentHosts.js';
+-import { ExtHostAgentEditorComments } from './extHostAgentEditorComments.js';
+ import { createExtHostQuickOpen } from './extHostQuickOpen.js';
+ import { IExtHostRpcService } from './extHostRpcService.js';
+ import { ExtHostSCM } from './extHostSCM.js';
+@@ -124,8 +106,6 @@ import { ExtHostWebviewViews } from './extHostWebviewView.js';
+ import { IExtHostWindow } from './extHostWindow.js';
+ import { IExtHostPower } from './extHostPower.js';
+ import { IExtHostWorkspace } from './extHostWorkspace.js';
+-import { ExtHostChatContext } from './extHostChatContext.js';
+-import { ExtHostChatDebug } from './extHostChatDebug.js';
+ import { IExtHostMeteredConnection } from './extHostMeteredConnection.js';
+ import { IExtHostGitExtensionService } from './extHostGitExtensionService.js';
+ 
+@@ -176,8 +156,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 	const extHostBrowserTunnelProxy = accessor.get(IExtHostBrowserTunnelProxy);
+ 	const extHostProgress = accessor.get(IExtHostProgress);
+ 	const extHostAuthentication = accessor.get(IExtHostAuthentication);
+-	const extHostLanguageModels = accessor.get(IExtHostLanguageModels);
+-	const extHostMcp = accessor.get(IExtHostMpcService);
+ 	const extHostDataChannels = accessor.get(IExtHostDataChannels);
+ 	const extHostMeteredConnection = accessor.get(IExtHostMeteredConnection);
+ 	const extHostGitExtensionService = accessor.get(IExtHostGitExtensionService);
+@@ -201,7 +179,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 	rpcProtocol.set(ExtHostContext.ExtHostBrowserTunnelProxy, extHostBrowserTunnelProxy);
+ 	rpcProtocol.set(ExtHostContext.ExtHostProgress, extHostProgress);
+ 	rpcProtocol.set(ExtHostContext.ExtHostAuthentication, extHostAuthentication);
+-	rpcProtocol.set(ExtHostContext.ExtHostChatProvider, extHostLanguageModels);
+ 	rpcProtocol.set(ExtHostContext.ExtHostDataChannels, extHostDataChannels);
+ 	rpcProtocol.set(ExtHostContext.ExtHostMeteredConnection, extHostMeteredConnection);
+ 	rpcProtocol.set(ExtHostContext.ExtHostGitExtension, extHostGitExtensionService);
+@@ -234,19 +211,16 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 	const extHostDiagnostics = rpcProtocol.set(ExtHostContext.ExtHostDiagnostics, new ExtHostDiagnostics(rpcProtocol, extHostLogService, extHostFileSystemInfo, extHostDocumentsAndEditors));
+ 	const extHostLanguages = rpcProtocol.set(ExtHostContext.ExtHostLanguages, new ExtHostLanguages(rpcProtocol, extHostDocuments, extHostCommands.converter, uriTransformer));
+ 	const extHostLanguageFeatures = rpcProtocol.set(ExtHostContext.ExtHostLanguageFeatures, new ExtHostLanguageFeatures(rpcProtocol, uriTransformer, extHostDocuments, extHostCommands, extHostDiagnostics, extHostLogService, extHostApiDeprecation, extHostTelemetry));
+-	const extHostCodeMapper = rpcProtocol.set(ExtHostContext.ExtHostCodeMapper, new ExtHostCodeMapper(rpcProtocol));
+ 	const extHostFileSystem = rpcProtocol.set(ExtHostContext.ExtHostFileSystem, new ExtHostFileSystem(rpcProtocol, extHostLanguageFeatures));
+ 	const extHostFileSystemEvent = rpcProtocol.set(ExtHostContext.ExtHostFileSystemEventService, new ExtHostFileSystemEventService(rpcProtocol, extHostLogService, extHostDocumentsAndEditors));
+ 	const extHostQuickOpen = rpcProtocol.set(ExtHostContext.ExtHostQuickOpen, createExtHostQuickOpen(rpcProtocol, extHostWorkspace, extHostCommands));
+ 	const extHostSCM = rpcProtocol.set(ExtHostContext.ExtHostSCM, new ExtHostSCM(rpcProtocol, extHostCommands, extHostDocuments, extHostLogService));
+ 	const extHostQuickDiff = rpcProtocol.set(ExtHostContext.ExtHostQuickDiff, new ExtHostQuickDiff(rpcProtocol, extHostDocuments, uriTransformer));
+-	const extHostAgentEditorComments = rpcProtocol.set(ExtHostContext.ExtHostAgentEditorComments, new ExtHostAgentEditorComments(rpcProtocol));
+ 	const extHostShare = rpcProtocol.set(ExtHostContext.ExtHostShare, new ExtHostShare(rpcProtocol, uriTransformer));
+ 	const extHostComment = rpcProtocol.set(ExtHostContext.ExtHostComments, createExtHostComments(rpcProtocol, extHostCommands, extHostDocuments));
+ 	const extHostLabelService = rpcProtocol.set(ExtHostContext.ExtHostLabelService, new ExtHostLabelService(rpcProtocol));
+ 	const extHostTheming = rpcProtocol.set(ExtHostContext.ExtHostTheming, new ExtHostTheming(rpcProtocol));
+ 	const extHostTimeline = rpcProtocol.set(ExtHostContext.ExtHostTimeline, new ExtHostTimeline(rpcProtocol, extHostCommands));
+-	const extHostChatArtifactIntegrations = rpcProtocol.set(ExtHostContext.ExtHostChatArtifactIntegrations, new ExtHostChatArtifactIntegrations(rpcProtocol, extHostLogService));
+ 	const extHostWebviews = rpcProtocol.set(ExtHostContext.ExtHostWebviews, new ExtHostWebviews(rpcProtocol, initData.remote, extHostWorkspace, extHostLogService, extHostApiDeprecation));
+ 	const extHostWebviewPanels = rpcProtocol.set(ExtHostContext.ExtHostWebviewPanels, new ExtHostWebviewPanels(rpcProtocol, extHostWebviews, extHostWorkspace));
+ 	const extHostCustomEditors = rpcProtocol.set(ExtHostContext.ExtHostCustomEditors, new ExtHostCustomEditors(rpcProtocol, extHostDocuments, extensionStoragePaths, extHostWebviews, extHostWebviewPanels));
+@@ -254,24 +228,11 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 	const extHostTesting = rpcProtocol.set(ExtHostContext.ExtHostTesting, accessor.get(IExtHostTesting));
+ 	const extHostUriOpeners = rpcProtocol.set(ExtHostContext.ExtHostUriOpeners, new ExtHostUriOpeners(rpcProtocol));
+ 	const extHostProfileContentHandlers = rpcProtocol.set(ExtHostContext.ExtHostProfileContentHandlers, new ExtHostProfileContentHandlers(rpcProtocol));
+-	const extHostChatOutputRenderer = rpcProtocol.set(ExtHostContext.ExtHostChatOutputRenderer, new ExtHostChatOutputRenderer(rpcProtocol, extHostWebviews));
+ 	rpcProtocol.set(ExtHostContext.ExtHostInteractive, new ExtHostInteractive(rpcProtocol, extHostNotebook, extHostDocumentsAndEditors, extHostCommands, extHostLogService));
+-	const extHostLanguageModelTools = rpcProtocol.set(ExtHostContext.ExtHostLanguageModelTools, new ExtHostLanguageModelTools(rpcProtocol, extHostLanguageModels));
+-	const extHostChatSessions = rpcProtocol.set(ExtHostContext.ExtHostChatSessions, new ExtHostChatSessions(extHostCommands, extHostLanguageModels, rpcProtocol, extHostLogService));
+-	const extHostChatAgents2 = rpcProtocol.set(ExtHostContext.ExtHostChatAgents2, new ExtHostChatAgents2(rpcProtocol, extHostLogService, extHostCommands, extHostDocuments, extHostDocumentsAndEditors, extHostLanguageModels, extHostDiagnostics, extHostLanguageModelTools, extHostChatSessions));
+-	const extHostChatContext = rpcProtocol.set(ExtHostContext.ExtHostChatContext, new ExtHostChatContext(rpcProtocol, extHostCommands, extHostEditorTabs));
+-	const extHostChatDebug = rpcProtocol.set(ExtHostContext.ExtHostChatDebug, new ExtHostChatDebug(rpcProtocol));
+-	const extHostRemoteAgentHosts = new ExtHostRemoteAgentHosts(rpcProtocol);
+-	const extHostAiRelatedInformation = rpcProtocol.set(ExtHostContext.ExtHostAiRelatedInformation, new ExtHostRelatedInformation(rpcProtocol));
+-	const extHostAiEmbeddingVector = rpcProtocol.set(ExtHostContext.ExtHostAiEmbeddingVector, new ExtHostAiEmbeddingVector(rpcProtocol));
+-	const extHostAiSettingsSearch = rpcProtocol.set(ExtHostContext.ExtHostAiSettingsSearch, new ExtHostAiSettingsSearch(rpcProtocol));
+ 	const extHostStatusBar = rpcProtocol.set(ExtHostContext.ExtHostStatusBar, new ExtHostStatusBar(rpcProtocol, extHostCommands.converter));
+ 	const extHostSpeech = rpcProtocol.set(ExtHostContext.ExtHostSpeech, new ExtHostSpeech(rpcProtocol));
+-	const extHostEmbeddings = rpcProtocol.set(ExtHostContext.ExtHostEmbeddings, new ExtHostEmbeddings(rpcProtocol));
+ 	const extHostBrowsers = rpcProtocol.set(ExtHostContext.ExtHostBrowsers, new ExtHostBrowsers(rpcProtocol));
+-	const extHostChatQuota = rpcProtocol.set(ExtHostContext.ExtHostChatQuota, new ExtHostChatQuota(rpcProtocol));
+ 
+-	rpcProtocol.set(ExtHostContext.ExtHostMcp, accessor.get(IExtHostMpcService));
+ 
+ 	// Check that no named customers are missing
+ 	const expected = Object.values<ProxyIdentifier<any>>(ExtHostContext);
+@@ -282,8 +243,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 	const extHostClipboard = new ExtHostClipboard(rpcProtocol);
+ 	const extHostMessageService = new ExtHostMessageService(rpcProtocol, extHostLogService);
+ 	const extHostDialogs = new ExtHostDialogs(rpcProtocol);
+-	const extHostChatStatus = new ExtHostChatStatus(rpcProtocol);
+-	const extHostChatInputNotification = new ExtHostChatInputNotification(rpcProtocol);
+ 
+ 	// Register API-ish commands
+ 	ExtHostApiCommands.register(extHostCommands);
+@@ -775,14 +734,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 				}
+ 				return extHostLanguageFeatures.registerInlineCompletionsProvider(extension, checkSelector(selector), provider, metadata);
+ 			},
+-			get inlineCompletionsUnificationState() {
+-				checkProposedApiEnabled(extension, 'inlineCompletionsAdditions');
+-				return extHostLanguageFeatures.inlineCompletionsUnificationState;
+-			},
+-			onDidChangeCompletionsUnificationState(listener, thisArg?, disposables?) {
+-				checkProposedApiEnabled(extension, 'inlineCompletionsAdditions');
+-				return _asExtensionEvent(extHostLanguageFeatures.onDidChangeInlineCompletionsUnificationState)(listener, thisArg, disposables);
+-			},
+ 			registerDocumentLinkProvider(selector: vscode.DocumentSelector, provider: vscode.DocumentLinkProvider): vscode.Disposable {
+ 				return extHostLanguageFeatures.registerDocumentLinkProvider(extension, checkSelector(selector), provider);
+ 			},
+@@ -1095,10 +1046,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 				checkProposedApiEnabled(extension, 'linkPresentation');
+ 				return extHostDataChannels.registerLinkPresentationProvider(extension, id, provider);
+ 			},
+-			createAgentEditorComments(uri: vscode.Uri): vscode.AgentEditorCommentsProvider {
+-				checkProposedApiEnabled(extension, 'agentEditorComments');
+-				return extHostAgentEditorComments.createAgentEditorComments(uri);
+-			},
+ 			get tabGroups(): vscode.TabGroups {
+ 				return extHostEditorTabs.tabGroups;
+ 			},
+@@ -1110,18 +1057,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 				checkProposedApiEnabled(extension, 'nativeWindowHandle');
+ 				return extHostWindow.nativeHandle;
+ 			},
+-			createChatStatusItem: (id: string) => {
+-				checkProposedApiEnabled(extension, 'chatStatusItem');
+-				return extHostChatStatus.createChatStatusItem(extension, id);
+-			},
+-			get activeChatPanelSessionResource() {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				return extHostChatAgents2.activeChatPanelSessionResource;
+-			},
+-			onDidChangeActiveChatPanelSessionResource: (listeners, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				return _asExtensionEvent(extHostChatAgents2.onDidChangeActiveChatPanelSessionResource)(listeners, thisArgs, disposables);
+-			},
+ 			get browserTabs() {
+ 				checkProposedApiEnabled(extension, 'browser');
+ 				return extHostBrowsers.browserTabs;
+@@ -1431,12 +1366,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 				checkProposedApiEnabled(extension, 'textSearchProvider');
+ 				return extHostSearch.registerTextSearchProviderOld(scheme, provider);
+ 			},
+-			registerAITextSearchProvider: (scheme: string, provider: vscode.AITextSearchProvider) => {
+-				// there are some dependencies on textSearchProvider, so we need to check for both
+-				checkProposedApiEnabled(extension, 'aiTextSearchProvider');
+-				checkProposedApiEnabled(extension, 'textSearchProvider2');
+-				return extHostSearch.registerAITextSearchProvider(scheme, provider);
+-			},
+ 			registerFileSearchProvider2: (scheme: string, provider: vscode.FileSearchProvider2) => {
+ 				checkProposedApiEnabled(extension, 'fileSearchProvider2');
+ 				return extHostSearch.registerFileSearchProvider(scheme, provider);
+@@ -1734,283 +1663,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 			}
+ 		};
+ 
+-		// namespace: interactive
+-		const interactive: typeof vscode.interactive = {
+-			transferActiveChat(toWorkspace: vscode.Uri): Thenable<void> {
+-				checkProposedApiEnabled(extension, 'interactive');
+-				return extHostChatAgents2.transferActiveChat(toWorkspace);
+-			}
+-		};
+-
+-		// namespace: ai
+-		const ai: typeof vscode.ai = {
+-			getRelatedInformation(query: string, types: vscode.RelatedInformationType[]): Thenable<vscode.RelatedInformationResult[]> {
+-				checkProposedApiEnabled(extension, 'aiRelatedInformation');
+-				return extHostAiRelatedInformation.getRelatedInformation(extension, query, types);
+-			},
+-			registerRelatedInformationProvider(type: vscode.RelatedInformationType, provider: vscode.RelatedInformationProvider) {
+-				checkProposedApiEnabled(extension, 'aiRelatedInformation');
+-				return extHostAiRelatedInformation.registerRelatedInformationProvider(extension, type, provider);
+-			},
+-			registerEmbeddingVectorProvider(model: string, provider: vscode.EmbeddingVectorProvider) {
+-				checkProposedApiEnabled(extension, 'aiRelatedInformation');
+-				return extHostAiEmbeddingVector.registerEmbeddingVectorProvider(extension, model, provider);
+-			},
+-			registerSettingsSearchProvider(provider: vscode.SettingsSearchProvider) {
+-				checkProposedApiEnabled(extension, 'aiSettingsSearch');
+-				return extHostAiSettingsSearch.registerSettingsSearchProvider(extension, provider);
+-			}
+-		};
+-
+-		// namespace: chatregisterMcpServerDefinitionProvider
+-		const chat: typeof vscode.chat = {
+-			registerArtifactIntegrationProvider(id: string, provider: vscode.ChatArtifactIntegrationProvider) {
+-				checkProposedApiEnabled(extension, 'chatArtifactIntegrations');
+-				return extHostChatArtifactIntegrations.registerProvider(extension, id, provider);
+-			},
+-			registerMappedEditsProvider(_selector: vscode.DocumentSelector, _provider: vscode.MappedEditsProvider) {
+-				checkProposedApiEnabled(extension, 'mappedEditsProvider');
+-				// no longer supported
+-				return { dispose() { } };
+-			},
+-			registerMappedEditsProvider2(provider: vscode.MappedEditsProvider2) {
+-				checkProposedApiEnabled(extension, 'mappedEditsProvider');
+-				return extHostCodeMapper.registerMappedEditsProvider(extension, provider);
+-			},
+-			createChatParticipant(id: string, handler: vscode.ChatExtendedRequestHandler) {
+-				return extHostChatAgents2.createChatAgent(extension, id, handler);
+-			},
+-			createDynamicChatParticipant(id: string, dynamicProps: vscode.DynamicChatParticipantProps, handler: vscode.ChatExtendedRequestHandler): vscode.ChatParticipant {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				return extHostChatAgents2.createDynamicChatAgent(extension, id, dynamicProps, handler);
+-			},
+-			registerChatParticipantDetectionProvider(provider: vscode.ChatParticipantDetectionProvider) {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				return extHostChatAgents2.registerChatParticipantDetectionProvider(extension, provider);
+-			},
+-			onDidDisposeChatSession: (listeners, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				return _asExtensionEvent(extHostChatAgents2.onDidDisposeChatSession)(listeners, thisArgs, disposables);
+-			},
+-			updateQuotas: (quotas: vscode.ChatQuotaSnapshots) => {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				extHostChatQuota.updateQuotas(quotas);
+-			},
+-			registerChatSessionItemProvider: (chatSessionType: string, provider: vscode.ChatSessionItemProvider) => {
+-				checkProposedApiEnabled(extension, 'chatSessionsProvider');
+-				extHostApiDeprecation.report('chat.registerChatSessionItemProvider', extension, `Please migrate to the new chat session controller API`, {
+-					usageId: chatSessionType
+-				});
+-				return extHostChatSessions.registerChatSessionItemProvider(extension, chatSessionType, provider);
+-			},
+-			createChatSessionItemController: (chatSessionType: string, refreshHandler: (token: vscode.CancellationToken) => Thenable<void>) => {
+-				checkProposedApiEnabled(extension, 'chatSessionsProvider');
+-				return extHostChatSessions.createChatSessionItemController(extension, chatSessionType, refreshHandler);
+-			},
+-			registerChatSessionContentProvider(scheme: string, provider: vscode.ChatSessionContentProvider, chatParticipant: vscode.ChatParticipant, capabilities?: vscode.ChatSessionCapabilities) {
+-				checkProposedApiEnabled(extension, 'chatSessionsProvider');
+-				return extHostChatSessions.registerChatSessionContentProvider(extension, scheme, chatParticipant, provider, capabilities);
+-			},
+-			registerChatOutputRenderer: (viewType: string, renderer: vscode.ChatOutputRenderer) => {
+-				checkProposedApiEnabled(extension, 'chatOutputRenderer');
+-				return extHostChatOutputRenderer.registerChatOutputRenderer(extension, viewType, renderer);
+-			},
+-			registerRemoteAgentHost(host: vscode.RemoteAgentHost): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'remoteAgentHost');
+-				return extHostRemoteAgentHosts.registerRemoteAgentHost(extension, host);
+-			},
+-			registerChatWorkspaceContextProvider(id: string, provider: vscode.ChatWorkspaceContextProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatContextProvider');
+-				return extHostChatContext.registerChatWorkspaceContextProvider(`${extension.id}-${id}`, provider);
+-			},
+-			registerChatAttachContextProvider(id: string, provider: vscode.ChatAttachContextProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatContextProvider');
+-				return extHostChatContext.registerChatAttachContextProvider(`${extension.id}-${id}`, provider);
+-			},
+-			registerChatTabContextProvider(selector: vscode.TabSelector, id: string, provider: vscode.ChatTabContextProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatContextProvider');
+-				return extHostChatContext.registerChatTabContextProvider(selector, `${extension.id}-${id}`, provider);
+-			},
+-			registerChatExplicitContextProvider(_id: string, _provider: vscode.ChatAttachContextProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatContextProvider');
+-				return { dispose: () => { } };
+-			},
+-			registerChatResourceContextProvider(_selector: vscode.DocumentSelector, _id: string, _provider: vscode.ChatTabContextProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatContextProvider');
+-				return { dispose: () => { } };
+-			},
+-			registerCustomAgentProvider(provider: vscode.ChatCustomAgentProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.registerPromptFileProvider(extension, PromptsType.agent, provider);
+-			},
+-			registerInstructionsProvider(provider: vscode.ChatInstructionsProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.registerPromptFileProvider(extension, PromptsType.instructions, provider);
+-			},
+-			registerPromptFileProvider(provider: vscode.ChatPromptFileProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.registerPromptFileProvider(extension, PromptsType.prompt, provider);
+-			},
+-			registerSkillProvider(provider: vscode.ChatSkillProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.registerPromptFileProvider(extension, PromptsType.skill, provider);
+-			},
+-			registerHookProvider(provider: vscode.ChatHookProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.registerPromptFileProvider(extension, PromptsType.hook, provider);
+-			},
+-			registerChatDebugLogProvider(provider: vscode.ChatDebugLogProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatDebug');
+-				return extHostChatDebug.registerChatDebugLogProvider(provider);
+-			},
+-			onDidReceiveChatDebugEvent: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatDebug');
+-				return extHostChatDebug.onDidAddCoreEvent(listener, thisArgs, disposables);
+-			},
+-			getCustomAgents(token: vscode.CancellationToken) {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.provideCustomAgents(token) as Thenable<readonly vscode.ChatCustomAgent[]>;
+-			},
+-			onDidChangeCustomAgents: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.onDidChangeCustomAgents(listener, thisArgs, disposables);
+-			},
+-			getInstructions(token: vscode.CancellationToken) {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.provideInstructions(token) as Thenable<readonly vscode.ChatInstruction[]>;
+-			},
+-			onDidChangeInstructions: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.onDidChangeInstructions(listener, thisArgs, disposables);
+-			},
+-			getSkills(token: vscode.CancellationToken) {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.provideSkills(token) as Thenable<readonly vscode.ChatSkill[]>;
+-			},
+-			onDidChangeSkills: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.onDidChangeSkills(listener, thisArgs, disposables);
+-			},
+-			getSlashCommands(token: vscode.CancellationToken) {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.provideSlashCommands(token) as Thenable<readonly vscode.ChatSlashCommand[]>;
+-			},
+-			onDidChangeSlashCommands: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.onDidChangeSlashCommands(listener, thisArgs, disposables);
+-			},
+-			getHooks(token: vscode.CancellationToken) {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.provideHooks(token) as Thenable<readonly vscode.ChatHook[]>;
+-			},
+-			onDidChangeHooks: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.onDidChangeHooks(listener, thisArgs, disposables);
+-			},
+-			getPlugins(token: vscode.CancellationToken) {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.providePlugins(token) as Thenable<readonly vscode.ChatPlugin[]>;
+-			},
+-			onDidChangePlugins: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'chatPromptFiles');
+-				return extHostChatAgents2.onDidChangePlugins(listener, thisArgs, disposables);
+-			},
+-			registerChatSessionCustomizationProvider(chatSessionType: string, metadata: vscode.ChatSessionCustomizationProviderMetadata, provider: vscode.ChatSessionCustomizationProvider): vscode.Disposable {
+-				checkProposedApiEnabled(extension, 'chatSessionCustomizationProvider');
+-				return extHostChatAgents2.registerChatSessionCustomizationProvider(extension, chatSessionType, metadata, provider);
+-			},
+-			createInputNotification(id: string): vscode.ChatInputNotification {
+-				checkProposedApiEnabled(extension, 'chatInputNotification');
+-				return extHostChatInputNotification.createInputNotification(extension, id);
+-			},
+-		};
+-
+-		// namespace: lm
+-		const lm: typeof vscode.lm = {
+-			selectChatModels: (selector) => {
+-				return extHostLanguageModels.selectLanguageModels(extension, selector ?? {});
+-			},
+-			onDidChangeChatModels: (listener, thisArgs?, disposables?) => {
+-				return extHostLanguageModels.onDidChangeProviders(listener, thisArgs, disposables);
+-			},
+-			registerLanguageModelChatProvider: (vendor, provider) => {
+-				return extHostLanguageModels.registerLanguageModelChatProvider(extension, vendor, provider);
+-			},
+-			get isModelProxyAvailable() {
+-				checkProposedApiEnabled(extension, 'languageModelProxy');
+-				return extHostLanguageModels.isModelProxyAvailable;
+-			},
+-			onDidChangeModelProxyAvailability: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'languageModelProxy');
+-				return extHostLanguageModels.onDidChangeModelProxyAvailability(listener, thisArgs, disposables);
+-			},
+-			getModelProxy: () => {
+-				checkProposedApiEnabled(extension, 'languageModelProxy');
+-				return extHostLanguageModels.getModelProxy(extension);
+-			},
+-			registerLanguageModelProxyProvider: (provider) => {
+-				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-				return extHostLanguageModels.registerLanguageModelProxyProvider(extension, provider);
+-			},
+-			// --- embeddings
+-			get embeddingModels() {
+-				checkProposedApiEnabled(extension, 'embeddings');
+-				return extHostEmbeddings.embeddingsModels;
+-			},
+-			onDidChangeEmbeddingModels: (listener, thisArgs?, disposables?) => {
+-				checkProposedApiEnabled(extension, 'embeddings');
+-				return extHostEmbeddings.onDidChange(listener, thisArgs, disposables);
+-			},
+-			registerEmbeddingsProvider(embeddingsModel, provider) {
+-				checkProposedApiEnabled(extension, 'embeddings');
+-				return extHostEmbeddings.registerEmbeddingsProvider(extension, embeddingsModel, provider);
+-			},
+-			async computeEmbeddings(embeddingsModel, input, token?): Promise<any> {
+-				checkProposedApiEnabled(extension, 'embeddings');
+-				if (typeof input === 'string') {
+-					return extHostEmbeddings.computeEmbeddings(embeddingsModel, input, token);
+-				} else {
+-					return extHostEmbeddings.computeEmbeddings(embeddingsModel, input, token);
+-				}
+-			},
+-			registerTool<T>(name: string, tool: vscode.LanguageModelTool<T>) {
+-				return extHostLanguageModelTools.registerTool(extension, name, tool);
+-			},
+-			registerToolDefinition<T>(definition: vscode.LanguageModelToolDefinition, tool: vscode.LanguageModelTool<T>) {
+-				return extHostLanguageModelTools.registerToolDefinition(extension, definition, tool);
+-			},
+-			invokeTool<T>(nameOrInfo: string | vscode.LanguageModelToolInformation, parameters: vscode.LanguageModelToolInvocationOptions<T>, token?: vscode.CancellationToken) {
+-				if (typeof nameOrInfo !== 'string') {
+-					checkProposedApiEnabled(extension, 'chatParticipantAdditions');
+-				}
+-				return extHostLanguageModelTools.invokeTool(extension, nameOrInfo, parameters, token);
+-			},
+-			get tools() {
+-				return extHostLanguageModelTools.getTools(extension);
+-			},
+-			fileIsIgnored(uri: vscode.Uri, token?: vscode.CancellationToken) {
+-				return extHostLanguageModels.fileIsIgnored(extension, uri, token);
+-			},
+-			registerIgnoredFileProvider(provider: vscode.LanguageModelIgnoredFileProvider) {
+-				return extHostLanguageModels.registerIgnoredFileProvider(extension, provider);
+-			},
+-			registerMcpServerDefinitionProvider(id, provider) {
+-				return extHostMcp.registerMcpConfigurationProvider(extension, id, provider);
+-			},
+-			onDidChangeMcpServerDefinitions: (...args) => {
+-				checkProposedApiEnabled(extension, 'mcpServerDefinitions');
+-				return _asExtensionEvent(extHostMcp.onDidChangeMcpServerDefinitions)(...args);
+-			},
+-			get mcpServerDefinitions() {
+-				checkProposedApiEnabled(extension, 'mcpServerDefinitions');
+-				return extHostMcp.mcpServerDefinitions;
+-			},
+-			onDidChangeChatRequestTools(...args) {
+-				checkProposedApiEnabled(extension, 'chatParticipantAdditions');
+-				return _asExtensionEvent(extHostChatAgents2.onDidChangeChatRequestTools)(...args);
+-			}
+-		};
+-
+ 		// namespace: speech
+ 		const speech: typeof vscode.speech = {
+ 			registerSpeechProvider(id: string, provider: vscode.SpeechProvider) {
+@@ -2024,21 +1676,17 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 		};
+ 
+ 		// eslint-disable-next-line local/code-no-dangerous-type-assertions
+-		return <typeof vscode>{
++		return <typeof vscode><unknown>{
+ 			version: initData.version,
+ 			// namespaces
+-			ai,
+ 			authentication,
+ 			commands,
+ 			comments,
+-			chat,
+ 			debug,
+ 			env,
+ 			extensions,
+-			interactive,
+ 			l10n,
+ 			languages,
+-			lm,
+ 			notebooks,
+ 			scm,
+ 			speech,
+@@ -2049,10 +1697,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 			// types
+ 			Breakpoint: extHostTypes.Breakpoint,
+ 			TerminalOutputAnchor: extHostTypes.TerminalOutputAnchor,
+-			ChatResultFeedbackKind: extHostTypes.ChatResultFeedbackKind,
+-			ChatVariableLevel: extHostTypes.ChatVariableLevel,
+-			ChatCompletionItem: extHostTypes.ChatCompletionItem,
+-			ChatReferenceDiagnostic: extHostTypes.ChatReferenceDiagnostic,
+ 			CallHierarchyIncomingCall: extHostTypes.CallHierarchyIncomingCall,
+ 			CallHierarchyItem: extHostTypes.CallHierarchyItem,
+ 			CallHierarchyOutgoingCall: extHostTypes.CallHierarchyOutgoingCall,
+@@ -2259,127 +1903,25 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 			TabInputWebview: extHostTypes.WebviewEditorTabInput,
+ 			TabInputTerminal: extHostTypes.TerminalEditorTabInput,
+ 			TabInputInteractiveWindow: extHostTypes.InteractiveWindowInput,
+-			TabInputChat: extHostTypes.ChatEditorTabInput,
+ 			TabInputTextMultiDiff: extHostTypes.TextMultiDiffTabInput,
+ 			TelemetryTrustedValue: TelemetryTrustedValue,
+ 			LogLevel: LogLevel,
+ 			EditSessionIdentityMatch: EditSessionIdentityMatch,
+-			InteractiveSessionVoteDirection: extHostTypes.InteractiveSessionVoteDirection,
+-			ChatCopyKind: extHostTypes.ChatCopyKind,
+-			ChatSessionChangedFile: extHostTypes.ChatSessionChangedFile,
+-			ChatEditingSessionActionOutcome: extHostTypes.ChatEditingSessionActionOutcome,
+-			InteractiveEditorResponseFeedbackKind: extHostTypes.InteractiveEditorResponseFeedbackKind,
+ 			DebugStackFrame: extHostTypes.DebugStackFrame,
+ 			DebugThread: extHostTypes.DebugThread,
+-			RelatedInformationType: extHostTypes.RelatedInformationType,
+ 			SpeechToTextStatus: extHostTypes.SpeechToTextStatus,
+ 			TextToSpeechStatus: extHostTypes.TextToSpeechStatus,
+ 			PartialAcceptTriggerKind: extHostTypes.PartialAcceptTriggerKind,
+ 			InlineCompletionEndOfLifeReasonKind: extHostTypes.InlineCompletionEndOfLifeReasonKind,
+ 			InlineCompletionDisplayLocationKind: extHostTypes.InlineCompletionDisplayLocationKind,
+ 			KeywordRecognitionStatus: extHostTypes.KeywordRecognitionStatus,
+-			ChatImageMimeType: extHostTypes.ChatImageMimeType,
+-			ChatResponseMarkdownPart: extHostTypes.ChatResponseMarkdownPart,
+-			ChatResponseFileTreePart: extHostTypes.ChatResponseFileTreePart,
+-			ChatResponseAnchorPart: extHostTypes.ChatResponseAnchorPart,
+-			ChatResponseProgressPart: extHostTypes.ChatResponseProgressPart,
+-			ChatResponseProgressPart2: extHostTypes.ChatResponseProgressPart2,
+-			ChatResponseThinkingProgressPart: extHostTypes.ChatResponseThinkingProgressPart,
+-			ChatResponseHookPart: extHostTypes.ChatResponseHookPart,
+-			ChatResponseVoiceProgressPart: extHostTypes.ChatResponseVoiceProgressPart,
+-			ChatResponseAutoModeResolutionPart: extHostTypes.ChatResponseAutoModeResolutionPart,
+-			ChatResponseReferencePart: extHostTypes.ChatResponseReferencePart,
+-			ChatResponseReferencePart2: extHostTypes.ChatResponseReferencePart,
+-			ChatResponseCodeCitationPart: extHostTypes.ChatResponseCodeCitationPart,
+-			ChatResponseCodeblockUriPart: extHostTypes.ChatResponseCodeblockUriPart,
+-			ChatResponseWarningPart: extHostTypes.ChatResponseWarningPart,
+-			ChatResponseInfoPart: extHostTypes.ChatResponseInfoPart,
+-			ChatResponseTextEditPart: extHostTypes.ChatResponseTextEditPart,
+-			ChatResponseNotebookEditPart: extHostTypes.ChatResponseNotebookEditPart,
+-			ChatResponseWorkspaceEditPart: extHostTypes.ChatResponseWorkspaceEditPart,
+-			ChatResponseMarkdownWithVulnerabilitiesPart: extHostTypes.ChatResponseMarkdownWithVulnerabilitiesPart,
+-			ChatResponseCommandButtonPart: extHostTypes.ChatResponseCommandButtonPart,
+-			ChatResponseConfirmationPart: extHostTypes.ChatResponseConfirmationPart,
+-			ChatQuestion: extHostTypes.ChatQuestion,
+-			ChatQuestionType: extHostTypes.ChatQuestionType,
+-			ChatResponseQuestionCarouselPart: extHostTypes.ChatResponseQuestionCarouselPart,
+-			ChatResponseMovePart: extHostTypes.ChatResponseMovePart,
+-			ChatResponseExtensionsPart: extHostTypes.ChatResponseExtensionsPart,
+-			ChatResponseExternalEditPart: extHostTypes.ChatResponseExternalEditPart,
+-			ChatResponsePullRequestPart: extHostTypes.ChatResponsePullRequestPart,
+-			ChatResponseMultiDiffPart: extHostTypes.ChatResponseMultiDiffPart,
+-			ChatResponseReferencePartStatusKind: extHostTypes.ChatResponseReferencePartStatusKind,
+-			ChatResponseClearToPreviousToolInvocationReason: extHostTypes.ChatResponseClearToPreviousToolInvocationReason,
+-			ChatRequestTurn: extHostTypes.ChatRequestTurn,
+-			ChatRequestTurn2: extHostTypes.ChatRequestTurn,
+-			ChatResponseTurn: extHostTypes.ChatResponseTurn,
+-			ChatResponseTurn2: extHostTypes.ChatResponseTurn2,
+-			ChatSubagentToolInvocationData: extHostTypes.ChatSubagentToolInvocationData,
+-			ChatToolInvocationPart: extHostTypes.ChatToolInvocationPart,
+-			ChatLocation: extHostTypes.ChatLocation,
+-			ChatSessionStatus: extHostTypes.ChatSessionStatus,
+-			ChatSessionCustomizationType: extHostTypes.ChatSessionCustomizationType,
+-			ChatDebugLogLevel: extHostTypes.ChatDebugLogLevel,
+-			ChatDebugToolCallResult: extHostTypes.ChatDebugToolCallResult,
+-			ChatDebugHookResult: extHostTypes.ChatDebugHookResult,
+-			ChatDebugToolCallEvent: extHostTypes.ChatDebugToolCallEvent,
+-			ChatDebugModelTurnEvent: extHostTypes.ChatDebugModelTurnEvent,
+-			ChatDebugGenericEvent: extHostTypes.ChatDebugGenericEvent,
+-			ChatDebugSubagentInvocationEvent: extHostTypes.ChatDebugSubagentInvocationEvent,
+-			ChatDebugUserMessageEvent: extHostTypes.ChatDebugUserMessageEvent,
+-			ChatDebugAgentResponseEvent: extHostTypes.ChatDebugAgentResponseEvent,
+-			ChatDebugMessageSection: extHostTypes.ChatDebugMessageSection,
+-			ChatDebugEventTextContent: extHostTypes.ChatDebugEventTextContent,
+-			ChatDebugMessageContentType: extHostTypes.ChatDebugMessageContentType,
+-			ChatDebugEventMessageContent: extHostTypes.ChatDebugEventMessageContent,
+-			ChatDebugEventToolCallContent: extHostTypes.ChatDebugEventToolCallContent,
+-			ChatDebugEventModelTurnContent: extHostTypes.ChatDebugEventModelTurnContent,
+-			ChatDebugEventHookContent: extHostTypes.ChatDebugEventHookContent,
+-			ChatRequestEditorData: extHostTypes.ChatRequestEditorData,
+-			ChatRequestNotebookData: extHostTypes.ChatRequestNotebookData,
+-			ChatReferenceBinaryData: extHostTypes.ChatReferenceBinaryData,
+-			ChatRequestEditedFileEventKind: extHostTypes.ChatRequestEditedFileEventKind,
+-			LanguageModelChatMessageRole: extHostTypes.LanguageModelChatMessageRole,
+-			LanguageModelChatApiType: extHostTypes.LanguageModelChatApiType,
+-			LanguageModelChatMessage: extHostTypes.LanguageModelChatMessage,
+-			LanguageModelChatMessage2: extHostTypes.LanguageModelChatMessage2,
+-			LanguageModelToolResultPart: extHostTypes.LanguageModelToolResultPart,
+-			LanguageModelToolResultPart2: extHostTypes.LanguageModelToolResultPart,
+-			LanguageModelTextPart: extHostTypes.LanguageModelTextPart,
+-			LanguageModelTextPart2: extHostTypes.LanguageModelTextPart,
+-			LanguageModelPartAudience: extHostTypes.LanguageModelPartAudience,
+-			ToolResultAudience: extHostTypes.LanguageModelPartAudience, // back compat
+-			LanguageModelToolCallPart: extHostTypes.LanguageModelToolCallPart,
+-			LanguageModelThinkingPart: extHostTypes.LanguageModelThinkingPart,
+-			LanguageModelError: extHostTypes.LanguageModelError,
+-			LanguageModelToolResult: extHostTypes.LanguageModelToolResult,
+-			LanguageModelToolResult2: extHostTypes.LanguageModelToolResult2,
+-			LanguageModelDataPart: extHostTypes.LanguageModelDataPart,
+-			LanguageModelDataPart2: extHostTypes.LanguageModelDataPart,
+-			LanguageModelToolExtensionSource: extHostTypes.LanguageModelToolExtensionSource,
+-			LanguageModelToolMCPSource: extHostTypes.LanguageModelToolMCPSource,
+-			ExtendedLanguageModelToolResult: extHostTypes.ExtendedLanguageModelToolResult,
+-			LanguageModelChatToolMode: extHostTypes.LanguageModelChatToolMode,
+-			LanguageModelPromptTsxPart: extHostTypes.LanguageModelPromptTsxPart,
+ 			NewSymbolName: extHostTypes.NewSymbolName,
+ 			NewSymbolNameTag: extHostTypes.NewSymbolNameTag,
+ 			NewSymbolNameTriggerKind: extHostTypes.NewSymbolNameTriggerKind,
+ 			ExcludeSettingOptions: ExcludeSettingOptions,
+ 			TextSearchContext2: TextSearchContext2,
+ 			TextSearchMatch2: TextSearchMatch2,
+-			AISearchKeyword: AISearchKeyword,
+ 			TextSearchCompleteMessageTypeNew: TextSearchCompleteMessageType,
+-			ChatErrorLevel: extHostTypes.ChatErrorLevel,
+-			ChatInputNotificationSeverity: extHostTypes.ChatInputNotificationSeverity,
+-			McpHttpServerDefinition: extHostTypes.McpHttpServerDefinition,
+-			McpHttpServerDefinition2: extHostTypes.McpHttpServerDefinition,
+-			McpStdioServerDefinition: extHostTypes.McpStdioServerDefinition,
+-			McpStdioServerDefinition2: extHostTypes.McpStdioServerDefinition,
+-			McpToolAvailability: extHostTypes.McpToolAvailability,
+-			McpToolInvocationContentData: extHostTypes.McpToolInvocationContentData,
+-			SettingsSearchResultKind: extHostTypes.SettingsSearchResultKind,
+-			ChatTodoStatus: extHostTypes.ChatTodoStatus,
+-			ChatDebugSubagentStatus: extHostTypes.ChatDebugSubagentStatus,
+ 		};
+ 	};
+ }
+--- a/src/vs/workbench/api/common/extHost.protocol.ts
++++ b/src/vs/workbench/api/common/extHost.protocol.ts
+@@ -32,7 +32,6 @@ import { EditSuggestionId } from '../../../editor/common/textModelEditSource.js'
+ import { ISerializedModelContentChangedEvent } from '../../../editor/common/textModelEvents.js';
+ import { IAccessibilityInformation } from '../../../platform/accessibility/common/accessibility.js';
+ import { ILocalizedString } from '../../../platform/action/common/action.js';
+-import { ArtifactActionDescriptor, ArtifactAutomationConfiguration, ArtifactAutomationOption, ArtifactAutomationRequest, ArtifactCodeResult, ArtifactContributionView, ArtifactDetails, ArtifactMainPresentation, ArtifactPreparation, ArtifactPrompt, ArtifactReconciliation, ArtifactRun } from '../../../platform/artifactIntegrations/common/artifactIntegration.js';
+ import { ConfigurationTarget, IConfigurationChange, IConfigurationData, IConfigurationOverrides } from '../../../platform/configuration/common/configuration.js';
+ import { LinkPresentationKind } from '../../../platform/dataChannel/common/dataChannel.js';
+ import { ConfigurationScope } from '../../../platform/configuration/common/configurationRegistry.js';
+@@ -49,7 +48,6 @@ import { User } from '../../../platform/github/common/core/users.js';
+ import { ResourceLabelFormatter } from '../../../platform/label/common/label.js';
+ import { ILoggerOptions, ILoggerResource, LogLevel } from '../../../platform/log/common/log.js';
+ import { IMarkerData } from '../../../platform/markers/common/markers.js';
+-import { McpServerPolicyValues } from '../../../platform/mcp/common/allowedMcpServers.js';
+ import { IProgressOptions, IProgressStep } from '../../../platform/progress/common/progress.js';
+ import { NotificationTelemetryId } from '../../../platform/notification/common/notificationTelemetry.js';
+ import * as quickInput from '../../../platform/quickinput/common/quickInput.js';
+@@ -68,19 +66,7 @@ import { SaveReason } from '../../common/editor.js';
+ import { IRevealOptions, ITreeItem, IViewBadge } from '../../common/views.js';
+ import { CallHierarchyItem } from '../../contrib/callHierarchy/common/callHierarchy.js';
+ import { ICustomEditorOutlineSymbol } from '../../contrib/customEditor/common/customEditor.js';
+-import { IChatAgentMetadata, IChatAgentRequest, IChatAgentResult, UserSelectedTools } from '../../contrib/chat/common/participants/chatAgents.js';
+-import { ICodeMapperRequest, ICodeMapperResult } from '../../contrib/chat/common/editing/chatCodeMapperService.js';
+-import { IChatContextItem } from '../../contrib/chat/common/contextContrib/chatContext.js';
+-import { IChatProgressHistoryResponseContent, IChatRequestModeInstructions, IChatRequestVariableData } from '../../contrib/chat/common/model/chatModel.js';
+-import { ChatResponseClearToPreviousToolInvocationReason, IChatContentInlineReference, IChatExternalEditsDto, IChatFollowup, IChatMultiDiffData, IChatMultiDiffDataSerialized, IChatNotebookEdit, IChatProgress, IChatTask, IChatTaskDto, IChatUserActionEvent, IChatVoteAction } from '../../contrib/chat/common/chatService/chatService.js';
+-import { IChatSessionItem, IChatSessionProviderOptionGroup, IChatSessionProviderOptionItem } from '../../contrib/chat/common/chatSessionsService.js';
+-import { IChatRequestVariableValue } from '../../contrib/chat/common/attachments/chatVariables.js';
+-import { ChatAgentLocation } from '../../contrib/chat/common/constants.js';
+-import { IChatMessage, IChatResponsePart, ILanguageModelChatInfoOptions, ILanguageModelChatMetadataAndIdentifier, ILanguageModelChatRequestOptions, ILanguageModelChatSelector } from '../../contrib/chat/common/languageModels.js';
+-import { IPreparedToolInvocation, IStreamedToolInvocation, IToolInvocation, IToolInvocationPreparationContext, IToolInvocationStreamContext, IToolProgressStep, IToolResult, ToolDataSource } from '../../contrib/chat/common/tools/languageModelToolsService.js';
+-import { IPromptFileContext, IPromptFileResource } from '../../contrib/chat/common/promptSyntax/service/promptsService.js';
+ import { DebugConfigurationProviderTriggerKind, IAdapterDescriptor, IConfig, IDebugSessionReplMode, IDebugTestRunReference, IDebugVisualization, IDebugVisualizationContext, IDebugVisualizationTreeItem, MainThreadDebugVisualization } from '../../contrib/debug/common/debug.js';
+-import { McpCollectionDefinition, McpConnectionState, McpServerDefinition, McpServerEnvironmentVariableExpansion, McpServerLaunch } from '../../contrib/mcp/common/mcpTypes.js';
+ import * as notebookCommon from '../../contrib/notebook/common/notebookCommon.js';
+ import { CellExecutionUpdateType } from '../../contrib/notebook/common/notebookExecutionService.js';
+ import { ICellExecutionComplete, ICellExecutionStateUpdate } from '../../contrib/notebook/common/notebookExecutionStateService.js';
+@@ -93,26 +79,22 @@ import { IKeywordRecognitionEvent, ISpeechProviderMetadata, ISpeechToTextEvent,
+ import { CoverageDetails, ExtensionRunTestsRequest, ICallProfileRunHandler, IFileCoverage, ISerializedTestResults, IStartControllerTests, ITestItem, ITestMessage, ITestRunProfile, ITestRunTask, ResolvedTestRunRequest, TestControllerCapability, TestMessageFollowupRequest, TestMessageFollowupResponse, TestResultState, TestsDiffOp } from '../../contrib/testing/common/testTypes.js';
+ import { Timeline, TimelineOptions, TimelineProviderDescriptor, WorkspaceTimelineProviderDescriptor } from '../../contrib/timeline/common/timeline.js';
+ import { TypeHierarchyItem } from '../../contrib/typeHierarchy/common/typeHierarchy.js';
+-import { RelatedInformationResult, RelatedInformationType } from '../../services/aiRelatedInformation/common/aiRelatedInformation.js';
+-import { AiSettingsSearchProviderOptions, AiSettingsSearchResult } from '../../services/aiSettingsSearch/common/aiSettingsSearch.js';
+ import { AuthenticationSession, AuthenticationSessionAccount, AuthenticationSessionsChangeEvent, IAuthenticationConstraint, IAuthenticationCreateSessionOptions, IAuthenticationGetSessionsOptions, IAuthenticationProviderSessionOptions, IAuthenticationWwwAuthenticateRequest } from '../../services/authentication/common/authentication.js';
+ import { EditorGroupColumn } from '../../services/editor/common/editorGroupColumn.js';
+ import { IExtensionDescriptionDelta, IStaticWorkspaceData } from '../../services/extensions/common/extensionHostProtocol.js';
+ import { IResolveAuthorityResult } from '../../services/extensions/common/extensionHostProxy.js';
+ import { ActivationKind, ExtensionActivationReason, MissingExtensionDependency } from '../../services/extensions/common/extensions.js';
+ import { Dto, IRPCProtocol, SerializableObjectWithBuffers, createProxyIdentifier } from '../../services/extensions/common/proxyIdentifier.js';
+-import { IInlineCompletionsUnificationState } from '../../services/inlineCompletions/common/inlineCompletionsUnification.js';
+ import { ILanguageStatus } from '../../services/languageStatus/common/languageStatusService.js';
+ import { OutputChannelUpdateMode } from '../../services/output/common/output.js';
+ import { CandidatePort } from '../../services/remote/common/tunnelModel.js';
+ import { IFileQueryBuilderOptions, ITextQueryBuilderOptions } from '../../services/search/common/queryBuilder.js';
+ import * as search from '../../services/search/common/search.js';
+-import { AISearchKeyword, TextSearchCompleteMessage } from '../../services/search/common/searchExtTypes.js';
++import { TextSearchCompleteMessage } from '../../services/search/common/searchExtTypes.js';
+ import { ISaveProfileResult } from '../../services/userDataProfile/common/userDataProfile.js';
+ import { IExtHostDocumentSaveDelegate } from './extHostDocumentData.js';
+ import { TerminalShellExecutionCommandLineConfidence } from './extHostTypes.js';
+ import * as tasks from './shared/tasks.js';
+-import { PromptsType } from '../../contrib/chat/common/promptSyntax/promptTypes.js';
+ import { CDPEvent, CDPRequest, CDPResponse } from '../../../platform/browserView/common/cdp/types.js';
+ 
+ export type IconPathDto =
+@@ -1312,19 +1294,10 @@ export interface ExtHostManagedSocketsShape {
+ }
+ 
+ export interface MainThreadBrowserTunnelProxyShape extends IDisposable {
+-	/** Opens a TCP connection on the network of the agent host with the given connection authority. */
+-	$openNetworkConnection(authority: string, host: string, port: number): Promise<number>;
+-	/** Resolves the next chunk, or `undefined` at EOF. At most one read is pending per connection. */
+-	$readNetworkConnection(id: number): Promise<VSBuffer | undefined>;
+-	/** Resolves once the agent host connection has accepted the data. */
+-	$writeNetworkConnection(id: number, data: VSBuffer): Promise<void>;
+-	/** Half-closes the connection once previously written data has been delivered. */
+-	$endNetworkConnection(id: number): Promise<void>;
+-	$closeNetworkConnection(id: number): void;
+ }
+ 
+ export interface ExtHostBrowserTunnelProxyShape {
+-	/** Starts (or returns the running) proxy whose connections use the network with this authority: the window's remote or an agent host. */
++	/** Starts (or returns the running) proxy whose connections use the network with this authority: the window's remote. */
+ 	$acquireNetworkProxy(authority: string): Promise<ITunnelProxyInfo>;
+ 	$releaseNetworkProxy(authority: string): void;
+ }
+@@ -1517,480 +1490,18 @@ export interface ExtHostBrowsersShape {
+ 	$onCDPSessionClosed(sessionId: string): void;
+ }
+ 
+-export interface MainThreadLanguageModelsShape extends IDisposable {
+-	$registerLanguageModelProvider(vendor: string): void;
+-	$onLMProviderChange(vendor: string): void;
+-	$unregisterProvider(vendor: string): void;
+-	$tryStartChatRequest(extension: ExtensionIdentifier, modelIdentifier: string, requestId: number, messages: SerializableObjectWithBuffers<IChatMessage[]>, options: {}, token: CancellationToken): Promise<void>;
+-	$reportResponsePart(requestId: number, chunk: SerializableObjectWithBuffers<IChatResponsePart | IChatResponsePart[]>): Promise<void>;
+-	$reportResponseDone(requestId: number, error: SerializedError | undefined): Promise<void>;
+-	$selectChatModels(selector: ILanguageModelChatSelector): Promise<string[]>;
+-	$countTokens(modelId: string, value: string | IChatMessage, token: CancellationToken): Promise<number>;
+-	$cancelLanguageModelChatRequest(requestId: number): void;
+-	$fileIsIgnored(uri: UriComponents, token: CancellationToken): Promise<boolean>;
+-	$registerFileIgnoreProvider(handle: number): void;
+-	$unregisterFileIgnoreProvider(handle: number): void;
+-}
+-
+-export interface ExtHostLanguageModelsShape {
+-	$provideLanguageModelChatInfo(vendor: string, options: ILanguageModelChatInfoOptions, token: CancellationToken): Promise<ILanguageModelChatMetadataAndIdentifier[]>;
+-	$updateModelAccesslist(data: { from: ExtensionIdentifier; to: ExtensionIdentifier; enabled: boolean }[]): void;
+-	$onChatModelsChange(): void;
+-	$startChatRequest(modelId: string, requestId: number, from: ExtensionIdentifier | undefined, messages: SerializableObjectWithBuffers<IChatMessage[]>, options: ILanguageModelChatRequestOptions, token: CancellationToken): Promise<void>;
+-	$acceptResponsePart(requestId: number, chunk: SerializableObjectWithBuffers<IChatResponsePart | IChatResponsePart[]>): Promise<void>;
+-	$acceptResponseDone(requestId: number, error: SerializedError | undefined): Promise<void>;
+-	$cancelLanguageModelChatRequest(requestId: number): void;
+-	$provideTokenLength(modelId: string, value: string | IChatMessage, token: CancellationToken): Promise<number>;
+-	$isFileIgnored(handle: number, uri: UriComponents, token: CancellationToken): Promise<boolean>;
+-}
+-
+-export type IChatContextItemDto = Dto<IChatContextItem>;
+-
+-export interface ExtHostChatContextShape {
+-	$provideWorkspaceChatContext(handle: number, token: CancellationToken): Promise<IChatContextItem[]>;
+-	$provideExplicitChatContext(handle: number, token: CancellationToken): Promise<IChatContextItem[]>;
+-	$resolveExplicitChatContext(handle: number, context: IChatContextItem, token: CancellationToken): Promise<IChatContextItem>;
+-	$provideResourceChatContext(handle: number, options: { resource: UriComponents; withValue: boolean; viewType?: string }, token: CancellationToken): Promise<IChatContextItem | undefined>;
+-	$resolveResourceChatContext(handle: number, context: IChatContextItem, token: CancellationToken): Promise<IChatContextItem>;
+-	$executeChatContextItemCommand(itemHandle: number): Promise<void>;
+-}
+-
+-export interface MainThreadChatContextShape extends IDisposable {
+-	$registerChatWorkspaceContextProvider(handle: number, id: string): void;
+-	$registerChatExplicitContextProvider(handle: number, id: string): void;
+-	$registerChatResourceContextProvider(handle: number, id: string, selector: ITabSelectorDto): void;
+-	$unregisterChatContextProvider(handle: number): void;
+-	$updateWorkspaceContextItems(handle: number, items: IChatContextItemDto[]): void;
+-	$executeChatContextItemCommand(itemHandle: number): Promise<void>;
+-}
+-
+-export interface IChatDebugEventCommonDto {
+-	readonly id?: string;
+-	readonly sessionResource?: UriComponents;
+-	readonly created: number;
+-	readonly parentEventId?: string;
+-}
+-
+-export interface IChatDebugToolCallEventDto extends IChatDebugEventCommonDto {
+-	readonly kind: 'toolCall';
+-	readonly toolName: string;
+-	readonly toolCallId?: string;
+-	readonly input?: string;
+-	readonly output?: string;
+-	readonly result?: 'success' | 'error';
+-	readonly durationInMillis?: number;
+-}
+-
+-export interface IChatDebugModelTurnEventDto extends IChatDebugEventCommonDto {
+-	readonly kind: 'modelTurn';
+-	readonly model?: string;
+-	readonly requestName?: string;
+-	readonly inputTokens?: number;
+-	readonly outputTokens?: number;
+-	readonly cachedTokens?: number;
+-	readonly totalTokens?: number;
+-	readonly copilotUsageNanoAiu?: number;
+-	readonly durationInMillis?: number;
+-}
+-
+-export interface IChatDebugGenericEventDto extends IChatDebugEventCommonDto {
+-	readonly kind: 'generic';
+-	readonly name: string;
+-	readonly details?: string;
+-	readonly level: number;
+-	readonly category?: string;
+-}
+-
+-export interface IChatDebugSubagentInvocationEventDto extends IChatDebugEventCommonDto {
+-	readonly kind: 'subagentInvocation';
+-	readonly agentName: string;
+-	readonly description?: string;
+-	readonly status?: 'running' | 'completed' | 'failed';
+-	readonly durationInMillis?: number;
+-	readonly toolCallCount?: number;
+-	readonly modelTurnCount?: number;
+-}
+-
+-export interface IChatDebugMessageSectionDto {
+-	readonly name: string;
+-	readonly content: string;
+-}
+-
+-export interface IChatDebugUserMessageEventDto extends IChatDebugEventCommonDto {
+-	readonly kind: 'userMessage';
+-	readonly message: string;
+-	readonly sections: readonly IChatDebugMessageSectionDto[];
+-}
+-
+-export interface IChatDebugAgentResponseEventDto extends IChatDebugEventCommonDto {
+-	readonly kind: 'agentResponse';
+-	readonly message: string;
+-	readonly sections: readonly IChatDebugMessageSectionDto[];
+-}
+-
+-export type IChatDebugEventDto = IChatDebugToolCallEventDto | IChatDebugModelTurnEventDto | IChatDebugGenericEventDto | IChatDebugSubagentInvocationEventDto | IChatDebugUserMessageEventDto | IChatDebugAgentResponseEventDto;
+-
+-export interface IChatDebugEventTextContentDto {
+-	readonly kind: 'text';
+-	readonly value: string;
+-}
+-
+-export interface IChatDebugEventMessageContentDto {
+-	readonly kind: 'message';
+-	readonly type: 'user' | 'agent';
+-	readonly message: string;
+-	readonly sections: readonly IChatDebugMessageSectionDto[];
+-}
+-
+-export interface IChatDebugEventToolCallContentDto {
+-	readonly kind: 'toolCall';
+-	readonly toolName: string;
+-	readonly result?: 'success' | 'error';
+-	readonly durationInMillis?: number;
+-	readonly input?: string;
+-	readonly output?: string;
+-}
+-
+-export interface IChatDebugEventModelTurnContentDto {
+-	readonly kind: 'modelTurn';
+-	readonly requestName: string;
+-	readonly model?: string;
+-	readonly status?: string;
+-	readonly durationInMillis?: number;
+-	readonly timeToFirstTokenInMillis?: number;
+-	readonly requestId?: string;
+-	readonly maxInputTokens?: number;
+-	readonly maxOutputTokens?: number;
+-	readonly inputTokens?: number;
+-	readonly outputTokens?: number;
+-	readonly cachedTokens?: number;
+-	readonly totalTokens?: number;
+-	readonly requestOptions?: string;
+-	readonly errorMessage?: string;
+-	readonly sections?: readonly IChatDebugMessageSectionDto[];
+-}
+-
+-export interface IChatDebugEventHookContentDto {
+-	readonly kind: 'hook';
+-	readonly hookType: string;
+-	readonly command?: string;
+-	readonly result?: 'success' | 'error' | 'nonBlockingError';
+-	readonly durationInMillis?: number;
+-	readonly input?: string;
+-	readonly output?: string;
+-	readonly exitCode?: number;
+-	readonly errorMessage?: string;
+-}
+-
+-export type IChatDebugResolvedEventContentDto = IChatDebugEventTextContentDto | IChatDebugEventMessageContentDto | IChatDebugEventToolCallContentDto | IChatDebugEventModelTurnContentDto | IChatDebugEventHookContentDto;
+-
+-export interface ExtHostChatDebugShape {
+-	$provideChatDebugLog(handle: number, sessionResource: UriComponents, token: CancellationToken): Promise<IChatDebugEventDto[] | undefined>;
+-	$resolveChatDebugLogEvent(handle: number, eventId: string, token: CancellationToken): Promise<IChatDebugResolvedEventContentDto | undefined>;
+-	$exportChatDebugLog(handle: number, sessionResource: UriComponents, coreEvents: IChatDebugEventDto[], sessionTitle: string | undefined, token: CancellationToken): Promise<VSBuffer | undefined>;
+-	$importChatDebugLog(handle: number, data: VSBuffer, token: CancellationToken): Promise<{ uri: UriComponents; sessionTitle?: string } | undefined>;
+-	$getAvailableDebugSessionResources(handle: number, token: CancellationToken): Promise<{ uri: UriComponents; title?: string }[]>;
+-	$onCoreDebugEvent(event: IChatDebugEventDto): void;
+-}
+-
+-export interface MainThreadChatDebugShape extends IDisposable {
+-	$registerChatDebugLogProvider(handle: number): void;
+-	$unregisterChatDebugLogProvider(handle: number): void;
+-	$acceptChatDebugEvent(handle: number, event: IChatDebugEventDto): void;
+-	$subscribeToCoreDebugEvents(): void;
+-	$unsubscribeFromCoreDebugEvents(): void;
+-}
+-
+-export interface MainThreadEmbeddingsShape extends IDisposable {
+-	$registerEmbeddingProvider(handle: number, identifier: string): void;
+-	$unregisterEmbeddingProvider(handle: number): void;
+-	$computeEmbeddings(embeddingsModel: string, input: string[], token: CancellationToken): Promise<({ values: number[] }[])>;
+-}
+-
+-export interface ExtHostEmbeddingsShape {
+-	$provideEmbeddings(handle: number, input: string[], token: CancellationToken): Promise<{ values: number[] }[]>;
+-	$acceptEmbeddingModels(models: string[]): void;
+-}
+-
+-export interface IExtensionChatAgentMetadata extends Dto<IChatAgentMetadata> {
+-	hasFollowups?: boolean;
+-}
+-
+-export interface IDynamicChatAgentProps {
+-	name: string;
+-	publisherName: string;
+-	description?: string;
+-	fullName?: string;
+-}
+-
+-export interface IChatAgentProgressShape {
+-	$handleProgressChunk(requestId: string, chunks: (IChatProgressDto | [IChatProgressDto, number])[]): Promise<void>;
+-	$handleAnchorResolve(requestId: string, handle: string, anchor: Dto<IChatContentInlineReference>): void;
+-}
+-
+-export interface MainThreadChatAgentsShape2 extends IChatAgentProgressShape, IDisposable {
+-	$registerAgent(handle: number, extension: ExtensionIdentifier, id: string, metadata: IExtensionChatAgentMetadata, dynamicProps: IDynamicChatAgentProps | undefined): void;
+-	$registerChatParticipantDetectionProvider(handle: number): void;
+-	$unregisterChatParticipantDetectionProvider(handle: number): void;
+-	$registerPromptFileProvider(handle: number, type: string, extension: ExtensionIdentifier): void;
+-	$unregisterPromptFileProvider(handle: number): void;
+-	$onDidChangePromptFiles(handle: number): void;
+-	$registerChatSessionCustomizationProvider(handle: number, chatSessionType: string, metadata: IChatSessionCustomizationProviderMetadataDto, extension: ExtensionIdentifier): void;
+-	$unregisterChatSessionCustomizationProvider(handle: number): void;
+-	$onDidChangeCustomizations(handle: number): void;
+-	$registerAgentCompletionsProvider(handle: number, id: string, triggerCharacters: string[]): void;
+-	$unregisterAgentCompletionsProvider(handle: number, id: string): void;
+-	$updateAgent(handle: number, metadataUpdate: IExtensionChatAgentMetadata): void;
+-	$unregisterAgent(handle: number): void;
+-
+-	$transferActiveChatSession(toWorkspace: UriComponents): Promise<void>;
+-	$provideCustomAgents(token: CancellationToken): Promise<ICustomAgentDto[]>;
+-	$provideInstructions(token: CancellationToken): Promise<IInstructionDto[]>;
+-	$provideSkills(token: CancellationToken): Promise<ISkillDto[]>;
+-	$provideSlashCommands(token: CancellationToken): Promise<ISlashCommandDto[]>;
+-	$provideHooks(token: CancellationToken): Promise<IHookDto[]>;
+-	$providePlugins(token: CancellationToken): Promise<IPluginDto[]>;
+-}
+-
+-export interface ICodeMapperTextEdit {
+-	uri: URI;
+-	edits: languages.TextEdit[];
+-}
+-
+-export interface ICodeMapperNotebookEditDto {
+-	uri: URI;
+-	edits: ICellEditOperationDto[];
+-}
+-
+-export type ICodeMapperProgressDto = Dto<ICodeMapperTextEdit> | Dto<ICodeMapperNotebookEditDto>;
+-
+-export interface MainThreadCodeMapperShape extends IDisposable {
+-	$registerCodeMapperProvider(handle: number, displayName: string): void;
+-	$unregisterCodeMapperProvider(handle: number): void;
+-	$handleProgress(requestId: string, data: ICodeMapperProgressDto): Promise<void>;
+-}
+-
+-export interface IChatAgentCompletionItem {
+-	id: string;
+-	fullName?: string;
+-	icon?: string;
+-	insertText?: string;
+-	label: string | languages.CompletionItemLabel;
+-	value: IChatRequestVariableValueDto;
+-	detail?: string;
+-	documentation?: string | IMarkdownString;
+-	command?: ICommandDto;
+-}
+-
+-export type IChatContentProgressDto =
+-	| Dto<Exclude<IChatProgressHistoryResponseContent, IChatTask | IChatMultiDiffData>>
+-	| IChatMultiDiffDataSerialized
+-	| IChatTaskDto;
+-
+-export type IChatAgentHistoryEntryDto = {
+-	request: IChatAgentRequest;
+-	response: ReadonlyArray<IChatContentProgressDto>;
+-	result: IChatAgentResult;
+-};
+-
+-export interface IChatSessionContextDto {
+-	readonly chatSessionResource: UriComponents;
+-	readonly isUntitled: boolean;
+-	readonly initialSessionOptions?: ReadonlyArray<{ optionId: string; value: string }>;
+-}
+-
+-export interface IChatAgentInvokeResult extends IChatAgentResult {
+-	/** Error callstack for telemetry only. Stripped at the RPC boundary — never persisted or sent to the model. */
+-	errorCallstack?: string;
+-	/** Error name (e.g. 'ChatQuotaExceeded', 'TypeError') for telemetry only. */
+-	errorName?: string;
+-}
+-
+-export interface ExtHostChatAgentsShape2 {
+-	$invokeAgent(handle: number, request: Dto<IChatAgentRequest>, context: { history: IChatAgentHistoryEntryDto[]; chatSessionContext?: IChatSessionContextDto }, token: CancellationToken): Promise<IChatAgentInvokeResult | undefined>;
+-	$provideFollowups(request: Dto<IChatAgentRequest>, handle: number, result: IChatAgentResult, context: { history: IChatAgentHistoryEntryDto[] }, token: CancellationToken): Promise<IChatFollowup[]>;
+-	$acceptFeedback(handle: number, result: IChatAgentResult, voteAction: IChatVoteAction): void;
+-	$handleQuestionCarouselAnswer(requestId: string, resolveId: string, answers: Record<string, unknown> | undefined): void;
+-	$acceptAction(handle: number, result: IChatAgentResult, action: IChatUserActionEvent): void;
+-	$invokeCompletionProvider(handle: number, query: string, token: CancellationToken): Promise<IChatAgentCompletionItem[]>;
+-	$provideChatTitle(handle: number, context: IChatAgentHistoryEntryDto[], token: CancellationToken): Promise<string | undefined>;
+-	$provideChatSummary(handle: number, context: IChatAgentHistoryEntryDto[], token: CancellationToken): Promise<string | undefined>;
+-	$releaseSession(sessionResource: UriComponents): void;
+-	$detectChatParticipant(handle: number, request: Dto<IChatAgentRequest>, context: { history: IChatAgentHistoryEntryDto[] }, options: { participants: IChatParticipantMetadata[]; location: ChatAgentLocation }, token: CancellationToken): Promise<IChatParticipantDetectionResult | null | undefined>;
+-	$providePromptFiles(handle: number, type: PromptsType, context: IPromptFileContext, token: CancellationToken): Promise<Dto<IPromptFileResource>[] | undefined>;
+-	$provideChatSessionCustomizations(handle: number, sessionResource: UriComponents, token: CancellationToken): Promise<IChatSessionCustomizationItemDto[] | undefined>;
+-	$provideSourceFolders(handle: number, sessionResource: UriComponents, type: string, token: CancellationToken): Promise<IChatSessionCustomizationSourceFolderDto[] | undefined>;
+-	$setRequestTools(requestId: string, tools: UserSelectedTools): void;
+-	$setYieldRequested(requestId: string, value: boolean): void;
+-	$acceptActiveChatSession(sessionResource: UriComponents | undefined): void;
+-	$onDidChangeCustomAgents(): void;
+-	$onDidChangeInstructions(): void;
+-	$onDidChangeSkills(): void;
+-	$onDidChangeSlashCommands(): void;
+-	$onDidChangeHooks(): void;
+-	$onDidChangePlugins(): void;
+-}
+-
+-export type IChatResourceSourceDto = 'local' | 'user' | 'extension' | 'plugin' | 'builtin';
+-
+-export interface IChatResourceDto {
+-	readonly uri: UriComponents;
+-	readonly name: string;
+-	readonly description?: string;
+-	readonly source: IChatResourceSourceDto;
+-	readonly extensionId?: string;
+-	readonly pluginUri?: UriComponents;
+-	readonly sessionTypes?: readonly string[];
+-}
+-
+-export interface ICustomAgentDto extends IChatResourceDto {
+-	readonly argumentHint?: string;
+-	readonly tools?: readonly string[];
+-	readonly model?: readonly string[];
+-	readonly userInvocable: boolean;
+-	readonly disableModelInvocation: boolean;
+-	readonly enabled: boolean;
+-}
+-
+-export interface IInstructionDto extends IChatResourceDto {
+-	readonly pattern?: string;
+-}
+-
+-export interface ISkillDto extends IChatResourceDto {
+-	readonly userInvocable: boolean;
+-	readonly disableModelInvocation: boolean;
+-}
+-
+-export interface ISlashCommandDto extends IChatResourceDto {
+-	readonly argumentHint?: string;
+-	readonly userInvocable: boolean;
+-}
+-
+-export interface IHookDto {
+-	readonly uri: UriComponents;
+-	readonly sessionTypes?: readonly string[];
+-	readonly source: IChatResourceSourceDto;
+-	readonly extensionId?: string;
+-	readonly pluginUri?: UriComponents;
+-}
+-
+-export interface IPluginDto {
+-	readonly uri: UriComponents;
+-}
+-
+-export interface IChatSessionCustomizationProviderMetadataDto {
+-	readonly label: string;
+-	readonly iconId?: string;
+-	readonly supportedTypes?: readonly string[];
+-}
+-
+-export interface IChatSessionCustomizationItemDto {
+-	readonly uri: UriComponents;
+-	readonly type: string;
+-	readonly name: string;
+-	readonly source: IChatResourceSourceDto;
+-	readonly description?: string;
+-	readonly groupKey?: string;
+-	readonly badge?: string;
+-	readonly extensionId?: string;
+-	readonly pluginUri?: UriComponents;
+-	readonly pluginLabel?: string;
+-	readonly badgeTooltip?: string;
+-	readonly userInvocable?: boolean;
+-}
+-
+-export interface IChatSessionCustomizationSourceFolderDto {
+-	readonly uri: UriComponents;
+-	readonly label: string;
+-	readonly source: IChatResourceSourceDto;
+-	readonly destinationGroupId?: string;
+-}
+-export interface IChatParticipantMetadata {
+-	participant: string;
+-	command?: string;
+-	disambiguation: { category: string; description: string; examples: string[] }[];
+-}
+-
+-export interface IChatParticipantDetectionResult {
+-	participant: string;
+-	command?: string;
+-}
+-
+-export interface IToolDataDto {
+-	id: string;
+-	toolReferenceName?: string;
+-	legacyToolReferenceFullNames?: readonly string[];
+-	fullReferenceName: string | undefined;
+-	tags?: readonly string[];
+-	displayName: string;
+-	userDescription?: string;
+-	modelDescription: string;
+-	source: Dto<ToolDataSource>;
+-	inputSchema?: IJSONSchema;
+-}
+-
+-export interface ILanguageModelChatSelectorDto {
+-	vendor?: string;
+-	family?: string;
+-	version?: string;
+-	id?: string;
+-}
+-
+-export interface IToolDefinitionDto extends IToolDataDto {
+-	icon?: IconPathDto;
+-	models?: ILanguageModelChatSelectorDto[];
+-	toolSet?: string;
+-}
+-
+-export interface MainThreadLanguageModelToolsShape extends IDisposable {
+-	$getTools(): Promise<Dto<IToolDataDto>[]>;
+-	$acceptToolProgress(callId: string, progress: IToolProgressStep): void;
+-	$invokeTool(dto: Dto<IToolInvocation>, token?: CancellationToken): Promise<Dto<IToolResult> | SerializableObjectWithBuffers<Dto<IToolResult>>>;
+-	$countTokensForInvocation(callId: string, input: string, token: CancellationToken): Promise<number>;
+-	$registerTool(id: string, hasHandleToolStream: boolean): void;
+-	$registerToolWithDefinition(extensionId: ExtensionIdentifier, definition: IToolDefinitionDto, hasHandleToolStream: boolean): void;
+-	$unregisterTool(name: string): void;
+-}
+-
+-export type IChatRequestVariableValueDto = Dto<IChatRequestVariableValue>;
+-
+-export interface ExtHostLanguageModelToolsShape {
+-	$onDidChangeTools(tools: IToolDataDto[]): void;
+-	$invokeTool(dto: Dto<IToolInvocation>, token: CancellationToken): Promise<Dto<IToolResult> | SerializableObjectWithBuffers<Dto<IToolResult>>>;
+-	$countTokensForInvocation(callId: string, input: string, token: CancellationToken): Promise<number>;
+-
+-	$handleToolStream(toolId: string, context: IToolInvocationStreamContext, token: CancellationToken): Promise<IStreamedToolInvocation | undefined>;
+-	$prepareToolInvocation(toolId: string, context: IToolInvocationPreparationContext, token: CancellationToken): Promise<IPreparedToolInvocation | undefined>;
+-}
+-
+ export interface MainThreadUrlsShape extends IDisposable {
+ 	$registerUriHandler(handle: number, extensionId: ExtensionIdentifier, extensionDisplayName: string): Promise<void>;
+ 	$unregisterUriHandler(handle: number): Promise<void>;
+ 	$createAppUri(uri: UriComponents): Promise<UriComponents>;
+ }
+ 
+-export interface IChatResponseProgressFileTreeData {
+-	label: string;
+-	uri: URI;
+-	children?: IChatResponseProgressFileTreeData[];
+-}
+-
+ export type IDocumentContextDto = {
+ 	uri: UriComponents;
+ 	version: number;
+ 	ranges: IRange[];
+ };
+ 
+-export type IChatProgressDto =
+-	| Dto<Exclude<IChatProgress, IChatTask | IChatNotebookEdit>>
+-	| IChatTaskDto
+-	| IChatNotebookEditDto
+-	| IChatExternalEditsDto
+-	| IChatResponseClearToPreviousToolInvocationDto
+-	| IChatBeginToolInvocationDto
+-	| IChatUpdateToolInvocationDto
+-	| IChatUsageDto;
+-
+ export interface ExtHostUrlsShape {
+ 	$handleExternalUri(handle: number, uri: UriComponents): Promise<void>;
+ }
+@@ -2010,21 +1521,6 @@ export interface ExtHostUriOpenersShape {
+ 	$openUri(id: string, context: { resolvedUri: UriComponents; sourceUri: UriComponents; viewColumn?: ViewColumn }, token: CancellationToken): Promise<void>;
+ }
+ 
+-export interface MainThreadChatOutputRendererShape extends IDisposable {
+-	$registerChatOutputRenderer(viewType: string, extensionId: ExtensionIdentifier, extensionLocation: UriComponents): void;
+-	$unregisterChatOutputRenderer(viewType: string): void;
+-}
+-
+-export interface IChatOutputRenderContextDto {
+-	readonly codeBlockContext?: {
+-		readonly languageIdentifier: string;
+-	};
+-}
+-
+-export interface ExtHostChatOutputRendererShape {
+-	$renderChatOutput(viewType: string, mime: string, valueData: VSBuffer, webviewHandle: string, context: IChatOutputRenderContextDto, token: CancellationToken): Promise<void>;
+-}
+-
+ export interface MainThreadProfileContentHandlersShape {
+ 	$registerProfileContentHandler(id: string, name: string, description: string | undefined, extensionId: string): Promise<void>;
+ 	$unregisterProfileContentHandler(id: string): Promise<void>;
+@@ -2104,12 +1600,10 @@ export interface MainThreadLabelServiceShape extends IDisposable {
+ 
+ export interface MainThreadSearchShape extends IDisposable {
+ 	$registerFileSearchProvider(handle: number, scheme: string): void;
+-	$registerAITextSearchProvider(handle: number, scheme: string): void;
+ 	$registerTextSearchProvider(handle: number, scheme: string): void;
+ 	$unregisterProvider(handle: number): void;
+ 	$handleFileMatch(handle: number, session: number, data: UriComponents[]): void;
+ 	$handleTextMatch(handle: number, session: number, data: search.IRawFileMatch2[]): void;
+-	$handleKeywordResult(handle: number, session: number, data: AISearchKeyword): void;
+ 	$handleTelemetry(eventName: string, data: any): void;
+ }
+ 
+@@ -2290,25 +1784,6 @@ export interface MainThreadQuickDiffShape extends IDisposable {
+ 	$disposeSourceControlDiffInformation(handle: number): Promise<void>;
+ }
+ 
+-export interface IAgentEditorCommentDto {
+-	id: string;
+-	range: IRange;
+-	body: string;
+-	author?: string;
+-}
+-
+-export interface MainThreadAgentEditorCommentsShape extends IDisposable {
+-	$createAgentEditorComments(handle: number, uri: UriComponents): Promise<void>;
+-	$addComment(handle: number, range: IRange, body: string): Promise<void>;
+-	$deleteComment(handle: number, id: string): Promise<void>;
+-	$disposeAgentEditorComments(handle: number): Promise<void>;
+-}
+-
+-export interface ExtHostAgentEditorCommentsShape {
+-	$acceptAgentEditorComments(handle: number, comments: IAgentEditorCommentDto[], acceptsComments: boolean): void;
+-	$revealAgentEditorComment(handle: number, id: string): void;
+-}
+-
+ export interface IDocumentDiffLineChangeDto {
+ 	originalRange: IRange;
+ 	modifiedRange: IRange;
+@@ -2429,95 +1904,6 @@ export interface MainThreadTimelineShape extends IDisposable {
+ 	$emitWorkspaceTimelineChangeEvent(source: string): void;
+ }
+ 
+-export interface ChatArtifactIntegrationStateDto {
+-	readonly revision: number;
+-	readonly view: ArtifactContributionView;
+-}
+-
+-export interface ChatArtifactActionDto extends ArtifactActionDescriptor {
+-	readonly canReconcile: boolean;
+-	readonly executionScope?: 'resource' | 'resourceAndWorkspace';
+-}
+-
+-export type ChatArtifactResourceMatchDto =
+-	| { readonly kind: 'matched'; readonly resource: UriComponents; readonly key: string; readonly credentialScope: string }
+-	| { readonly kind: 'authenticationRequired'; readonly reason: string; readonly main: ArtifactMainPresentation };
+-
+-export interface ChatArtifactActionContextDto {
+-	readonly runId: string;
+-	readonly source: 'manual' | 'automation';
+-	/** Who started the run: a person, an agent through its tools, or an automation rule. */
+-	readonly initiator: 'user' | 'agent' | 'automation';
+-	readonly optionId?: string;
+-	readonly input?: string;
+-}
+-
+-export type ChatArtifactAutomationRequestDto = Omit<ArtifactAutomationRequest, 'input'> & { readonly input?: string };
+-
+-export type ChatArtifactRunDto = Pick<ArtifactRun, 'id' | 'actionId' | 'source' | 'state' | 'reason' | 'createdAt' | 'updatedAt' | 'optionId' | 'generation' | 'occurrenceKey' | 'dispatched' | 'indeterminate'>;
+-
+-export interface ChatArtifactAutomationSnapshotDto {
+-	readonly revision: number;
+-	readonly configuration: Omit<ArtifactAutomationConfiguration, 'enabledAt' | 'grants' | 'disabledBy'> & { readonly enabledAt: Readonly<Record<string, number>> };
+-	readonly state: { readonly revision: number; readonly value?: string };
+-	readonly runs: readonly ChatArtifactRunDto[];
+-}
+-
+-export type ChatArtifactActionResultDto =
+-	| Omit<Extract<ArtifactCodeResult, { readonly kind: 'completed' }>, 'result'>
+-	| Extract<ArtifactCodeResult, { readonly kind: 'skipped' }>;
+-
+-export interface ChatArtifactIntegrationProviderMetadataDto {
+-	readonly label: string;
+-	readonly description?: string;
+-	readonly groupLabel?: string;
+-	readonly automationOptions: readonly ArtifactAutomationOption[];
+-	readonly canSignIn: boolean;
+-}
+-
+-export interface RemoteAgentHostDto {
+-	readonly extensionId: string;
+-	readonly extensionDisplayName: string;
+-	readonly name: string;
+-	readonly address: string;
+-	readonly connectionToken?: string;
+-}
+-
+-export interface MainThreadRemoteAgentHostsShape extends IDisposable {
+-	$registerRemoteAgentHost(handle: number, host: RemoteAgentHostDto): void;
+-	$unregisterRemoteAgentHost(handle: number): void;
+-}
+-
+-export interface MainThreadChatArtifactIntegrationsShape extends IDisposable {
+-	$registerProvider(handle: number, id: string, metadata: ChatArtifactIntegrationProviderMetadataDto): void;
+-	$unregisterProvider(handle: number): void;
+-	$onDidChangeProvider(handle: number): void;
+-	$onDidChangeIntegration(handle: number, state: ChatArtifactIntegrationStateDto): void;
+-	$onDidChangeDetails(handle: number, details: ArtifactDetails): void;
+-	$runAutomation(handle: number, request: ChatArtifactAutomationRequestDto): Promise<ChatArtifactRunDto>;
+-	$writeAutomationState(handle: number, expectedRevision: number, value: string): Promise<ChatArtifactAutomationSnapshotDto>;
+-	$reconcileAutomationRun(handle: number, runId: string): Promise<void>;
+-	$disableAutomation(handle: number, optionId: string, expectedRevision: number, reason: string): Promise<void>;
+-}
+-
+-export interface ExtHostChatArtifactIntegrationsShape {
+-	$match(handle: number, resource: UriComponents, token: CancellationToken): Promise<ChatArtifactResourceMatchDto | undefined>;
+-	$signIn(handle: number, resource: UriComponents, token: CancellationToken): Promise<void>;
+-	$createIntegration(providerHandle: number, handle: number, resource: UriComponents, token: CancellationToken): Promise<{ readonly state: ChatArtifactIntegrationStateDto; readonly actions: readonly ChatArtifactActionDto[]; readonly initialDetails: Readonly<Record<string, { readonly details: ArtifactDetails; readonly canLoadMore: boolean }>> }>;
+-	$disposeIntegration(handle: number): void;
+-	$acquireDetails(resourceHandle: number, detailsHandle: number, detailsId: string): Promise<{ readonly details: ArtifactDetails; readonly canLoadMore: boolean }>;
+-	$loadMoreDetails(detailsHandle: number, token: CancellationToken): Promise<void>;
+-	$runItemAction(detailsHandle: number, itemId: string, actionId: string, token: CancellationToken): Promise<void>;
+-	$disposeDetails(detailsHandle: number): void;
+-	$prepareAction(handle: number, actionId: string, context: ChatArtifactActionContextDto, token: CancellationToken): Promise<{ readonly kind: 'ready' } | { readonly kind: 'skip'; readonly reason: string }>;
+-	$runAction(handle: number, actionId: string, context: ChatArtifactActionContextDto, token: CancellationToken): Promise<ChatArtifactActionResultDto | undefined>;
+-	$providePrompt(handle: number, actionId: string, context: ChatArtifactActionContextDto, token: CancellationToken): Promise<ArtifactPreparation<ArtifactPrompt>>;
+-	$reconcileAction(handle: number, actionId: string, runId: string, token: CancellationToken): Promise<ArtifactReconciliation>;
+-	$activateAutomation(resourceHandle: number, handle: number, snapshot: ChatArtifactAutomationSnapshotDto, token: CancellationToken): Promise<void>;
+-	$onDidChangeAutomation(handle: number, snapshot: ChatArtifactAutomationSnapshotDto): void;
+-	$disposeAutomation(handle: number): void;
+-}
+-
+ export interface HoverWithId extends languages.Hover {
+ 	/**
+ 	 * Id of the hover
+@@ -2544,14 +1930,6 @@ export interface ICommandMetadataDto {
+ 	readonly returns?: string;
+ }
+ 
+-export interface ICodeMapperRequestDto extends Dto<ICodeMapperRequest> {
+-	requestId: string;
+-}
+-
+-export interface ExtHostCodeMapperShape {
+-	$mapCode(handle: number, request: ICodeMapperRequestDto, token: CancellationToken): Promise<ICodeMapperResult | null | undefined>;
+-}
+-
+ export interface ExtHostCommandsShape {
+ 	$executeContributedCommand(id: string, ...args: unknown[]): Promise<unknown>;
+ 	$getContributedCommandMetadata(): Promise<{ [id: string]: string | ICommandMetadataDto }>;
+@@ -2763,44 +2141,13 @@ export interface ExtHostAuthenticationShape {
+ 	$onDidChangeDynamicAuthProviderTokens(authProviderId: string, clientId: string, tokens?: (IAuthorizationTokenResponse & { created_at: number })[]): Promise<void>;
+ }
+ 
+-export interface ExtHostAiRelatedInformationShape {
+-	$provideAiRelatedInformation(handle: number, query: string, token: CancellationToken): Promise<RelatedInformationResult[]>;
+-}
+-
+-export interface MainThreadAiRelatedInformationShape {
+-	$getAiRelatedInformation(query: string, types: RelatedInformationType[]): Promise<RelatedInformationResult[]>;
+-	$registerAiRelatedInformationProvider(handle: number, type: RelatedInformationType): void;
+-	$unregisterAiRelatedInformationProvider(handle: number): void;
+-}
+-
+-export interface ExtHostAiSettingsSearchShape {
+-	$startSearch(handle: number, query: string, option: AiSettingsSearchProviderOptions, token: CancellationToken): Promise<void>;
+-}
+-
+-export interface MainThreadAiSettingsSearchShape {
+-	$registerAiSettingsSearchProvider(handle: number): void;
+-	$unregisterAiSettingsSearchProvider(handle: number): void;
+-	$handleSearchResult(handle: number, result: AiSettingsSearchResult): void;
+-}
+-
+-export interface ExtHostAiEmbeddingVectorShape {
+-	$provideAiEmbeddingVector(handle: number, strings: string[], token: CancellationToken): Promise<number[][]>;
+-}
+-
+-export interface MainThreadAiEmbeddingVectorShape {
+-	$registerAiEmbeddingVectorProvider(model: string, handle: number): void;
+-	$unregisterAiEmbeddingVectorProvider(handle: number): void;
+-}
+-
+ export interface ExtHostSecretStateShape {
+ 	$onDidChangePassword(e: { extensionId: string; key: string }): Promise<void>;
+ }
+ 
+ export interface ExtHostSearchShape {
+ 	$enableExtensionHostSearch(): void;
+-	$getAIName(handle: number): Promise<string | undefined>;
+ 	$provideFileSearchResults(handle: number, session: number, query: search.IRawQuery, token: CancellationToken): Promise<search.ISearchCompleteStats>;
+-	$provideAITextSearchResults(handle: number, session: number, query: search.IRawAITextQuery, token: CancellationToken): Promise<search.ISearchCompleteStats>;
+ 	$provideTextSearchResults(handle: number, session: number, query: search.IRawTextQuery, token: CancellationToken): Promise<search.ISearchCompleteStats>;
+ 	$clearCache(cacheKey: string): Promise<void>;
+ }
+@@ -2965,76 +2312,6 @@ export interface IWorkspaceEditEntryMetadataDto {
+ 	iconPath?: IconPathDto;
+ }
+ 
+-export interface IChatNotebookEditDto {
+-	uri: UriComponents;
+-	edits: ICellEditOperationDto[];
+-	kind: 'notebookEdit';
+-	done?: boolean;
+-	autoTier?: IChatNotebookEdit['autoTier'];
+-}
+-
+-export interface IChatResponseClearToPreviousToolInvocationDto {
+-	kind: 'clearToPreviousToolInvocation';
+-	reason: ChatResponseClearToPreviousToolInvocationReason;
+-}
+-
+-export interface IChatBeginToolInvocationDto {
+-	kind: 'beginToolInvocation';
+-	toolCallId: string;
+-	toolName: string;
+-	streamData?: {
+-		partialInput?: unknown;
+-	};
+-	subagentInvocationId?: string;
+-}
+-
+-export interface IChatUpdateToolInvocationDto {
+-	kind: 'updateToolInvocation';
+-	toolCallId: string;
+-	streamData: {
+-		partialInput?: unknown;
+-	};
+-}
+-
+-export interface IChatUsageDto {
+-	kind: 'usage';
+-	promptTokens: number;
+-	completionTokens: number;
+-	outputBuffer?: number;
+-	copilotCredits?: number;
+-	promptTokenDetails?: readonly { category: string; label: string; percentageOfPrompt: number }[];
+-}
+-
+-export interface IQuotaSnapshotDto {
+-	readonly percentRemaining: number;
+-	readonly unlimited: boolean;
+-	readonly hasQuota?: boolean;
+-	readonly resetAt?: number;
+-	readonly usageBasedBilling?: boolean;
+-	readonly entitlement?: number;
+-	readonly quotaRemaining?: number;
+-}
+-
+-export interface IRateLimitSnapshotDto {
+-	readonly percentRemaining: number;
+-	readonly unlimited: boolean;
+-	readonly resetDate?: string;
+-}
+-
+-export interface IQuotaSnapshotsDto {
+-	readonly resetDate?: string;
+-	readonly resetDateHasTime?: boolean;
+-	readonly usageBasedBilling?: boolean;
+-	readonly canUpgradePlan?: boolean;
+-	readonly chat?: IQuotaSnapshotDto;
+-	readonly completions?: IQuotaSnapshotDto;
+-	readonly premiumChat?: IQuotaSnapshotDto;
+-	readonly additionalUsageEnabled?: boolean;
+-	readonly additionalUsageCount?: number;
+-	readonly sessionRateLimit?: IRateLimitSnapshotDto;
+-	readonly weeklyRateLimit?: IRateLimitSnapshotDto;
+-}
+-
+ export type ICellEditOperationDto =
+ 	notebookCommon.ICellMetadataEdit
+ 	| notebookCommon.IDocumentMetadataEdit
+@@ -3213,7 +2490,6 @@ export interface ExtHostLanguageFeaturesShape {
+ 	$handleInlineCompletionEndOfLifetime(handle: number, pid: number, idx: number, reason: languages.InlineCompletionEndOfLifeReason<{ pid: number; idx: number }>): void;
+ 	$handleInlineCompletionRejection(handle: number, pid: number, idx: number): void;
+ 	$freeInlineCompletionsList(handle: number, pid: number, reason: languages.InlineCompletionsDisposeReason): void;
+-	$acceptInlineCompletionsUnificationState(state: IInlineCompletionsUnificationState): void;
+ 	$handleInlineCompletionSetCurrentModelId(handle: number, modelId: string): void;
+ 	$handleInlineCompletionSetProviderOption(handle: number, optionId: string, valueId: string): void;
+ 	$provideSignatureHelp(handle: number, resource: UriComponents, position: IPosition, context: languages.SignatureHelpContext, token: CancellationToken): Promise<ISignatureHelpDto | undefined>;
+@@ -3947,76 +3223,6 @@ export interface ExtHostTestingShape {
+ 	$disposeTestFollowups(id: number[]): void;
+ }
+ 
+-export interface IStartMcpOptions {
+-	launch: McpServerLaunch.Serialized;
+-	defaultCwd?: UriComponents;
+-	errorOnUserInteraction?: boolean;
+-}
+-
+-export interface ExtHostMcpShape {
+-	$substituteVariables(workspaceFolder: UriComponents | undefined, value: McpServerLaunch.Serialized): Promise<McpServerLaunch.Serialized>;
+-	$expandEnvironmentVariables(launch: McpServerLaunch.Serialized, expansion: McpServerEnvironmentVariableExpansion): Promise<McpServerLaunch.Serialized>;
+-	/** Expands matcher strings on the executing host; the client must still enforce allow/deny rules using the returned values. */
+-	$resolveMcpPolicyVariables(values: readonly string[]): Promise<McpServerPolicyValues>;
+-	$resolveMcpLaunch(collectionId: string, label: string): Promise<McpServerLaunch.Serialized | undefined>;
+-	$startMcp(id: number, opts: IStartMcpOptions): void;
+-	$stopMcp(id: number): void;
+-	$sendMessage(id: number, message: string): void;
+-	$waitForInitialCollectionProviders(): Promise<void>;
+-	$onDidChangeMcpServerDefinitions(servers: McpServerDefinition.Serialized[]): void;
+-}
+-
+-export interface IMcpAuthenticationDetails {
+-	authorizationServer: UriComponents;
+-	authorizationServerMetadata: IAuthorizationServerMetadata;
+-	resourceMetadata: IAuthorizationProtectedResourceMetadata | undefined;
+-	scopes: string[] | undefined;
+-	clientId?: string;
+-	/**
+-	 * When true, the MCP server has opted into enterprise-managed authentication
+-	 * (OAuth Identity Assertion Authorization Grant). The main thread is expected
+-	 * to route token acquisition through the XAA authentication provider for the
+-	 * configured issuer rather than the per-resource dynamic auth provider.
+-	 */
+-	enterpriseManaged?: boolean;
+-}
+-
+-export interface IMcpAuthenticationOptions {
+-	errorOnUserInteraction?: boolean;
+-	forceNewRegistration?: boolean;
+-	clientId?: string;
+-}
+-
+-export const enum IAuthResourceMetadataSource {
+-	Header = 'header',
+-	WellKnown = 'wellKnown',
+-	None = 'none',
+-}
+-
+-export const enum IAuthServerMetadataSource {
+-	ResourceMetadata = 'resourceMetadata',
+-	WellKnown = 'wellKnown',
+-	Default = 'default',
+-}
+-
+-export interface IAuthMetadataSource {
+-	resourceMetadataSource: IAuthResourceMetadataSource;
+-	serverMetadataSource: IAuthServerMetadataSource;
+-}
+-
+-export interface MainThreadMcpShape {
+-	/** Checks an MCP request destination against current policy, returning the denial reason if blocked. */
+-	$checkMcpServerAllowed(id: number, url: string): Promise<string | undefined>;
+-	$onDidChangeState(id: number, state: McpConnectionState): void;
+-	$onDidPublishLog(id: number, level: LogLevel, log: string): void;
+-	$onDidReceiveMessage(id: number, message: string): void;
+-	$upsertMcpCollection(collection: McpCollectionDefinition.FromExtHost, servers: McpServerDefinition.Serialized[]): void;
+-	$deleteMcpCollection(collectionId: string): void;
+-	$getTokenFromServerMetadata(id: number, authDetails: IMcpAuthenticationDetails, options?: IMcpAuthenticationOptions): Promise<string | undefined>;
+-	$getTokenForProviderId(id: number, providerId: string, scopes: string[], options?: IMcpAuthenticationOptions): Promise<string | undefined>;
+-	$logMcpAuthSetup(data: IAuthMetadataSource): void;
+-}
+-
+ export interface MainThreadDataChannelsShape extends IDisposable {
+ 	$createLinkPresentationWatcher(handle: number, providerId: string, kind: LinkPresentationKind, resource: UriComponents): void;
+ 	$disposeLinkPresentationWatcher(handle: number): void;
+@@ -4117,142 +3323,6 @@ export interface MainThreadTestingShape {
+ 	$markTestRetired(testIds: string[] | undefined): void;
+ }
+ 
+-export type ChatStatusItemDto = {
+-	id: string;
+-	title: string | { label: string; link: string; helpText?: string };
+-	description: string;
+-	detail: string | undefined;
+-	tooltip: string | undefined;
+-};
+-
+-export interface MainThreadChatStatusShape {
+-	$setEntry(id: string, entry: ChatStatusItemDto): void;
+-	$disposeEntry(id: string): void;
+-}
+-
+-export interface MainThreadChatQuotaShape extends IDisposable {
+-	$updateQuotas(quotas: IQuotaSnapshotsDto): void;
+-}
+-
+-export interface ExtHostChatQuotaShape {
+-}
+-
+-export const enum ChatInputNotificationSeverityDto {
+-	Info = 0,
+-	Warning = 1,
+-	Error = 2,
+-}
+-
+-export type ChatInputNotificationActionDto = {
+-	label: string;
+-	commandId: string;
+-	commandArgs?: unknown[];
+-};
+-
+-export type ChatInputNotificationDto = {
+-	id: string;
+-	severity: ChatInputNotificationSeverityDto;
+-	message: string;
+-	description: string | undefined;
+-	actions: ChatInputNotificationActionDto[];
+-	dismissible: boolean;
+-	autoDismissOnMessage: boolean;
+-	sessionTypes: readonly string[] | undefined;
+-};
+-
+-export interface MainThreadChatInputNotificationShape {
+-	$setNotification(notification: ChatInputNotificationDto): void;
+-	$disposeNotification(id: string): void;
+-}
+-
+-export type IChatSessionHistoryItemDto = {
+-	id?: string;
+-	type: 'request';
+-	prompt: string;
+-	isRequestHidden?: boolean;
+-	participant: string;
+-	command?: string;
+-	variableData?: Dto<IChatRequestVariableData>;
+-	modelId?: string;
+-	modeInstructions?: Dto<IChatRequestModeInstructions>;
+-} | {
+-	type: 'response';
+-	parts: IChatProgressDto[];
+-	participant: string;
+-	details?: string;
+-};
+-
+-export type IChatSessionRequestHistoryItemDto = Extract<IChatSessionHistoryItemDto, { type: 'request' }>;
+-
+-
+-
+-export interface ChatSessionContentContextDto {
+-	readonly initialSessionOptions?: ReadonlyArray<{ optionId: string; value: string }>;
+-}
+-
+-export interface IChatNewSessionRequestDto {
+-	readonly prompt: string;
+-	readonly command?: string;
+-
+-	readonly initialSessionOptions?: ReadonlyArray<{ optionId: string; value: string }>;
+-}
+-
+-export interface IChatSessionDto {
+-	resource: UriComponents;
+-	title?: string;
+-	history: Array<IChatSessionHistoryItemDto>;
+-	hasActiveResponseCallback: boolean;
+-	hasRequestHandler: boolean;
+-	hasForkHandler: boolean;
+-	supportsInterruption: boolean;
+-	options?: Record<string, string | IChatSessionProviderOptionItem>;
+-}
+-
+-export interface IChatSessionProviderOptions {
+-	optionGroups?: readonly IChatSessionProviderOptionGroup[];
+-	newSessionOptions?: Record<string, string | IChatSessionProviderOptionItem>;
+-}
+-
+-export interface IChatSessionItemsChange {
+-	readonly addedOrUpdated: readonly Dto<IChatSessionItem>[];
+-	readonly removed: readonly UriComponents[];
+-}
+-
+-export interface MainThreadChatSessionsShape extends IDisposable {
+-	$registerChatSessionItemController(controllerHandle: number, chatSessionType: string, supportsResolve: boolean): void;
+-	$updateChatSessionItemControllerCapabilities(controllerHandle: number, supportsResolve: boolean): void;
+-	$unregisterChatSessionItemController(controllerHandle: number): void;
+-	$updateChatSessionItems(controllerHandle: number, change: IChatSessionItemsChange): Promise<void>;
+-	$addOrUpdateChatSessionItem(controllerHandle: number, item: Dto<IChatSessionItem>): Promise<void>;
+-	$onDidCommitChatSessionItem(controllerHandle: number, original: UriComponents, modified: UriComponents): void;
+-	$registerChatSessionContentProvider(handle: number, chatSessionScheme: string): void;
+-	$unregisterChatSessionContentProvider(handle: number): void;
+-	$onDidChangeChatSessionOptions(handle: number, sessionResource: UriComponents, updates: Record<string, string | IChatSessionProviderOptionItem>): void;
+-	$onDidChangeChatSessionProviderOptions(handle: number): void;
+-
+-	$updateChatSessionInputState(controllerHandle: number, sessionResource: UriComponents, optionGroups: readonly IChatSessionProviderOptionGroup[]): void;
+-
+-	$handleProgressChunk(handle: number, sessionResource: UriComponents, requestId: string, chunks: (IChatProgressDto | [IChatProgressDto, number])[]): Promise<void>;
+-	$handleAnchorResolve(handle: number, sessionResource: UriComponents, requestId: string, requestHandle: string, anchor: Dto<IChatContentInlineReference>): void;
+-	$handleProgressComplete(handle: number, sessionResource: UriComponents, requestId: string): void;
+-}
+-
+-export interface ExtHostChatSessionsShape {
+-	$refreshChatSessionItems(providerHandle: number, token: CancellationToken): Promise<void>;
+-	$onDidChangeChatSessionItemState(providerHandle: number, sessionResource: UriComponents, archived: boolean): void;
+-	$newChatSessionItem(controllerHandle: number, request: IChatNewSessionRequestDto, token: CancellationToken): Promise<Dto<IChatSessionItem> | undefined>;
+-
+-	$provideChatSessionContent(providerHandle: number, sessionResource: UriComponents, context: ChatSessionContentContextDto, token: CancellationToken): Promise<IChatSessionDto>;
+-	$interruptChatSessionActiveResponse(providerHandle: number, sessionResource: UriComponents, requestId: string): Promise<void>;
+-	$disposeChatSessionContent(providerHandle: number, sessionResource: UriComponents): Promise<void>;
+-	$invokeChatSessionRequestHandler(providerHandle: number, sessionResource: UriComponents, request: IChatAgentRequest, history: any[], token: CancellationToken): Promise<IChatAgentResult>;
+-	$provideChatSessionProviderOptions(providerHandle: number, token: CancellationToken): Promise<IChatSessionProviderOptions | undefined>;
+-	$provideHandleOptionsChange(providerHandle: number, sessionResource: UriComponents, updates: Record<string, string | IChatSessionProviderOptionItem | undefined>, token: CancellationToken): Promise<void>;
+-	$forkChatSession(providerHandle: number, sessionResource: UriComponents, request: IChatSessionRequestHistoryItemDto | undefined, token: CancellationToken): Promise<Dto<IChatSessionItem>>;
+-	$resolveChatSessionItem(providerHandle: number, sessionResource: UriComponents, token: CancellationToken): Promise<Dto<IChatSessionItem> | undefined>;
+-	$provideChatSessionInputState(controllerHandle: number, sessionResource: UriComponents | undefined, token: CancellationToken): Promise<IChatSessionProviderOptionGroup[] | undefined>;
+-}
+-
+ export interface GitRefQueryDto {
+ 	readonly contains?: string;
+ 	readonly count?: number;
+@@ -4334,11 +3404,6 @@ export interface ExtHostGitExtensionShape {
+ export const MainContext = {
+ 	MainThreadAuthentication: createProxyIdentifier<MainThreadAuthenticationShape>('MainThreadAuthentication'),
+ 	MainThreadBulkEdits: createProxyIdentifier<MainThreadBulkEditsShape>('MainThreadBulkEdits'),
+-	MainThreadLanguageModels: createProxyIdentifier<MainThreadLanguageModelsShape>('MainThreadLanguageModels'),
+-	MainThreadEmbeddings: createProxyIdentifier<MainThreadEmbeddingsShape>('MainThreadEmbeddings'),
+-	MainThreadChatAgents2: createProxyIdentifier<MainThreadChatAgentsShape2>('MainThreadChatAgents2'),
+-	MainThreadCodeMapper: createProxyIdentifier<MainThreadCodeMapperShape>('MainThreadCodeMapper'),
+-	MainThreadLanguageModelTools: createProxyIdentifier<MainThreadLanguageModelToolsShape>('MainThreadChatSkills'),
+ 	MainThreadGitExtension: createProxyIdentifier<MainThreadGitExtensionShape>('MainThreadGitExtension'),
+ 	MainThreadClipboard: createProxyIdentifier<MainThreadClipboardShape>('MainThreadClipboard'),
+ 	MainThreadCommands: createProxyIdentifier<MainThreadCommandsShape>('MainThreadCommands'),
+@@ -4364,7 +3429,6 @@ export const MainContext = {
+ 	MainThreadOutputService: createProxyIdentifier<MainThreadOutputServiceShape>('MainThreadOutputService'),
+ 	MainThreadProgress: createProxyIdentifier<MainThreadProgressShape>('MainThreadProgress'),
+ 	MainThreadQuickDiff: createProxyIdentifier<MainThreadQuickDiffShape>('MainThreadQuickDiff'),
+-	MainThreadAgentEditorComments: createProxyIdentifier<MainThreadAgentEditorCommentsShape>('MainThreadAgentEditorComments'),
+ 	MainThreadDocumentDiff: createProxyIdentifier<MainThreadDocumentDiffShape>('MainThreadDocumentDiff'),
+ 	MainThreadQuickOpen: createProxyIdentifier<MainThreadQuickOpenShape>('MainThreadQuickOpen'),
+ 	MainThreadStatusBar: createProxyIdentifier<MainThreadStatusBarShape>('MainThreadStatusBar'),
+@@ -4405,27 +3469,13 @@ export const MainContext = {
+ 	MainThreadManagedSockets: createProxyIdentifier<MainThreadManagedSocketsShape>('MainThreadManagedSockets'),
+ 	MainThreadBrowserTunnelProxy: createProxyIdentifier<MainThreadBrowserTunnelProxyShape>('MainThreadBrowserTunnelProxy'),
+ 	MainThreadTimeline: createProxyIdentifier<MainThreadTimelineShape>('MainThreadTimeline'),
+-	MainThreadChatArtifactIntegrations: createProxyIdentifier<MainThreadChatArtifactIntegrationsShape>('MainThreadChatArtifactIntegrations'),
+ 	MainThreadTesting: createProxyIdentifier<MainThreadTestingShape>('MainThreadTesting'),
+ 	MainThreadLocalization: createProxyIdentifier<MainThreadLocalizationShape>('MainThreadLocalizationShape'),
+-	MainThreadMcp: createProxyIdentifier<MainThreadMcpShape>('MainThreadMcpShape'),
+-	MainThreadAiRelatedInformation: createProxyIdentifier<MainThreadAiRelatedInformationShape>('MainThreadAiRelatedInformation'),
+-	MainThreadAiEmbeddingVector: createProxyIdentifier<MainThreadAiEmbeddingVectorShape>('MainThreadAiEmbeddingVector'),
+-	MainThreadChatStatus: createProxyIdentifier<MainThreadChatStatusShape>('MainThreadChatStatus'),
+-	MainThreadChatQuota: createProxyIdentifier<MainThreadChatQuotaShape>('MainThreadChatQuota'),
+-	MainThreadChatInputNotification: createProxyIdentifier<MainThreadChatInputNotificationShape>('MainThreadChatInputNotification'),
+-	MainThreadAiSettingsSearch: createProxyIdentifier<MainThreadAiSettingsSearchShape>('MainThreadAiSettingsSearch'),
+ 	MainThreadDataChannels: createProxyIdentifier<MainThreadDataChannelsShape>('MainThreadDataChannels'),
+-	MainThreadChatSessions: createProxyIdentifier<MainThreadChatSessionsShape>('MainThreadChatSessions'),
+-	MainThreadChatOutputRenderer: createProxyIdentifier<MainThreadChatOutputRendererShape>('MainThreadChatOutputRenderer'),
+-	MainThreadChatContext: createProxyIdentifier<MainThreadChatContextShape>('MainThreadChatContext'),
+-	MainThreadChatDebug: createProxyIdentifier<MainThreadChatDebugShape>('MainThreadChatDebug'),
+ 	MainThreadBrowsers: createProxyIdentifier<MainThreadBrowsersShape>('MainThreadBrowsers'),
+-	MainThreadRemoteAgentHosts: createProxyIdentifier<MainThreadRemoteAgentHostsShape>('MainThreadRemoteAgentHosts'),
+ };
+ 
+ export const ExtHostContext = {
+-	ExtHostCodeMapper: createProxyIdentifier<ExtHostCodeMapperShape>('ExtHostCodeMapper'),
+ 	ExtHostCommands: createProxyIdentifier<ExtHostCommandsShape>('ExtHostCommands'),
+ 	ExtHostConfiguration: createProxyIdentifier<ExtHostConfigurationShape>('ExtHostConfiguration'),
+ 	ExtHostDiagnostics: createProxyIdentifier<ExtHostDiagnosticsShape>('ExtHostDiagnostics'),
+@@ -4444,7 +3494,6 @@ export const ExtHostContext = {
+ 	ExtHostLanguageFeatures: createProxyIdentifier<ExtHostLanguageFeaturesShape>('ExtHostLanguageFeatures'),
+ 	ExtHostQuickOpen: createProxyIdentifier<ExtHostQuickOpenShape>('ExtHostQuickOpen'),
+ 	ExtHostQuickDiff: createProxyIdentifier<ExtHostQuickDiffShape>('ExtHostQuickDiff'),
+-	ExtHostAgentEditorComments: createProxyIdentifier<ExtHostAgentEditorCommentsShape>('ExtHostAgentEditorComments'),
+ 	ExtHostStatusBar: createProxyIdentifier<ExtHostStatusBarShape>('ExtHostStatusBar'),
+ 	ExtHostShare: createProxyIdentifier<ExtHostShareShape>('ExtHostShare'),
+ 	ExtHostExtensionService: createProxyIdentifier<ExtHostExtensionServiceShape>('ExtHostExtensionService'),
+@@ -4469,7 +3518,6 @@ export const ExtHostContext = {
+ 	ExtHostStorage: createProxyIdentifier<ExtHostStorageShape>('ExtHostStorage'),
+ 	ExtHostUrls: createProxyIdentifier<ExtHostUrlsShape>('ExtHostUrls'),
+ 	ExtHostUriOpeners: createProxyIdentifier<ExtHostUriOpenersShape>('ExtHostUriOpeners'),
+-	ExtHostChatOutputRenderer: createProxyIdentifier<ExtHostChatOutputRendererShape>('ExtHostChatOutputRenderer'),
+ 	ExtHostProfileContentHandlers: createProxyIdentifier<ExtHostProfileContentHandlersShape>('ExtHostProfileContentHandlers'),
+ 	ExtHostOutputService: createProxyIdentifier<ExtHostOutputServiceShape>('ExtHostOutputService'),
+ 	ExtHostLabelService: createProxyIdentifier<ExtHostLabelServiceShape>('ExtHostLabelService'),
+@@ -4480,31 +3528,18 @@ export const ExtHostContext = {
+ 	ExtHostNotebookRenderers: createProxyIdentifier<ExtHostNotebookRenderersShape>('ExtHostNotebookRenderers'),
+ 	ExtHostNotebookDocumentSaveParticipant: createProxyIdentifier<ExtHostNotebookDocumentSaveParticipantShape>('ExtHostNotebookDocumentSaveParticipant'),
+ 	ExtHostInteractive: createProxyIdentifier<ExtHostInteractiveShape>('ExtHostInteractive'),
+-	ExtHostChatAgents2: createProxyIdentifier<ExtHostChatAgentsShape2>('ExtHostChatAgents'),
+-	ExtHostLanguageModelTools: createProxyIdentifier<ExtHostLanguageModelToolsShape>('ExtHostChatSkills'),
+-	ExtHostChatProvider: createProxyIdentifier<ExtHostLanguageModelsShape>('ExtHostChatProvider'),
+-	ExtHostChatContext: createProxyIdentifier<ExtHostChatContextShape>('ExtHostChatContext'),
+-	ExtHostChatDebug: createProxyIdentifier<ExtHostChatDebugShape>('ExtHostChatDebug'),
+ 	ExtHostSpeech: createProxyIdentifier<ExtHostSpeechShape>('ExtHostSpeech'),
+-	ExtHostEmbeddings: createProxyIdentifier<ExtHostEmbeddingsShape>('ExtHostEmbeddings'),
+-	ExtHostAiRelatedInformation: createProxyIdentifier<ExtHostAiRelatedInformationShape>('ExtHostAiRelatedInformation'),
+-	ExtHostAiEmbeddingVector: createProxyIdentifier<ExtHostAiEmbeddingVectorShape>('ExtHostAiEmbeddingVector'),
+-	ExtHostAiSettingsSearch: createProxyIdentifier<ExtHostAiSettingsSearchShape>('ExtHostAiSettingsSearch'),
+ 	ExtHostTheming: createProxyIdentifier<ExtHostThemingShape>('ExtHostTheming'),
+ 	ExtHostTunnelService: createProxyIdentifier<ExtHostTunnelServiceShape>('ExtHostTunnelService'),
+ 	ExtHostManagedSockets: createProxyIdentifier<ExtHostManagedSocketsShape>('ExtHostManagedSockets'),
+ 	ExtHostBrowserTunnelProxy: createProxyIdentifier<ExtHostBrowserTunnelProxyShape>('ExtHostBrowserTunnelProxy'),
+ 	ExtHostAuthentication: createProxyIdentifier<ExtHostAuthenticationShape>('ExtHostAuthentication'),
+ 	ExtHostTimeline: createProxyIdentifier<ExtHostTimelineShape>('ExtHostTimeline'),
+-	ExtHostChatArtifactIntegrations: createProxyIdentifier<ExtHostChatArtifactIntegrationsShape>('ExtHostChatArtifactIntegrations'),
+ 	ExtHostTesting: createProxyIdentifier<ExtHostTestingShape>('ExtHostTesting'),
+ 	ExtHostTelemetry: createProxyIdentifier<ExtHostTelemetryShape>('ExtHostTelemetry'),
+ 	ExtHostMeteredConnection: createProxyIdentifier<ExtHostMeteredConnectionShape>('ExtHostMeteredConnection'),
+ 	ExtHostLocalization: createProxyIdentifier<ExtHostLocalizationShape>('ExtHostLocalization'),
+-	ExtHostMcp: createProxyIdentifier<ExtHostMcpShape>('ExtHostMcp'),
+ 	ExtHostDataChannels: createProxyIdentifier<ExtHostDataChannelsShape>('ExtHostDataChannels'),
+-	ExtHostChatSessions: createProxyIdentifier<ExtHostChatSessionsShape>('ExtHostChatSessions'),
+-	ExtHostChatQuota: createProxyIdentifier<ExtHostChatQuotaShape>('ExtHostChatQuota'),
+ 	ExtHostGitExtension: createProxyIdentifier<ExtHostGitExtensionShape>('ExtHostGitExtension'),
+ 	ExtHostBrowsers: createProxyIdentifier<ExtHostBrowsersShape>('ExtHostBrowsers'),
+ };

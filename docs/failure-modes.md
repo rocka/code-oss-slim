@@ -30,6 +30,17 @@ exceptions. Examples observed during cleanup:
 For runtime checks, launch with `ELECTRON_ENABLE_LOGGING=1` and confirm that
 `renderer.log` exists and includes `Render performance baseline`.
 
+### Re-enabling the Node compile cache needs a display and sandbox on Linux
+
+The slim distribution disables the packaged Node compile cache in `build/003`.
+If it is re-enabled, the Linux x64 `vscode-linux-x64-min-ci` packaging task
+launches the packaged Electron app and GitHub-hosted runners abort with
+`The SUID sandbox helper binary was found, but is not configured correctly` and
+SIGTRAP because `chrome-sandbox` is not root-owned. With the sandbox disabled,
+the launch fails with `Missing X server or $DISPLAY`. In that case set
+`ELECTRON_DISABLE_SANDBOX=1` for the build step and run it under `xvfb-run -a`,
+or configure `chrome-sandbox` as root-owned mode 4755 and provide a display.
+
 ### macOS `.app` artifacts must be archived before upload
 
 macOS app bundles contain framework symlinks and executable bits that must be

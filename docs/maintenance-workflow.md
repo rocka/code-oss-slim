@@ -56,9 +56,8 @@ install lifecycle so native modules are compiled (do not pass
 `--ignore-scripts`), then `node build/azure-pipelines/distro/mixin-npm.ts`,
 `node build/npm/electronTypes.ts`, `pnpm run gulp core-ci`, and finally
 `CI=1 pnpm run gulp vscode-darwin-arm64-min-ci`. `CI=1` strips source maps so
-local sizes match CI artifacts. The slim patches also remove the agent-host
-readiness kind from Node compile-cache generation and accept the Node 24.22.3
-cache-tag suffix.
+local sizes match CI artifacts. The slim patches disable the packaged Node
+compile cache, so packaging no longer launches Electron for cache generation.
 
 The current baseline has been validated with `source:prepare`, the client
 TypeScript check, `build/next/index.ts transpile --out out-build --exclude-tests`,

@@ -1,0 +1,17 @@
+--- a/build/lib/nodeCompileCache.ts
++++ b/build/lib/nodeCompileCache.ts
+@@ -28,11 +28,9 @@ export interface INodeCompileCachePaths {
+ }
+ 
+ export function shouldGenerateNodeCompileCache(platform: string, arch: string, product: INodeCompileCacheProduct): boolean {
+-	if (!product.quality) {
+-		return false;
+-	}
+-
+-	return platform === 'darwin' ? arch === 'arm64' : (platform === 'linux' || platform === 'win32') && arch === 'x64';
++	// The slim distribution removes the AI startup surface and intentionally
++	// drops this version-coupled build-time cache to keep packaging simple.
++	return false;
+ }
+ 
+ export function getNodeCompileCachePaths(platform: string, outputDirectory: string, versionedResourcesFolder: string, product: INodeCompileCacheProduct): INodeCompileCachePaths {

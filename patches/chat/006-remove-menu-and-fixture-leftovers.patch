@@ -1,0 +1,224 @@
+--- a/src/vs/workbench/services/actions/common/menusExtensionPoint.ts
++++ b/src/vs/workbench/services/actions/common/menusExtensionPoint.ts
+@@ -477,105 +477,6 @@ const apiMenus: IAPIMenu[] = [
+ 		id: MenuId.SearchActionMenu,
+ 		description: localize('searchPanel.aiResultsCommands', "The commands that will contribute to the menu rendered as buttons next to the AI search title"),
+ 	},
+-	{
+-		key: 'editor/context/chat',
+-		id: MenuId.ChatTextEditorMenu,
+-		description: localize('menus.chatTextEditor', "The Chat submenu in the text editor context menu."),
+-		supportsSubmenus: false,
+-		proposed: 'chatParticipantPrivate'
+-	},
+-	{
+-		key: 'chat/input/editing/sessionToolbar',
+-		id: MenuId.ChatEditingSessionChangesToolbar,
+-		description: localize('menus.chatEditingSessionChangesToolbar', "The Chat Editing widget toolbar menu for session changes."),
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'chat/input/editing/sessionTitleToolbar',
+-		id: MenuId.ChatEditingSessionTitleToolbar,
+-		description: localize('menus.chatEditingSessionTitleToolbar', "The Chat Editing widget toolbar menu for session title."),
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		// TODO: rename this to something like: `chatSessions/item/inline`
+-		key: 'chat/chatSessions',
+-		id: MenuId.AgentSessionsContext,
+-		description: localize('menus.chatSessions', "The Chat Sessions menu."),
+-		supportsSubmenus: false,
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'chatSessions/item/context',
+-		id: MenuId.SessionItemContextMenu,
+-		description: localize('menus.chatSessionsItemContext', "The context menu for items in the Sessions window's session list."),
+-		supportsSubmenus: false,
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'chatSessions/newSession',
+-		id: MenuId.AgentSessionsCreateSubMenu,
+-		description: localize('menus.chatSessionsNewSession', "Menu for new chat sessions."),
+-		supportsSubmenus: false,
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'chat/multiDiff/context',
+-		id: MenuId.ChatMultiDiffContext,
+-		description: localize('menus.chatMultiDiffContext', "The Chat Multi-Diff context menu."),
+-		supportsSubmenus: false,
+-		proposed: 'chatSessionsProvider',
+-	},
+-	{
+-		key: 'chat/customizations/create',
+-		id: MenuId.for('AICustomizationManagementCreate'),
+-		description: localize('menus.chatCustomizationsCreate', "The create button in the Chat Customizations management editor."),
+-		supportsSubmenus: false,
+-		proposed: 'chatSessionCustomizationProvider',
+-	},
+-	{
+-		key: 'chat/customizations/item',
+-		id: MenuId.for('AICustomizationManagementEditorItem'),
+-		description: localize('menus.chatCustomizationsItem', "The item context menu in the Chat Customizations management editor, including inline actions."),
+-		supportsSubmenus: false,
+-		proposed: 'chatSessionCustomizationProvider',
+-	},
+-	{
+-		key: 'chat/editor/inlineGutter',
+-		id: MenuId.ChatEditorInlineMenu,
+-		description: localize('menus.chatEditorInlineGutter', "The inline gutter menu in the chat editor."),
+-		supportsSubmenus: false,
+-		proposed: 'contribChatEditorInlineGutterMenu',
+-	},
+-	{
+-		key: 'chat/contextUsage/actions',
+-		id: MenuId.ChatContextUsageActions,
+-		description: localize('menus.chatContextUsageActions', "Actions in the chat context usage details popup."),
+-		proposed: 'chatParticipantAdditions'
+-	},
+-	{
+-		key: 'chat/newSession',
+-		id: MenuId.ChatNewMenu,
+-		description: localize('menus.chatNewSession', "The Chat new session menu."),
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'agents/changes/actions',
+-		id: MenuId.AgentsChangesToolbar,
+-		description: localize('menus.agentsChangesToolbar', "The Changes view toolbar of the agents window."),
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'agents/changes/actions/primary',
+-		id: MenuId.AgentsChangesPrimaryActionSubMenu,
+-		description: localize('menus.agentsChangesPrimaryActionSubMenu', "The Changes view toolbar primary action submenu in the agents window."),
+-		proposed: 'chatSessionsProvider'
+-	},
+-	{
+-		key: 'agents/change/inline',
+-		id: MenuId.AgentsChangeInlineToolbar,
+-		description: localize('menus.agentsChangeInline', "The Changes view inline menu in the agents window."),
+-		proposed: 'chatSessionsProvider'
+-	},
+ 	{
+ 		key: 'titleBar',
+ 		id: MenuId.TitleBar,
+--- a/src/vs/workbench/test/browser/componentFixtures/editor/tabs.fixture.ts
++++ b/src/vs/workbench/test/browser/componentFixtures/editor/tabs.fixture.ts
+@@ -44,7 +44,6 @@ import { IOutlineService } from '../../../../services/outline/browser/outline.js
+ import { LayoutSettings, ModernUIEditorTabStyle } from '../../../../services/layout/browser/layoutService.js';
+ import { TestContextService } from '../../../common/workbenchTestServices.js';
+ import { workbenchInstantiationService } from '../../workbenchTestServices.js';
+-import { CHAT_PART_OPTIONS } from '../../../../contrib/chatWindow/browser/chatWindow.js';
+ import { ComponentFixtureContext, createEditorServices, createTextModel, defineComponentFixture, defineThemedFixtureGroup, waitForFixtureCondition } from '../fixtureUtils.js';
+ import '../../../../contrib/modernUI/browser/media/tabs.css';
+ import '../../../../contrib/modernUI/browser/media/editorBorder.css';
+@@ -203,16 +202,6 @@ function longLabelEditorSpecs(): IEditorSpec[] {
+ 	];
+ }
+ 
+-/** Chats with long titles, as the tabs of a chat window's chat part show them, each with its status icon. */
+-function longChatTitleEditorSpecs(): IEditorSpec[] {
+-	const chat = (path: string) => URI.from({ scheme: 'fixture-chat', path });
+-	return [
+-		{ resource: chat('/1'), name: 'Chat Windows', icon: ThemeIcon.fromId(Codicon.gitPullRequest.id), pinned: true, active: true },
+-		{ resource: chat('/2'), name: 'Bug: Changes pill shows wrong chat\'s diffs; canvas error', icon: ThemeIcon.fromId(Codicon.gitPullRequest.id), pinned: true },
+-		{ resource: chat('/3'), name: 'Fix #346721: workspace child of a no-workspace session', icon: ThemeIcon.fromId(Codicon.copilot.id), pinned: true },
+-	];
+-}
+-
+ // ============================================================================
+ // File decorations
+ // ============================================================================
+@@ -782,10 +771,6 @@ function createLayoutFixtures() {
+ 			render: render(true, { partOptions: { tabSizing: 'shrink' }, editors: longLabelEditorSpecs(), width: 520 }),
+ 			expectedVisualDescriptions: ['Shrink-sized long labels ellipsize while preserving extensions and action targets.'],
+ 		}),
+-		ChatPartLongTitles: defineComponentFixture({
+-			render: render(true, { partOptions: CHAT_PART_OPTIONS, editors: longChatTitleEditorSpecs(), width: 640 }),
+-			expectedVisualDescriptions: ['The tabs of a chat window\'s chat part are equally wide, at most as wide as fixed-size editor tabs by default, keep each chat\'s status icon, and ellipsize long chat titles before the Close action.'],
+-		}),
+ 		ModifiedAndMultiSelected: defineComponentFixture({
+ 			render: render(true, { editors: multiSelectEditorSpecs() }),
+ 			expectedVisualDescriptions: ['Modified and multi-selected tabs retain their indicators, selected boundaries, and active document connection.'],
+--- a/src/vs/workbench/test/browser/componentFixtures/fixtureUtilsCss.ts
++++ b/src/vs/workbench/test/browser/componentFixtures/fixtureUtilsCss.ts
+@@ -15,7 +15,6 @@ import { registerColors as registerTerminalAnsiColors } from '../../../contrib/t
+ // Register shared product tokens before generating and caching any fixture theme CSS.
+ import '../../../common/agentsColors.js';
+ import '../../../common/agentsSizes.js';
+-import '../../../contrib/chat/browser/widget/input/modelPicker/modelPickerColors.js';
+ import '../../../contrib/welcomeGettingStarted/browser/gettingStartedColors.js';
+ 
+ // Production registers the terminal ANSI palette from the terminal contribution, which fixtures don't load.
+--- a/src/vs/workbench/test/common/workbenchTestServices.ts
++++ b/src/vs/workbench/test/common/workbenchTestServices.ts
+@@ -12,7 +12,6 @@ import { Iterable } from '../../../base/common/iterator.js';
+ import { Disposable, IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
+ import { ResourceMap, ResourceSet } from '../../../base/common/map.js';
+ import { Schemas } from '../../../base/common/network.js';
+-import { observableValue } from '../../../base/common/observable.js';
+ import { join } from '../../../base/common/path.js';
+ import { isLinux, isMacintosh } from '../../../base/common/platform.js';
+ import { basename, isEqual, isEqualAuthority, isEqualOrParent } from '../../../base/common/resources.js';
+@@ -33,8 +32,6 @@ import { TestWorkspace } from '../../../platform/workspace/test/common/testWorks
+ import { GroupIdentifier, IRevertOptions, ISaveOptions, SaveReason } from '../../common/editor.js';
+ import { EditorInput } from '../../common/editor/editorInput.js';
+ import { IActivity, IActivityService, IViewTitleBadge } from '../../services/activity/common/activity.js';
+-import { ChatEntitlement, ChatEntitlementContext, IChatEntitlementService } from '../../services/chat/common/chatEntitlementService.js';
+-import { Lazy } from '../../../base/common/lazy.js';
+ import { NullExtensionService } from '../../services/extensions/common/extensions.js';
+ import { IAutoSaveConfiguration, IAutoSaveMode, IFilesConfigurationService } from '../../services/filesConfiguration/common/filesConfigurationService.js';
+ import { IHistoryService } from '../../services/history/common/history.js';
+@@ -824,48 +821,6 @@ export class InMemoryTestFileService extends TestFileService {
+ 	}
+ }
+ 
+-export class TestChatEntitlementService implements IChatEntitlementService {
+-
+-	_serviceBrand: undefined;
+-
+-	context: Lazy<ChatEntitlementContext> | undefined;
+-
+-	readonly organisations: undefined;
+-	readonly isInternal: boolean = false;
+-	readonly sku = undefined;
+-	readonly copilotTrackingId = undefined;
+-
+-	readonly onDidChangeQuotaExceeded = Event.None;
+-	readonly onDidChangeQuotaRemaining = Event.None;
+-	readonly onDidChangeUsageBasedBilling = Event.None;
+-	readonly quotas = {};
+-
+-	update(token: CancellationToken): Promise<void> {
+-		throw new Error('Method not implemented.');
+-	}
+-
+-	readonly onDidChangeSentiment = Event.None;
+-	readonly sentimentObs = observableValue({}, {});
+-	readonly sentiment = {};
+-
+-	readonly onDidChangeEntitlement = Event.None;
+-	entitlement: ChatEntitlement = ChatEntitlement.Unknown;
+-	readonly entitlementObs = observableValue({}, ChatEntitlement.Unknown);
+-
+-	readonly anonymous = false;
+-	onDidChangeAnonymous = Event.None;
+-	readonly anonymousObs = observableValue({}, false);
+-
+-	acceptQuotas(): void { }
+-	clearQuotas(): void { }
+-	markAnonymousRateLimited(): void { }
+-	markSetupCompleted(): void { }
+-	setForceHidden(_hidden: boolean): void { }
+-
+-	readonly clientByokEnabled = false;
+-	readonly hasByokModels = false;
+-}
+-
+ export class TestLifecycleService extends Disposable implements ILifecycleService {
+ 
+ 	declare readonly _serviceBrand: undefined;

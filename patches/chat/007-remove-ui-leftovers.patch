@@ -1,0 +1,342 @@
+--- a/src/vs/code/electron-browser/workbench/workbench-dev.html
++++ b/src/vs/code/electron-browser/workbench/workbench-dev.html
+@@ -67,7 +67,6 @@
+ 					notebookRenderer
+ 					stickyScrollViewLayer
+ 					tokenizeToString
+-					notebookChatEditController
+ 					richScreenReaderContent
+ 					chatDebugTokenizer
+ 				;
+--- a/src/vs/code/electron-browser/workbench/workbench.html
++++ b/src/vs/code/electron-browser/workbench/workbench.html
+@@ -63,7 +63,6 @@
+ 					notebookRenderer
+ 					stickyScrollViewLayer
+ 					tokenizeToString
+-					notebookChatEditController
+ 					richScreenReaderContent
+ 					chatDebugTokenizer
+ 				;
+--- a/src/vs/platform/accessibilitySignal/browser/accessibilitySignalService.ts
++++ b/src/vs/platform/accessibilitySignal/browser/accessibilitySignalService.ts
+@@ -329,23 +329,16 @@ export class Sound {
+ 	public static readonly diffLineInserted = Sound.register({ fileName: 'diffLineInserted.mp3' });
+ 	public static readonly diffLineDeleted = Sound.register({ fileName: 'diffLineDeleted.mp3' });
+ 	public static readonly diffLineModified = Sound.register({ fileName: 'diffLineModified.mp3' });
+-	public static readonly requestSent = Sound.register({ fileName: 'requestSent.mp3' });
+-	public static readonly responseReceived1 = Sound.register({ fileName: 'responseReceived1.mp3' });
+-	public static readonly responseReceived2 = Sound.register({ fileName: 'responseReceived2.mp3' });
+-	public static readonly responseReceived3 = Sound.register({ fileName: 'responseReceived3.mp3' });
+-	public static readonly responseReceived4 = Sound.register({ fileName: 'responseReceived4.mp3' });
+ 	public static readonly clear = Sound.register({ fileName: 'clear.mp3' });
+ 	public static readonly save = Sound.register({ fileName: 'save.mp3' });
+ 	public static readonly format = Sound.register({ fileName: 'format.mp3' });
+ 	public static readonly voiceRecordingStarted = Sound.register({ fileName: 'voiceRecordingStarted.mp3' });
+ 	public static readonly voiceRecordingStopped = Sound.register({ fileName: 'voiceRecordingStopped.mp3' });
+ 	public static readonly progress = Sound.register({ fileName: 'progress.mp3' });
+-	public static readonly chatEditModifiedFile = Sound.register({ fileName: 'chatEditModifiedFile.mp3' });
+ 	public static readonly editsKept = Sound.register({ fileName: 'editsKept.mp3' });
+ 	public static readonly editsUndone = Sound.register({ fileName: 'editsUndone.mp3' });
+ 	public static readonly nextEditSuggestion = Sound.register({ fileName: 'nextEditSuggestion.mp3' });
+ 	public static readonly terminalCommandSucceeded = Sound.register({ fileName: 'terminalCommandSucceeded.mp3' });
+-	public static readonly chatUserActionRequired = Sound.register({ fileName: 'chatUserActionRequired.mp3' });
+ 	public static readonly codeActionTriggered = Sound.register({ fileName: 'codeActionTriggered.mp3' });
+ 	public static readonly codeActionApplied = Sound.register({ fileName: 'codeActionApplied.mp3' });
+ 	public static readonly confetti = Sound.register({ fileName: 'confetti.mp3' });
+@@ -584,36 +577,6 @@ export class AccessibilitySignal {
+ 		settingsKey: 'accessibility.signals.diffLineModified',
+ 	});
+ 
+-	public static readonly chatEditModifiedFile = AccessibilitySignal.register({
+-		name: localize('accessibilitySignals.chatEditModifiedFile', 'Chat Edit Modified File'),
+-		sound: Sound.chatEditModifiedFile,
+-		announcementMessage: localize('accessibility.signals.chatEditModifiedFile', 'File Modified from Chat Edits'),
+-		settingsKey: 'accessibility.signals.chatEditModifiedFile',
+-	});
+-
+-	public static readonly chatRequestSent = AccessibilitySignal.register({
+-		name: localize('accessibilitySignals.chatRequestSent', 'Chat Request Sent'),
+-		sound: Sound.requestSent,
+-		legacySoundSettingsKey: 'audioCues.chatRequestSent',
+-		legacyAnnouncementSettingsKey: 'accessibility.alert.chatRequestSent',
+-		announcementMessage: localize('accessibility.signals.chatRequestSent', 'Chat Request Sent'),
+-		settingsKey: 'accessibility.signals.chatRequestSent',
+-	});
+-
+-	public static readonly chatResponseReceived = AccessibilitySignal.register({
+-		name: localize('accessibilitySignals.chatResponseReceived', 'Chat Response Received'),
+-		legacySoundSettingsKey: 'audioCues.chatResponseReceived',
+-		sound: {
+-			randomOneOf: [
+-				Sound.responseReceived1,
+-				Sound.responseReceived2,
+-				Sound.responseReceived3,
+-				Sound.responseReceived4
+-			]
+-		},
+-		settingsKey: 'accessibility.signals.chatResponseReceived'
+-	});
+-
+ 	public static readonly confetti = AccessibilitySignal.register({
+ 		name: localize('accessibilitySignals.confetti', 'Confetti'),
+ 		sound: Sound.confetti,
+@@ -721,10 +684,4 @@ export class AccessibilitySignal {
+ 		settingsKey: 'accessibility.signals.editsUndone',
+ 	});
+ 
+-	public static readonly chatUserActionRequired = AccessibilitySignal.register({
+-		name: localize('accessibilitySignals.chatUserActionRequired', 'Chat User Action Required'),
+-		sound: Sound.chatUserActionRequired,
+-		announcementMessage: localize('accessibility.signals.chatUserActionRequired', 'Chat User Action Required'),
+-		settingsKey: 'accessibility.signals.chatUserActionRequired'
+-	});
+ }
+--- a/src/vs/platform/actions/common/actions.ts
++++ b/src/vs/platform/actions/common/actions.ts
+@@ -289,59 +289,15 @@ export class MenuId {
+ 	static readonly MergeInputResultToolbar = new MenuId('MergeToolbarResultToolbar');
+ 	static readonly InlineSuggestionToolbar = new MenuId('InlineSuggestionToolbar');
+ 	static readonly InlineEditToolbar = new MenuId('InlineEditToolbar');
+-	static readonly ChatContext = new MenuId('ChatContext');
+-	static readonly ChatCodeBlock = new MenuId('ChatCodeblock');
+-	static readonly ChatCompareBlock = new MenuId('ChatCompareBlock');
+-	static readonly ChatMessageTitle = new MenuId('ChatMessageTitle');
+-	static readonly ChatWelcomeContext = new MenuId('ChatWelcomeContext');
+-	static readonly ChatMessageFooter = new MenuId('ChatMessageFooter');
+ 	/** The Share menu in {@link ChatMessageFooter}, such as Copy. A single action shows as its own button. */
+-	static readonly ChatMessageFooterShare = new MenuId('ChatMessageFooterShare');
+-	static readonly ChatSubagentContent = new MenuId('ChatSubagentContent');
+-	static readonly ChatExecute = new MenuId('ChatExecute');
+-	static readonly ChatExecuteQueue = new MenuId('ChatExecuteQueue');
+-	static readonly ChatExecuteSecondary = new MenuId('ChatExecuteSecondary');
+-	static readonly ChatInput = new MenuId('ChatInput');
+-	static readonly ChatScheduledExecute = new MenuId('ChatScheduledExecute');
+-	static readonly ChatInputSecondary = new MenuId('ChatInputSecondary');
+ 	static readonly ChatInputStatus = new MenuId('ChatInputStatus');
+-	static readonly ChatInputSide = new MenuId('ChatInputSide');
+ 	static readonly AutomationsDialogInput = new MenuId('AutomationsDialogInput');
+-	static readonly ChatModePicker = new MenuId('ChatModePicker');
+-	static readonly ChatEditingWidgetToolbar = new MenuId('ChatEditingWidgetToolbar');
+-	static readonly ChatEditingSessionChangesToolbar = new MenuId('ChatEditingSessionChangesToolbar');
+-	static readonly ChatEditingSessionTitleToolbar = new MenuId('ChatEditingSessionTitleToolbar');
+-	static readonly ChatEditingSessionChangesVersionsSubmenu = new MenuId('ChatEditingSessionChangesVersionsSubmenu');
+-	static readonly ChatEditingSessionChangesFileHeaderToolbar = new MenuId('ChatEditingSessionChangesFileHeaderToolbar');
+-	static readonly ChatEditingSessionChangesFileHeaderRightToolbar = new MenuId('ChatEditingSessionChangesFileHeaderRightToolbar');
+-	static readonly ChatEditingEditorContent = new MenuId('ChatEditingEditorContent');
+-	static readonly ChatEditingEditorHunk = new MenuId('ChatEditingEditorHunk');
+-	static readonly ChatEditingDeletedNotebookCell = new MenuId('ChatEditingDeletedNotebookCell');
+-	static readonly ChatInputAttachmentToolbar = new MenuId('ChatInputAttachmentToolbar');
+-	static readonly ChatEditingWidgetModifiedFilesToolbar = new MenuId('ChatEditingWidgetModifiedFilesToolbar');
+ 	static readonly ChatInputResourceAttachmentContext = new MenuId('ChatInputResourceAttachmentContext');
+ 	static readonly ChatImageContext = new MenuId('ChatImageContext');
+-	static readonly ChatInputSymbolAttachmentContext = new MenuId('ChatInputSymbolAttachmentContext');
+ 	static readonly ChatInlineResourceAnchorContext = new MenuId('ChatInlineResourceAnchorContext');
+-	static readonly ChatInlineSymbolAnchorContext = new MenuId('ChatInlineSymbolAnchorContext');
+ 	static readonly ChatMessageCheckpoint: MenuId = new MenuId('ChatMessageCheckpoint');
+ 	static readonly ChatMessageRestoreCheckpoint: MenuId = new MenuId('ChatMessageRestoreCheckpoint');
+-	static readonly ChatNewMenu = new MenuId('ChatNewMenu');
+-	static readonly ChatEditingCodeBlockContext = new MenuId('ChatEditingCodeBlockContext');
+-	static readonly ChatTitleBarMenu = new MenuId('ChatTitleBarMenu');
+-	static readonly ChatViewMode = new MenuId('ChatViewMode');
+-	static readonly ChatViewShowChatIn = new MenuId('ChatViewShowChatIn');
+ 	static readonly ChatAttachmentsContext = new MenuId('ChatAttachmentsContext');
+-	static readonly ChatTipContext = new MenuId('ChatTipContext');
+-	static readonly ChatTipToolbar = new MenuId('ChatTipToolbar');
+-	static readonly ChatToolOutputResourceToolbar = new MenuId('ChatToolOutputResourceToolbar');
+-	static readonly ChatTextEditorMenu = new MenuId('ChatTextEditorMenu');
+-	static readonly ChatToolOutputResourceContext = new MenuId('ChatToolOutputResourceContext');
+-	static readonly ChatMultiDiffContext = new MenuId('ChatMultiDiffContext');
+-	static readonly ChatConfirmationMenu = new MenuId('ChatConfirmationMenu');
+-	static readonly ChatEditorInlineMenu = new MenuId('ChatEditorInlineGutter');
+-	static readonly ChatEditorInlineExecute = new MenuId('ChatEditorInputExecute');
+-	static readonly ChatEditorInlineInputSide = new MenuId('ChatEditorInputSide');
+ 	static readonly InlineChatEditorAffordance = new MenuId('InlineChatEditorAffordance');
+ 
+ 	static readonly AccessibleView = new MenuId('AccessibleView');
+@@ -351,27 +307,11 @@ export class MenuId {
+ 	static readonly DiffEditorSelectionToolbar = new MenuId('DiffEditorSelectionToolbar');
+ 	static readonly BrowserNavigationToolbar = new MenuId('BrowserNavigationToolbar');
+ 	static readonly BrowserActionsToolbar = new MenuId('BrowserActionsToolbar');
+-	static readonly BrowserChatActionsMenu = new MenuId('BrowserChatActionsMenu');
+ 	static readonly BrowserEmulationToolbar = new MenuId('BrowserEmulationToolbar');
+-	static readonly AgentSessionsViewerFilterSubMenu = new MenuId('AgentSessionsViewerFilterSubMenu');
+-	static readonly AgentSessionsExternalFilterSubMenu = new MenuId('AgentSessionsExternalFilterSubMenu');
+-	static readonly AgentSessionsContext = new MenuId('AgentSessionsContext');
+-	static readonly AgentSessionSectionContext = new MenuId('AgentSessionSectionContext');
+-	static readonly AgentSessionsCreateSubMenu = new MenuId('AgentSessionsCreateSubMenu');
+-	static readonly AgentSessionsToolbar = new MenuId('AgentSessionsToolbar');
+-	static readonly AgentSessionItemToolbar = new MenuId('AgentSessionItemToolbar');
+-	static readonly AgentSessionSectionToolbar = new MenuId('AgentSessionSectionToolbar');
+ 	static readonly SessionItemContextMenu = new MenuId('SessionItemContextMenu');
+ 	static readonly SessionHeaderContext = new MenuId('SessionsSessionHeaderContext');
+-	static readonly AgentsTitleBarControlMenu = new MenuId('AgentsTitleBarControlMenu');
+ 	/** Buttons that extensions contribute to the title bar of the Agents window, left of its built-in buttons. */
+ 	static readonly AgentsTitleBar = new MenuId('AgentsTitleBar');
+-	static readonly AgentsChangesToolbar = new MenuId('AgentsChangesToolbar');
+-	static readonly AgentsChangesPrimaryActionSubMenu = new MenuId('AgentsChangesPrimaryActionSubMenu');
+-	static readonly AgentsChangeInlineToolbar = new MenuId('AgentsChangeInlineToolbar');
+-	static readonly ChatViewSessionTitleNavigationToolbar = new MenuId('ChatViewSessionTitleNavigationToolbar');
+-	static readonly ChatViewSessionTitleToolbar = new MenuId('ChatViewSessionTitleToolbar');
+-	static readonly ChatContextUsageActions = new MenuId('ChatContextUsageActions');
+ 	static readonly MarkerHoverStatusBar = new MenuId('MarkerHoverParticipant.StatusBar');
+ 
+ 	/**
+--- a/src/vs/workbench/contrib/accessibility/browser/accessibilityConfiguration.ts
++++ b/src/vs/workbench/contrib/accessibility/browser/accessibilityConfiguration.ts
+@@ -256,7 +256,7 @@ const configuration: IConfigurationNode = {
+ 			...baseVerbosityProperty
+ 		},
+ 		[AccessibilityVerbositySettingId.ChatLevelUp]: {
+-			description: localize('verbosity.chatLevelUp', 'Provide information about how to access the Level Up with Copilot accessibility help menu when it is focused.'),
++			description: localize('verbosity.chatLevelUp', 'Provide information about how to access the Level Up accessibility help menu when it is focused.'),
+ 			...baseVerbosityProperty
+ 		},
+ 		[AccessibilityWorkbenchSettingId.AccessibleViewCloseOnKeyPress]: {
+@@ -353,7 +353,7 @@ const configuration: IConfigurationNode = {
+ 			...baseVerbosityProperty
+ 		},
+ 		[AccessibilityVerbositySettingId.ChatPlanNudge]: {
+-			description: localize('verbosity.chatPlanNudge', 'Provide information about how to access the Copilot plan suggestion accessibility help menu when a suggestion is focused.'),
++			description: localize('verbosity.chatPlanNudge', 'Provide information about how to access the plan suggestion accessibility help menu when a suggestion is focused.'),
+ 			...baseVerbosityProperty
+ 		},
+ 		[AccessibilityVerbositySettingId.ChatPetJumpGame]: {
+@@ -688,16 +688,6 @@ const configuration: IConfigurationNode = {
+ 				}
+ 			}
+ 		},
+-		'accessibility.signals.chatEditModifiedFile': {
+-			...defaultNoAnnouncement,
+-			'description': localize('accessibility.signals.chatEditModifiedFile', "Plays a sound / audio cue when revealing a file with changes from chat edits"),
+-			'properties': {
+-				'sound': {
+-					'description': localize('accessibility.signals.chatEditModifiedFile.sound', "Plays a sound when revealing a file with changes from chat edits"),
+-					...soundFeatureBase
+-				}
+-			}
+-		},
+ 		'accessibility.signals.notebookCellCompleted': {
+ 			...signalFeatureBase,
+ 			'description': localize('accessibility.signals.notebookCellCompleted', "Plays a signal - sound (audio cue) and/or announcement (alert) - when a notebook cell execution is successfully completed."),
+@@ -744,30 +734,6 @@ const configuration: IConfigurationNode = {
+ 				},
+ 			},
+ 		},
+-		'accessibility.signals.chatRequestSent': {
+-			...signalFeatureBase,
+-			'description': localize('accessibility.signals.chatRequestSent', "Plays a signal - sound (audio cue) and/or announcement (alert) - when a chat request is made."),
+-			'properties': {
+-				'sound': {
+-					'description': localize('accessibility.signals.chatRequestSent.sound', "Plays a sound when a chat request is made."),
+-					...soundFeatureBase
+-				},
+-				'announcement': {
+-					'description': localize('accessibility.signals.chatRequestSent.announcement', "Announces when a chat request is made."),
+-					...announcementFeatureBase
+-				},
+-			}
+-		},
+-		'accessibility.signals.chatResponseReceived': {
+-			...defaultNoAnnouncement,
+-			'description': localize('accessibility.signals.chatResponseReceived', "Plays a sound / audio cue when the response has been received."),
+-			'properties': {
+-				'sound': {
+-					'description': localize('accessibility.signals.chatResponseReceived.sound', "Plays a sound on when the response has been received."),
+-					...soundFeatureBase
+-				},
+-			}
+-		},
+ 		'accessibility.signals.confetti': {
+ 			...defaultNoAnnouncement,
+ 			'description': localize('accessibility.signals.confetti', "Plays a joyful sound / audio cue when confetti is shown."),
+@@ -983,31 +949,6 @@ const configuration: IConfigurationNode = {
+ 				'announcement': 'never'
+ 			}
+ 		},
+-		'accessibility.signals.chatUserActionRequired': {
+-			...signalFeatureBase,
+-			'markdownDescription': localize('accessibility.signals.chatUserActionRequired', "Plays a signal - sound (audio cue) and/or announcement (alert) - when user action is required in the chat."),
+-			'properties': {
+-				'sound': {
+-					'description': localize('accessibility.signals.chatUserActionRequired.sound', "Plays a sound when user action is required in the chat."),
+-					'type': 'string',
+-					'enum': ['auto', 'on', 'off'],
+-					'enumDescriptions': [
+-						localize('sound.enabled.autoWindow', "Enable sound when a screen reader is attached."),
+-						localize('sound.enabled.on', "Enable sound."),
+-						localize('sound.enabled.off', "Disable sound.")
+-					],
+-				},
+-				'announcement': {
+-					'description': localize('accessibility.signals.chatUserActionRequired.announcement', "Announces when a user action is required in the chat - including information about the action and how to take it."),
+-					...announcementFeatureBase
+-				},
+-			},
+-			default: {
+-				'sound': 'auto',
+-				'announcement': 'auto'
+-			},
+-			tags: ['accessibility']
+-		},
+ 		'accessibility.underlineLinks': {
+ 			'type': 'boolean',
+ 			'description': localize('accessibility.underlineLinks', "Controls whether links should be underlined in the workbench."),
+--- a/src/vs/workbench/contrib/notebook/browser/notebookEditorWidget.ts
++++ b/src/vs/workbench/contrib/notebook/browser/notebookEditorWidget.ts
+@@ -4,7 +4,6 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import './media/notebook.css';
+-import './media/notebookCellChat.css';
+ import './media/notebookCellEditorHint.css';
+ import './media/notebookCellInsertToolbar.css';
+ import './media/notebookCellStatusBar.css';
+@@ -17,8 +16,6 @@ import './media/notebookCellOutput.css';
+ import './media/notebookEditorStickyScroll.css';
+ import './media/notebookKernelActionViewItem.css';
+ import './media/notebookOutline.css';
+-import './media/notebookChatEditController.css';
+-import './media/notebookChatEditorOverlay.css';
+ import * as DOM from '../../../../base/browser/dom.js';
+ import * as domStylesheets from '../../../../base/browser/domStylesheets.js';
+ import { IMouseWheelEvent, StandardMouseEvent } from '../../../../base/browser/mouseEvent.js';
+@@ -919,13 +916,6 @@ export class NotebookEditorWidget extends Disposable implements INotebookEditorD
+ 		}
+ 		`);
+ 
+-		// chat
+-		styleSheets.push(`
+-		.monaco-workbench .notebookOverlay .cell-chat-part {
+-			margin: 0 ${cellRightMargin}px 6px 4px;
+-		}
+-		`);
+-
+ 		this._styleElement.textContent = styleSheets.join('\n');
+ 	}
+ 
+--- a/src/vs/workbench/contrib/preferences/browser/settingsTree.ts
++++ b/src/vs/workbench/contrib/preferences/browser/settingsTree.ts
+@@ -75,11 +75,6 @@ import { ExcludeSettingWidget, IBoolObjectDataItem, IIncludeExcludeDataItem, ILi
+ 
+ const $ = DOM.$;
+ 
+-const multiGroupTocSettings = new Set([
+-	'accessibility.signals.chatUserActionRequired',
+-	'accessibility.signals.chatResponseReceived'
+-]);
+-
+ function getIncludeExcludeDisplayValue(element: SettingsTreeSettingElement): IIncludeExcludeDataItem[] {
+ 	const elementDefaultValue: Record<string, unknown> = typeof element.defaultValue === 'object'
+ 		? element.defaultValue ?? {}
+@@ -670,9 +665,7 @@ function getMatchingSettings(allSettings: Set<ISetting>, filter: ITOCFilter): IS
+ 		// Include if matches include filter and doesn't match exclude filter
+ 		if (shouldInclude && !shouldExclude) {
+ 			result.push(setting);
+-			if (!multiGroupTocSettings.has(setting.key)) {
+-				allSettings.delete(setting);
+-			}
++			allSettings.delete(setting);
+ 		}
+ 	});
+ 

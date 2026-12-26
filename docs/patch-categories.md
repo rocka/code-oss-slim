@@ -19,7 +19,7 @@ See [Maintenance Workflow](maintenance-workflow.md) for the local flow and
 | `copilot/` | Copilot-specific product surfaces and cleanup: account, entitlement, policy, managed settings, survey, about/product configuration, GitHub connectors, Copilot metadata, and residual Copilot mentions. |
 | `inline-completions/` | Inline-completion Copilot integration, telemetry, entitlement SKU, and completion-enablement special cases. |
 | `voice-dictation/` | Chat speech-to-text, code-editor dictation, terminal voice, and related dictation surfaces. |
-| `terminal-ai/` | Terminal AI entrypoints, terminal agent-CLI shell types, and terminal AI telemetry types. |
+| `terminal-ai/` | Terminal AI entrypoints, terminal chat service/UI wiring, terminal agent-CLI shell types, and terminal AI telemetry types. |
 | `extension-api/` | The `vscode` extension API surface and its TypeScript declarations. |
 | `bundled-extensions/` | AI-specific code, manifests, and entrypoints removed from retained built-in extensions. |
 | `workbench-ai/` | AI entrypoints and feature guards in existing non-chat workbench features, including SCM, command center, quick access, settings, notebook, and welcome surfaces. |

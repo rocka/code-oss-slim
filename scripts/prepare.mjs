@@ -124,6 +124,7 @@ const removedPaths = [
   'src/vs/platform/agentHost/test/common/recordingOTelService.ts',
 
   // Terminal AI runtime and inline onboarding hint.
+  'src/vs/workbench/contrib/terminal/browser/terminalTabsChatEntry.ts',
   'src/vs/workbench/contrib/terminalContrib/chatAgentTools/browser',
   'src/vs/workbench/contrib/terminalContrib/chatAgentTools/test',
   'src/vs/workbench/contrib/terminalContrib/chatAgentTools/common/terminalSandboxService.ts',

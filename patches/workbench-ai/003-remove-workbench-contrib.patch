@@ -3726,29 +3726,6 @@
  			case 'sessions.list.nestedStatus.enabled':
  				this.telemetryService.publicLog2<UpdatedSettingEvent, {
  					owner: 'chryw';
---- a/src/vs/workbench/contrib/terminal/browser/terminalTabbedView.ts
-+++ b/src/vs/workbench/contrib/terminal/browser/terminalTabbedView.ts
-@@ -28,7 +28,6 @@ import { TerminalTabsChatEntry } from './terminalTabsChatEntry.js';
- import { containsDragType } from '../../../../platform/dnd/browser/dnd.js';
- import { getTerminalResourcesFromDragEvent, parseTerminalUri } from './terminalUri.js';
- import type { IProcessDetails } from '../../../../platform/terminal/common/terminalProcess.js';
--import { TerminalContribContextKeyStrings } from '../terminalContribExports.js';
- import { ITerminalAppearanceCustomization } from './terminalActions.js';
- 
- const $ = dom.$;
-@@ -148,12 +147,6 @@ export class TerminalTabbedView extends Disposable {
- 			this._updateChatTerminalsEntry();
- 		}));
- 
--		this._register(contextKeyService.onDidChangeContext(e => {
--			if (e.affectsSome(new Set([TerminalContribContextKeyStrings.ChatHasHiddenTerminals]))) {
--				this._refreshShowTabs();
--				this._updateChatTerminalsEntry();
--			}
--		}));
- 		this._attachEventListeners(parentElement, this._terminalContainer);
- 
- 		this._register(this._terminalGroupService.onDidChangePanelOrientation((orientation) => {
 --- a/src/vs/workbench/contrib/terminal/browser/xterm/decorationAddon.ts
 +++ b/src/vs/workbench/contrib/terminal/browser/xterm/decorationAddon.ts
 @@ -26,13 +26,7 @@ import { DecorationSelector, getTerminalCommandDecorationState, getTerminalDecor

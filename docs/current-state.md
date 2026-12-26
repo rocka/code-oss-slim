@@ -46,7 +46,7 @@ See [Maintenance Workflow](maintenance-workflow.md) for the local prepare flow a
 | Browser View AI automation | The Playwright automation channel/service used only by the removed browser tools is removed; the Browser View / Simple Browser feature itself stays. | `chat/003` + `shared-entrypoints/005` + `agent-host/003` + `rm -rf` + devDependency |
 | Chat pet UI | The `/vscode-pet` slash command, chat widget integration, accessibility help text, tests, and bundled sprite assets are removed. | `chat/` + `rm -rf` |
 | SCM Copilot entries | "Generate Commit Message" and "Resolve Conflicts with AI" entries are removed. | `workbench-ai/001` |
-| Terminal AI entries | Terminal chat-agent tools and initial hint runtime are removed; exported terminal setting shells remain where core terminal still references them. | `terminal-ai/002` + `rm -rf` |
+| Terminal AI entries | Terminal chat-agent tools, the terminal chat service and hidden chat terminal tab entry, and the initial hint runtime are removed; exported terminal setting shells remain where core terminal still references them. | `terminal-ai/002` + `terminal-ai/005` + `rm -rf` |
 | Chat entitlement service | The Copilot entitlement/account/quota network service is removed with the `src/vs/workbench/services/chat` tree; no no-op override remains. | `rm -rf` in `scripts/prepare.mjs` |
 | Default account service | Built-in default account provider implementation is removed; no no-op override remains. | `rm -rf` in `scripts/prepare.mjs` |
 | Workbench telemetry services | Browser/electron workbench telemetry service implementations are whole-file no-ops backed by `NullTelemetryService`, keeping service registration and API contracts intact without 1DS appenders. | `overrides/**/telemetryService.ts` |

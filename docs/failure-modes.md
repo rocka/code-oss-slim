@@ -116,6 +116,15 @@ Regenerate patches against the exact submodule checkout used by CI.
 `package.json` can contain an unreleased development version. Verify that a requested
 tag exists on the remote before using it as the upstream source.
 
+### Removing a feature service requires removing its injection sites
+
+Deleting a feature directory and its `registerSingleton` call does not make the
+service optional. Any remaining constructor parameter using that service fails at
+runtime with `[createInstance] ... depends on UNKNOWN service ...`, which
+typechecking does not catch. Search for the decorator name and all injection sites
+after removing a feature service. Observed with `ITerminalChatService` after
+`terminalContrib/chat` was removed while `TerminalTabbedView` still injected it.
+
 ## CI Environment
 
 ### Pin runner images intentionally

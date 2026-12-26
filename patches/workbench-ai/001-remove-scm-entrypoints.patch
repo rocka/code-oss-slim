@@ -1,15 +1,6 @@
 --- a/src/vs/workbench/contrib/scm/browser/scm.contribution.ts
 +++ b/src/vs/workbench/contrib/scm/browser/scm.contribution.ts
-@@ -8,7 +8,7 @@ import { Registry } from '../../../../platform/registry/common/platform.js';
- import { IWorkbenchContributionsRegistry, registerWorkbenchContribution2, Extensions as WorkbenchExtensions, WorkbenchPhase } from '../../../common/contributions.js';
- import { VIEWLET_ID, ISCMService, VIEW_PANE_ID, ISCMProvider, ISCMViewService, REPOSITORIES_VIEW_PANE_ID, HISTORY_VIEW_PANE_ID } from '../common/scm.js';
- import { KeyMod, KeyCode } from '../../../../base/common/keyCodes.js';
--import { MenuRegistry, MenuId, registerAction2, Action2 } from '../../../../platform/actions/common/actions.js';
-+import { MenuRegistry, MenuId } from '../../../../platform/actions/common/actions.js';
- import { SCMActiveResourceContextKeyController, SCMActiveRepositoryController } from './activity.js';
- import { LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
- import { IConfigurationRegistry, Extensions as ConfigurationExtensions, ConfigurationScope } from '../../../../platform/configuration/common/configurationRegistry.js';
-@@ -34,15 +34,12 @@ import { IViewsService } from '../../../services/views/common/viewsService.js';
+@@ -33,15 +33,11 @@ import { IViewsService } from '../../../services/views/common/viewsService.js';
  import { IListService, WorkbenchList } from '../../../../platform/list/browser/listService.js';
  import { isSCMRepository } from './util.js';
  import { SCMHistoryViewPane } from './scmHistoryViewPane.js';
@@ -18,7 +9,7 @@
  import { AccessibleViewRegistry } from '../../../../platform/accessibility/browser/accessibleViewRegistry.js';
  import { SCMAccessibilityHelp } from './scmAccessibilityHelp.js';
  import { EditorContextKeys } from '../../../../editor/common/editorContextKeys.js';
- import { SCMHistoryItemContextContribution } from './scmHistoryChatContext.js';
+-import { SCMHistoryItemContextContribution } from './scmHistoryChatContext.js';
 -import { ChatContextKeys } from '../../chat/common/actions/chatContextKeys.js';
 -import { CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID } from '../../chat/browser/actions/chatActions.js';
  import { SCMInputContextKeys } from './scmInput.js';
@@ -26,7 +17,20 @@
  
  ModesRegistry.registerLanguage({
  	id: 'scminput',
-@@ -668,41 +665,5 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
+@@ -153,12 +149,6 @@ registerWorkbenchContribution2(
+ 	WorkbenchPhase.AfterRestored
+ );
+ 
+-registerWorkbenchContribution2(
+-	SCMHistoryItemContextContribution.ID,
+-	SCMHistoryItemContextContribution,
+-	WorkbenchPhase.AfterRestored
+-);
+-
+ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
+ 	id: 'scm',
+ 	order: 5,
+@@ -671,41 +661,4 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
  	}
  });
  
@@ -53,7 +57,7 @@
 -	override async run(accessor: ServicesAccessor, ...args: unknown[]): Promise<void> {
 -		const commandService = accessor.get(ICommandService);
 -
--		const result = await commandService.executeCommand(CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID);
+-		const result = await commandService.executeCommand(CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID, { telemetrySource: 'scm' });
 -		if (!result) {
 -			return;
 -		}
@@ -66,26 +70,10 @@
 -		await commandService.executeCommand(command, ...args);
 -	}
 -});
- 
+-
  AccessibleViewRegistry.register(new SCMAccessibilityHelp());
 --- a/src/vs/workbench/contrib/scm/browser/scmInput.ts
 +++ b/src/vs/workbench/contrib/scm/browser/scmInput.ts
-@@ -8,12 +8,12 @@ import { Event, Emitter } from '../../../../base/common/event.js';
- import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
- import { append, $, Dimension, trackFocus } from '../../../../base/browser/dom.js';
- import { InputValidationType, ISCMInput, IInputValidation, ISCMViewService, SCMInputChangeReason, ISCMInputValueProviderContext } from '../common/scm.js';
--import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
-+import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
- import { IContextViewService, IContextMenuService, IOpenContextView } from '../../../../platform/contextview/browser/contextView.js';
--import { IContextKeyService, IContextKey, ContextKeyExpr, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
-+import { IContextKeyService, IContextKey, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
- import { ICommandService } from '../../../../platform/commands/common/commands.js';
- import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
--import { MenuItemAction, IMenuService, registerAction2, MenuId, Action2 } from '../../../../platform/actions/common/actions.js';
-+import { MenuItemAction, IMenuService, MenuId } from '../../../../platform/actions/common/actions.js';
- import { IAction, ActionRunner, Action } from '../../../../base/common/actions.js';
- import { ActionBar } from '../../../../base/browser/ui/actionbar/actionbar.js';
- import { IConfigurationService, ConfigurationTarget } from '../../../../platform/configuration/common/configuration.js';
 @@ -27,7 +27,6 @@ import { IModelService } from '../../../../editor/common/services/model.js';
  import { EditorExtensionsRegistry } from '../../../../editor/browser/editorExtensions.js';
  import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
@@ -94,17 +82,29 @@
  import { ContextMenuController } from '../../../../editor/contrib/contextmenu/browser/contextmenu.js';
  import * as platform from '../../../../base/common/platform.js';
  import { format } from '../../../../base/common/strings.js';
-@@ -68,9 +67,7 @@ import { observableConfigValue } from '../../../../platform/observable/common/pl
+@@ -68,9 +67,6 @@ import { observableConfigValue } from '../../../../platform/observable/common/pl
  import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
  import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
  import { AccessibilityCommandId } from '../../accessibility/common/accessibilityCommands.js';
 -import { ChatContextKeys } from '../../chat/common/actions/chatContextKeys.js';
- import product from '../../../../platform/product/common/product.js';
+-import product from '../../../../platform/product/common/product.js';
 -import { CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID } from '../../chat/browser/actions/chatActions.js';
  
  export const SCMInputContextKeys = {
  	SCMInputHasValidationMessage: new RawContextKey<boolean>('scmInputHasValidationMessage', false),
-@@ -597,7 +594,6 @@ export class SCMInputWidget {
+@@ -128,10 +124,7 @@ class SCMInputWidgetActionRunner extends ActionRunner {
+ 
+ 			// Save last action
+ 			if (this._runningActions.size === 0) {
+-				const actionId = action.id === SCMInputWidgetCommandId.SetupAction
+-					? product.defaultChatAgent?.generateCommitMessageCommand ?? action.id
+-					: action.id;
+-				this.storageService.store(SCMInputWidgetStorageKey.LastActionId, actionId, StorageScope.PROFILE, StorageTarget.USER);
++				this.storageService.store(SCMInputWidgetStorageKey.LastActionId, action.id, StorageScope.PROFILE, StorageTarget.USER);
+ 			}
+ 		}
+ 	}
+@@ -600,7 +593,6 @@ export class SCMInputWidget {
  				CopyPasteController.ID,
  				DragAndDropController.ID,
  				DropIntoEditorController.ID,
@@ -112,7 +112,7 @@
  				FormatOnType.ID,
  				ContentHoverController.ID,
  				GlyphHoverController.ID,
-@@ -837,40 +833,5 @@ export class SCMInputWidget {
+@@ -850,40 +842,4 @@ export class SCMInputWidget {
  	}
  }
  
@@ -138,7 +138,7 @@
 -	override async run(accessor: ServicesAccessor, ...args: unknown[]): Promise<void> {
 -		const commandService = accessor.get(ICommandService);
 -
--		const result = await commandService.executeCommand(CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID);
+-		const result = await commandService.executeCommand(CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID, { telemetrySource: 'scm' });
 -		if (!result) {
 -			return;
 -		}
@@ -151,5 +151,5 @@
 -		await commandService.executeCommand(command, ...args);
 -	}
 -});
- 
+-
  setupSimpleEditorSelectionStyling('.scm-view .scm-editor-container');

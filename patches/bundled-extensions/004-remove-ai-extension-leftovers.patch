@@ -1,0 +1,311 @@
+--- a/extensions/git/package.nls.json
++++ b/extensions/git/package.nls.json
+@@ -247,10 +247,6 @@
+ 	"config.worktreeSymlinkFolders": "Configure patterns, using `.gitignore` syntax, for folders to symlink from the current checkout into newly created worktrees. Only folders that match the patterns and are ignored by git (for example, listed in `.gitignore`) will be symlinked. Changes made through a symlink affect the folder in the current checkout.",
+ 	"config.alwaysShowStagedChangesResourceGroup": "Always show the Staged Changes resource group.",
+ 	"config.alwaysSignOff": "Controls the signoff flag for all commits.",
+-	"config.addAICoAuthor": "Controls whether a 'Co-authored-by' trailer is automatically added to the commit message when AI-generated code is included in the commit.",
+-	"config.addAICoAuthor.off": "Never add the AI co-author trailer.",
+-	"config.addAICoAuthor.chatAndAgent": "Add the AI co-author trailer when code from chat or agent edits is included.",
+-	"config.addAICoAuthor.all": "Add the AI co-author trailer when any AI-generated code is included, such as inline completions, chat, or agent edits.",
+ 	"config.ignoreSubmodules": "Ignore modifications to submodules in the file tree.",
+ 	"config.ignoredRepositories": "List of Git repositories to ignore.",
+ 	"config.scanRepositories": "List of paths to search for Git repositories in.",
+--- a/extensions/git/src/artifactProvider.ts
++++ b/extensions/git/src/artifactProvider.ts
+@@ -4,7 +4,7 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { LogOutputChannel, SourceControlArtifactProvider, SourceControlArtifactGroup, SourceControlArtifact, Event, EventEmitter, l10n, workspace, Uri, Disposable, Command } from 'vscode';
+-import { coalesce, dispose, filterEvent, IDisposable, isCopilotWorktreeFolder } from './util';
++import { coalesce, dispose, filterEvent, IDisposable } from './util';
+ import { Repository } from './repository';
+ import type { Ref, Worktree } from './api/git';
+ import { RefType } from './api/git.constants';
+@@ -203,9 +203,7 @@ export class GitArtifactProvider implements SourceControlArtifactProvider, IDisp
+ 					]).join(' \u2022 '),
+ 					icon: w.main
+ 						? Icons.repository
+-						: isCopilotWorktreeFolder(w.path)
+-							? Icons.chatWorktree
+-							: Icons.worktree
++						: Icons.worktree
+ 				}));
+ 			}
+ 		} catch (err) {
+--- a/extensions/git/src/repository.ts
++++ b/extensions/git/src/repository.ts
+@@ -1226,8 +1226,6 @@ export class Repository implements Disposable {
+ 				await this.repository.add(resources.map(r => r.fsPath), opts);
+ 				this.closeDiffEditors([], [...resources.map(r => r.fsPath)]);
+ 
+-				// Accept working set changes across all chat sessions
+-				commands.executeCommand('_chat.editSessions.accept', resources);
+ 			},
+ 			() => {
+ 				const resourcePaths = resources.map(r => r.fsPath);
+@@ -1290,7 +1288,6 @@ export class Repository implements Disposable {
+ 				const uris = resources.length !== 0
+ 					? resources
+ 					: this.indexChanges.map(r => r.resourceUri);
+-				commands.executeCommand('_aiEdits.clearAiContributions', uris);
+ 			},
+ 			() => {
+ 				const config = workspace.getConfiguration('git', Uri.file(this.repository.root));
+@@ -1373,8 +1370,6 @@ export class Repository implements Disposable {
+ 
+ 				this.closeDiffEditors([], [...toClean, ...toRestore]);
+ 
+-				// Clear AI contribution tracking for discarded resources
+-				commands.executeCommand('_aiEdits.clearAiContributions', resources);
+ 			});
+ 	}
+ 
+@@ -1415,9 +1410,6 @@ export class Repository implements Disposable {
+ 						opts.requireUserConfig = config.get<boolean>('requireGitUserConfig');
+ 					}
+ 
+-					// Add AI co-author trailer if applicable
+-					message = await this.appendAICoAuthorTrailer(message, indexResources, workingGroupResources);
+-
+ 					await this.repository.commit(message, opts);
+ 					await this.commitOperationCleanup(message, indexResources, workingGroupResources);
+ 				},
+@@ -1440,61 +1432,7 @@ export class Repository implements Disposable {
+ 		const resources = indexResources.length !== 0
+ 			? indexResources.map(r => Uri.file(r))
+ 			: workingGroupResources.map(r => Uri.file(r));
+-		commands.executeCommand('_chat.editSessions.accept', resources);
+ 
+-		// Clear AI contribution tracking for committed resources
+-		commands.executeCommand('_aiEdits.clearAiContributions', resources);
+-	}
+-
+-	private static readonly AI_CO_AUTHOR_TRAILER = 'Co-authored-by: Copilot <copilot@github.com>';
+-
+-	private async appendAICoAuthorTrailer(
+-		message: string | undefined,
+-		indexResources: string[],
+-		workingGroupResources: string[]
+-	): Promise<string | undefined> {
+-		if (!message) {
+-			return message;
+-		}
+-
+-		const chatConfig = workspace.getConfiguration('chat');
+-		if (chatConfig.get<boolean>('disableAIFeatures', false)) {
+-			return message;
+-		}
+-
+-		const config = workspace.getConfiguration('git', Uri.file(this.root));
+-		const addAICoAuthor = config.get<'off' | 'chatAndAgent' | 'all'>('addAICoAuthor', 'off');
+-
+-		if (addAICoAuthor === 'off') {
+-			return message;
+-		}
+-
+-		// Don't add if trailer is already present
+-		if (message.includes(Repository.AI_CO_AUTHOR_TRAILER)) {
+-			return message;
+-		}
+-
+-		const resources = indexResources.length !== 0
+-			? indexResources.map(r => Uri.file(r))
+-			: workingGroupResources.map(r => Uri.file(r));
+-
+-		if (resources.length === 0) {
+-			return message;
+-		}
+-
+-		try {
+-			const level = addAICoAuthor === 'all' ? 'all' : 'chatAndAgent';
+-			const hasAiContributions = await commands.executeCommand<boolean>('_aiEdits.hasAiContributions', resources, level);
+-			if (hasAiContributions) {
+-				// Ensure proper trailer formatting: blank line before trailers
+-				const trimmed = message.trimEnd();
+-				return `${trimmed}\n\n${Repository.AI_CO_AUTHOR_TRAILER}`;
+-			}
+-		} catch {
+-			// Command may not be available (e.g., in web environment)
+-		}
+-
+-		return message;
+ 	}
+ 
+ 	private commitOperationGetOptimisticResourceGroups(opts: CommitOptions): GitResourceGroups {
+@@ -1569,8 +1507,6 @@ export class Repository implements Disposable {
+ 
+ 				this.closeDiffEditors([], [...toClean, ...toCheckout]);
+ 
+-				// Clear AI contribution tracking for discarded resources
+-				commands.executeCommand('_aiEdits.clearAiContributions', resources);
+ 			},
+ 			() => {
+ 				const resourcePaths = resources.map(r => r.fsPath);
+@@ -2265,8 +2201,6 @@ export class Repository implements Disposable {
+ 
+ 				await this.repository.checkout(treeish, [], opts);
+ 
+-				// Clear all AI contribution tracking on branch switch
+-				commands.executeCommand('_aiEdits.clearAllAiContributions');
+ 			});
+ 	}
+ 
+@@ -2275,8 +2209,6 @@ export class Repository implements Disposable {
+ 		await this.run(Operation.CheckoutTracking(refLabel), async () => {
+ 			await this.repository.checkout(treeish, [], { ...opts, track: true });
+ 
+-			// Clear all AI contribution tracking on branch switch
+-			commands.executeCommand('_aiEdits.clearAllAiContributions');
+ 		});
+ 	}
+ 
+@@ -2310,8 +2242,6 @@ export class Repository implements Disposable {
+ 			await this.repository.reset(treeish, hard);
+ 
+ 			if (hard) {
+-				// Clear all AI contribution tracking on hard reset
+-				commands.executeCommand('_aiEdits.clearAllAiContributions');
+ 			}
+ 		});
+ 	}
+--- a/extensions/git/src/sourceControl.ts
++++ b/extensions/git/src/sourceControl.ts
+@@ -9,7 +9,7 @@ import { ActionButton } from './actionButton';
+ import { GitArtifactProvider } from './artifactProvider';
+ import { GitQuickDiffProvider, StagedResourceQuickDiffProvider } from './quickDiffProvider';
+ import type { GitResourceGroup, IRepositoryResolver, Repository } from './repository';
+-import { debounceEvent, dispose, EmptyDisposable, eventToPromise, filterEvent, IDisposable, isCopilotWorktreeFolder, onceEvent } from './util';
++import { debounceEvent, dispose, EmptyDisposable, eventToPromise, filterEvent, IDisposable, onceEvent } from './util';
+ import { OperationKind } from './operation';
+ import type { CommitCommandsCenter } from './postCommitCommands';
+ import type { IRemoteSourcePublisherRegistry } from './remotePublisher';
+@@ -138,9 +138,7 @@ export class GitSourceControl implements Disposable {
+ 		const icon = repository.kind === 'submodule'
+ 			? new ThemeIcon('archive')
+ 			: repository.kind === 'worktree'
+-				? isCopilotWorktreeFolder(repository.root)
+-					? new ThemeIcon('chat-sparkle')
+-					: new ThemeIcon('worktree')
++				? new ThemeIcon('worktree')
+ 				: new ThemeIcon('repo');
+ 
+ 		const root = Uri.file(repository.root);
+--- a/extensions/git/src/util.ts
++++ b/extensions/git/src/util.ts
+@@ -890,7 +890,3 @@ export function getStashDescription(stash: Stash): string | undefined {
+ 
+ 	return descriptionSegments.join(' \u2022 ');
+ }
+-
+-export function isCopilotWorktreeFolder(path: string): boolean {
+-	return basename(path).startsWith('copilot-') || basename(path).startsWith('agents-');
+-}
+--- a/extensions/terminal-suggest/src/terminalSuggestMain.ts
++++ b/extensions/terminal-suggest/src/terminalSuggestMain.ts
+@@ -13,7 +13,6 @@ import codeCompletionSpec from './completions/code';
+ import codeInsidersCompletionSpec from './completions/code-insiders';
+ import codeTunnelCompletionSpec from './completions/code-tunnel';
+ import codeTunnelInsidersCompletionSpec from './completions/code-tunnel-insiders';
+-import copilotSpec from './completions/copilot';
+ import gitCompletionSpec from './completions/git';
+ import ghCompletionSpec from './completions/gh';
+ import npmCompletionSpec from './completions/npm';
+@@ -62,7 +61,6 @@ export const availableSpecs: Fig.Spec[] = [
+ 	codeCompletionSpec,
+ 	codeTunnelCompletionSpec,
+ 	codeTunnelInsidersCompletionSpec,
+-	copilotSpec,
+ 	gitCompletionSpec,
+ 	ghCompletionSpec,
+ 	npmCompletionSpec,
+--- a/extensions/typescript-language-features/src/languageFeatures/refactor.ts
++++ b/extensions/typescript-language-features/src/languageFeatures/refactor.ts
+@@ -21,7 +21,7 @@ import { ClientCapability, ITypeScriptServiceClient } from '../typescriptService
+ import { coalesce } from '../utils/arrays';
+ import { nulToken } from '../utils/cancellation';
+ import FormattingOptionsManager from './fileConfigurationManager';
+-import { CompositeCommand, EditorChatFollowUp } from './util/copilot';
++import { CompositeCommand } from './util/compositeCommand';
+ import { conditionalRegistration, requireSomeCapability } from './util/dependentRegistration';
+ 
+ function toWorkspaceEdit(client: ITypeScriptServiceClient, edits: readonly Proto.FileCodeEdits[]): vscode.WorkspaceEdit {
+@@ -509,7 +509,6 @@ class TypeScriptRefactorProvider implements vscode.CodeActionProvider<TsCodeActi
+ 		commandManager.register(new CompositeCommand());
+ 		commandManager.register(new SelectRefactorCommand(this.client));
+ 		commandManager.register(new MoveToFileRefactorCommand(this.client, didApplyRefactoringCommand));
+-		commandManager.register(new EditorChatFollowUp(this.client, telemetryReporter));
+ 	}
+ 
+ 	public static readonly metadata: vscode.CodeActionProviderMetadata = {
+--- /dev/null
++++ b/extensions/typescript-language-features/src/languageFeatures/util/compositeCommand.ts
+@@ -0,0 +1,21 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import * as vscode from 'vscode';
++import { Command } from '../../commands/commandManager';
++
++export class CompositeCommand implements Command {
++	public static readonly ID = '_typescript.compositeCommand';
++	public readonly id = CompositeCommand.ID;
++
++	public async execute(...commands: vscode.Command[]): Promise<void> {
++		for (const command of commands) {
++			await vscode.commands.executeCommand(
++				command.command,
++				...(command.arguments ?? [])
++			);
++		}
++	}
++}
+--- a/extensions/typescript-language-features/src/typescriptServiceClient.ts
++++ b/extensions/typescript-language-features/src/typescriptServiceClient.ts
+@@ -101,8 +101,6 @@ export const emptyAuthority = 'ts-nul-authority';
+ 
+ export const inMemoryResourcePrefix = '^';
+ 
+-export const copilotChatExtensionId = 'github.copilot-chat';
+-
+ interface WatchEvent {
+ 	updated?: Set<string>;
+ 	created?: Set<string>;
+@@ -669,7 +667,7 @@ export default class TypeScriptServiceClient extends Disposable implements IType
+ 			let startService = true;
+ 
+ 			const plugins = this.pluginManager.plugins;
+-			const pluginsForCrashPrompt = plugins.filter(plugin => plugin.extension.id.toLowerCase() !== copilotChatExtensionId);
++			const pluginsForCrashPrompt = plugins;
+ 			const pluginExtensionList = [...new Set(pluginsForCrashPrompt.map(plugin => plugin.extension.id))].join(', ');
+ 			const reportIssueItem: vscode.MessageItem = {
+ 				title: vscode.l10n.t("Report Issue"),
+@@ -682,7 +680,6 @@ export default class TypeScriptServiceClient extends Disposable implements IType
+ 			if (this.recentCrashTimes.length >= 5) {
+ 				startService = false;
+ 				this.hasServerFatallyCrashedTooManyTimes = true;
+-				// Always tell the user, also when Copilot Chat's plugin is the only one, which is never blamed for a crash
+ 				if (outOfMemory) {
+ 					prompt = vscode.window.showErrorMessage(
+ 						vscode.l10n.t("The JS/TS language service crashed 5 times in the last hour. The service will not be restarted.\nIt ran out of memory. Increase the memory limit, currently {0} MB, to start it again.", this._configuration.maxTsServerMemory),
+--- a/extensions/typescript-language-features/src/ui/suggestNativePreview.ts
++++ b/extensions/typescript-language-features/src/ui/suggestNativePreview.ts
+@@ -8,7 +8,6 @@ import { isTypeScriptDocument } from '../configuration/languageIds';
+ import { getTsNativeExtension, tsNativeExtensionOldId } from '../commands/useTsgo';
+ import { ExperimentationService } from '../experimentationService';
+ import type { PluginManager } from '../tsServer/plugins.js';
+-import { copilotChatExtensionId } from '../typescriptServiceClient.js';
+ import { hasModifiedUnifiedConfig } from '../utils/configuration';
+ 
+ const suggestTS7NoPluginsStorageKey = 'typescript.suggestTS7NoPlugins.dismissed';
+@@ -41,7 +40,7 @@ export async function suggestNativePreview(
+ 	}
+ 
+ 	// TSServer plugins are not supported by TypeScript 7
+-	if (pluginManager.plugins.some(plugin => plugin.extension.id.toLowerCase() !== copilotChatExtensionId)) {
++	if (pluginManager.plugins.length) {
+ 		return;
+ 	}
+ 

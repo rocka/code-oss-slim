@@ -1,0 +1,4047 @@
+--- a/src/vs/workbench/api/browser/mainThreadAuthentication.ts
++++ b/src/vs/workbench/api/browser/mainThreadAuthentication.ts
+@@ -31,10 +31,15 @@ import { IDynamicAuthenticationProviderStorageService } from '../../services/aut
+ import { IClipboardService } from '../../../platform/clipboard/common/clipboardService.js';
+ import { IQuickInputService } from '../../../platform/quickinput/common/quickInput.js';
+ import { ISecretStorageService } from '../../../platform/secrets/common/secrets.js';
+-import { mcpOAuthClientSecretStorageKey } from '../../contrib/mcp/common/mcpTypes.js';
+ import { IProductService } from '../../../platform/product/common/productService.js';
+ import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
+-import { IMcpEnterpriseManagedAuthIdpConfig, mcpEnterpriseManagedAuthIdpSection } from '../../contrib/mcp/common/mcpConfiguration.js';
++
++interface IEnterpriseManagedAuthIdpConfig {
++	readonly clientId?: string;
++	readonly clientSecret?: string;
++}
++
++const enterpriseManagedAuthIdpSection = 'mcp.enterpriseManagedAuth.idp';
+ 
+ /** Revives session URIs received from the extension host. */
+ export function reviveAuthenticationSession(session: Dto<AuthenticationSession>): AuthenticationSession {
+@@ -213,7 +218,7 @@ export class MainThreadAuthentication extends Disposable implements MainThreadAu
+ 				// XAA requires a pre-provisioned (admin-approved) client_id at the IdP — there is no DCR
+ 				// fallback — so an explicit setting is the most reliable source. Typically delivered via
+ 				// enterprise policy; developers may hand-edit settings.json for local testing.
+-				const configuredIdp = this.configurationService.getValue<IMcpEnterpriseManagedAuthIdpConfig | undefined>(mcpEnterpriseManagedAuthIdpSection) ?? {};
++				const configuredIdp = this.configurationService.getValue<IEnterpriseManagedAuthIdpConfig | undefined>(enterpriseManagedAuthIdpSection) ?? {};
+ 				const configuredClientId = configuredIdp.clientId?.trim() || undefined;
+ 				const configuredClientSecret = configuredIdp.clientSecret?.trim() || undefined;
+ 				const cached = await this.dynamicAuthProviderStorageService.getClientRegistration(authProviderId);
+@@ -747,7 +752,7 @@ export class MainThreadAuthentication extends Disposable implements MainThreadAu
+ 			return undefined;
+ 		}
+ 		const trimmed = value.trim();
+-		const key = mcpOAuthClientSecretStorageKey(resource, resourceClientId);
++		const key = `mcp.oauth.clientSecret:${resource}:${resourceClientId}`;
+ 		try {
+ 			if (trimmed.length === 0) {
+ 				// Blank-on-confirm means "no client secret" (e.g. token_endpoint_auth_method=none).
+--- a/src/vs/workbench/api/browser/mainThreadEditorTabs.ts
++++ b/src/vs/workbench/api/browser/mainThreadEditorTabs.ts
+@@ -16,7 +16,6 @@ import { isGroupEditorMoveEvent } from '../../common/editor/editorGroupModel.js'
+ import { EditorInput } from '../../common/editor/editorInput.js';
+ import { SideBySideEditorInput } from '../../common/editor/sideBySideEditorInput.js';
+ import { AbstractTextResourceEditorInput } from '../../common/editor/textResourceEditorInput.js';
+-import { ChatEditorInput } from '../../contrib/chat/browser/widgetHosts/editor/chatEditorInput.js';
+ import { CustomEditorInput } from '../../contrib/customEditor/browser/customEditorInput.js';
+ import { isCustomEditorCompatibleInput } from '../../contrib/customEditor/common/customEditor.js';
+ import { InteractiveEditorInput } from '../../contrib/interactive/browser/interactiveEditorInput.js';
+@@ -218,12 +217,6 @@ export class MainThreadEditorTabs implements MainThreadEditorTabsShape {
+ 			};
+ 		}
+ 
+-		if (editor instanceof ChatEditorInput) {
+-			return {
+-				kind: TabInputKind.ChatEditorInput,
+-			};
+-		}
+-
+ 		if (editor instanceof MultiDiffEditorInput) {
+ 			const diffEditors: TextDiffInputDto[] = [];
+ 			for (const resource of (editor?.resources.get() ?? [])) {
+--- a/src/vs/workbench/api/browser/mainThreadLanguageFeatures.ts
++++ b/src/vs/workbench/api/browser/mainThreadLanguageFeatures.ts
+@@ -36,11 +36,6 @@ import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions
+ import { ExtHostContext, ExtHostLanguageFeaturesShape, HoverWithId, IAutoClosingPairDto, ICallHierarchyItemDto, ICodeActionDto, ICodeActionProviderMetadataDto, IdentifiableInlineCompletion, IdentifiableInlineCompletions, IDocumentDropEditDto, IDocumentDropEditProviderMetadata, IDocumentFilterDto, IIndentationRuleDto, IInlayHintDto, IInlineCompletionChangeHintDto, IInlineCompletionModelInfoDto, IInlineCompletionProviderOptionDto, ILanguageConfigurationDto, ILanguageWordDefinitionDto, ILinkDto, ILocationDto, ILocationLinkDto, IOnEnterRuleDto, IPasteEditDto, IPasteEditProviderMetadataDto, IRegExpDto, ISignatureHelpProviderMetadataDto, ISuggestDataDto, ISuggestDataDtoField, ISuggestResultDtoField, ITypeHierarchyItemDto, IWorkspaceSymbolDto, MainContext, MainThreadLanguageFeaturesShape } from '../common/extHost.protocol.js';
+ import { InlineCompletionEndOfLifeReasonKind } from '../common/extHostTypes.js';
+ import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
+-import { DataChannelForwardingTelemetryService, forwardToChannelIf, isCopilotLikeExtension } from '../../../platform/dataChannel/browser/forwardingTelemetryService.js';
+-import { IAiEditTelemetryService } from '../../contrib/editTelemetry/browser/telemetry/aiEditTelemetry/aiEditTelemetryService.js';
+-import { EditDeltaInfo } from '../../../editor/common/textModelEditSource.js';
+-import { IInlineCompletionsUnificationService } from '../../services/inlineCompletions/common/inlineCompletionsUnification.js';
+-import { InlineCompletionEndOfLifeEvent, sendInlineCompletionsEndOfLifeTelemetry } from '../../../editor/contrib/inlineCompletions/browser/telemetry.js';
+ 
+ @extHostNamedCustomer(MainContext.MainThreadLanguageFeatures)
+ export class MainThreadLanguageFeatures extends Disposable implements MainThreadLanguageFeaturesShape {
+@@ -55,7 +50,6 @@ export class MainThreadLanguageFeatures extends Disposable implements MainThread
+ 		@ILanguageFeaturesService private readonly _languageFeaturesService: ILanguageFeaturesService,
+ 		@IUriIdentityService private readonly _uriIdentService: IUriIdentityService,
+ 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
+-		@IInlineCompletionsUnificationService private readonly _inlineCompletionsUnificationService: IInlineCompletionsUnificationService,
+ 	) {
+ 		super();
+ 
+@@ -89,12 +83,6 @@ export class MainThreadLanguageFeatures extends Disposable implements MainThread
+ 			updateAllWordDefinitions();
+ 		}
+ 
+-		if (this._inlineCompletionsUnificationService) {
+-			this._register(this._inlineCompletionsUnificationService.onDidStateChange(() => {
+-				this._proxy.$acceptInlineCompletionsUnificationState(this._inlineCompletionsUnificationService.state);
+-			}));
+-			this._proxy.$acceptInlineCompletionsUnificationState(this._inlineCompletionsUnificationService.state);
+-		}
+ 	}
+ 
+ 	$unregister(handle: number): void {
+@@ -1358,7 +1346,6 @@ class ExtensionBackedInlineCompletionsProvider extends Disposable implements lan
+ 		private readonly _selector: IDocumentFilterDto[],
+ 		private readonly _proxy: ExtHostLanguageFeaturesShape,
+ 		@ILanguageFeaturesService private readonly _languageFeaturesService: ILanguageFeaturesService,
+-		@IAiEditTelemetryService private readonly _aiEditTelemetryService: IAiEditTelemetryService,
+ 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
+ 	) {
+ 		super();
+@@ -1403,21 +1390,7 @@ class ExtensionBackedInlineCompletionsProvider extends Disposable implements lan
+ 		return result;
+ 	}
+ 
+-	public async handleItemDidShow(completions: IdentifiableInlineCompletions, item: IdentifiableInlineCompletion, updatedInsertText: string, editDeltaInfo: EditDeltaInfo): Promise<void> {
+-		if (item.suggestionId === undefined) {
+-			item.suggestionId = this._aiEditTelemetryService.createSuggestionId({
+-				applyCodeBlockSuggestionId: undefined,
+-				feature: 'inlineSuggestion',
+-				source: this.providerId,
+-				languageId: completions.languageId,
+-				editDeltaInfo: editDeltaInfo,
+-				modeId: undefined,
+-				modelId: undefined,
+-				presentation: item.isInlineEdit ? 'nextEditSuggestion' : 'inlineCompletion',
+-				sourceRequestId: undefined,
+-			});
+-		}
+-
++	public async handleItemDidShow(completions: IdentifiableInlineCompletions, item: IdentifiableInlineCompletion, updatedInsertText: string): Promise<void> {
+ 		if (this._supportsHandleEvents) {
+ 			await this._proxy.$handleInlineCompletionDidShow(this.handle, completions.pid, item.idx, updatedInsertText);
+ 		}
+@@ -1444,107 +1417,6 @@ class ExtensionBackedInlineCompletionsProvider extends Disposable implements lan
+ 			await this._proxy.$handleInlineCompletionEndOfLifetime(this.handle, completions.pid, item.idx, mapReason(reason, i => ({ pid: i.pid, idx: i.idx })));
+ 		}
+ 
+-		if (reason.kind === languages.InlineCompletionEndOfLifeReasonKind.Accepted) {
+-			if (item.suggestionId !== undefined) {
+-				this._aiEditTelemetryService.handleCodeAccepted({
+-					suggestionId: item.suggestionId,
+-					feature: 'inlineSuggestion',
+-					source: this.providerId,
+-					languageId: completions.languageId,
+-					editDeltaInfo: EditDeltaInfo.tryCreate(
+-						lifetimeSummary.lineCountModified,
+-						lifetimeSummary.lineCountOriginal,
+-						lifetimeSummary.characterCountModified,
+-						lifetimeSummary.characterCountOriginal,
+-					),
+-					modeId: undefined,
+-					modelId: undefined,
+-					presentation: item.isInlineEdit ? 'nextEditSuggestion' : 'inlineCompletion',
+-					acceptanceMethod: 'accept',
+-					applyCodeBlockSuggestionId: undefined,
+-					sourceRequestId: undefined,
+-				});
+-			}
+-		} else if (reason.kind === languages.InlineCompletionEndOfLifeReasonKind.Rejected) {
+-			if (item.suggestionId !== undefined) {
+-				this._aiEditTelemetryService.handleCodeRejected({
+-					suggestionId: item.suggestionId,
+-					feature: 'inlineSuggestion',
+-					source: this.providerId,
+-					languageId: completions.languageId,
+-					editDeltaInfo: EditDeltaInfo.tryCreate(
+-						lifetimeSummary.lineCountModified,
+-						lifetimeSummary.lineCountOriginal,
+-						lifetimeSummary.characterCountModified,
+-						lifetimeSummary.characterCountOriginal,
+-					),
+-					modeId: undefined,
+-					modelId: undefined,
+-					presentation: item.isInlineEdit ? 'nextEditSuggestion' : 'inlineCompletion',
+-					rejectionMethod: 'reject',
+-					applyCodeBlockSuggestionId: undefined,
+-					sourceRequestId: undefined,
+-				});
+-			}
+-		}
+-
+-		const endOfLifeSummary: InlineCompletionEndOfLifeEvent = {
+-			opportunityId: lifetimeSummary.requestUuid,
+-			correlationId: lifetimeSummary.correlationId,
+-			shown: lifetimeSummary.shown,
+-			shownDuration: lifetimeSummary.shownDuration,
+-			shownDurationUncollapsed: lifetimeSummary.shownDurationUncollapsed,
+-			timeUntilShown: lifetimeSummary.timeUntilShown,
+-			timeUntilProviderRequest: lifetimeSummary.timeUntilProviderRequest,
+-			timeUntilProviderResponse: lifetimeSummary.timeUntilProviderResponse,
+-			editorType: lifetimeSummary.editorType,
+-			viewKind: lifetimeSummary.viewKind,
+-			preceeded: lifetimeSummary.preceeded,
+-			requestReason: lifetimeSummary.requestReason,
+-			typingInterval: lifetimeSummary.typingInterval,
+-			typingIntervalCharacterCount: lifetimeSummary.typingIntervalCharacterCount,
+-			languageId: lifetimeSummary.languageId,
+-			cursorColumnDistance: lifetimeSummary.cursorColumnDistance,
+-			cursorLineDistance: lifetimeSummary.cursorLineDistance,
+-			lineCountOriginal: lifetimeSummary.lineCountOriginal,
+-			lineCountModified: lifetimeSummary.lineCountModified,
+-			characterCountOriginal: lifetimeSummary.characterCountOriginal,
+-			characterCountModified: lifetimeSummary.characterCountModified,
+-			disjointReplacements: lifetimeSummary.disjointReplacements,
+-			sameShapeReplacements: lifetimeSummary.sameShapeReplacements,
+-			selectedSuggestionInfo: lifetimeSummary.selectedSuggestionInfo,
+-			extensionId: this.providerId.extensionId!,
+-			extensionVersion: this.providerId.extensionVersion!,
+-			groupId: extractEngineFromCorrelationId(lifetimeSummary.correlationId) ?? this.groupId,
+-			skuPlan: lifetimeSummary.skuPlan,
+-			skuType: lifetimeSummary.skuType,
+-			performanceMarkers: lifetimeSummary.performanceMarkers,
+-			availableProviders: lifetimeSummary.availableProviders,
+-			partiallyAccepted: lifetimeSummary.partiallyAccepted,
+-			partiallyAcceptedCountSinceOriginal: lifetimeSummary.partiallyAcceptedCountSinceOriginal,
+-			partiallyAcceptedRatioSinceOriginal: lifetimeSummary.partiallyAcceptedRatioSinceOriginal,
+-			partiallyAcceptedCharactersSinceOriginal: lifetimeSummary.partiallyAcceptedCharactersSinceOriginal,
+-			superseded: reason.kind === InlineCompletionEndOfLifeReasonKind.Ignored && !!reason.supersededBy,
+-			reason: reason.kind === InlineCompletionEndOfLifeReasonKind.Accepted ? 'accepted'
+-				: reason.kind === InlineCompletionEndOfLifeReasonKind.Rejected ? 'rejected'
+-					: reason.kind === InlineCompletionEndOfLifeReasonKind.Ignored ? 'ignored' : undefined,
+-			acceptedAlternativeAction: reason.kind === InlineCompletionEndOfLifeReasonKind.Accepted && reason.alternativeAction,
+-			noSuggestionReason: undefined,
+-			notShownReason: lifetimeSummary.notShownReason,
+-			renameCreated: lifetimeSummary.renameCreated,
+-			renameDuration: lifetimeSummary.renameDuration,
+-			renameTimedOut: lifetimeSummary.renameTimedOut,
+-			renameDroppedOtherEdits: lifetimeSummary.renameDroppedOtherEdits,
+-			renameDroppedRenameEdits: lifetimeSummary.renameDroppedRenameEdits,
+-			editKind: lifetimeSummary.editKind,
+-			longDistanceHintVisible: lifetimeSummary.longDistanceHintVisible,
+-			longDistanceHintDistance: lifetimeSummary.longDistanceHintDistance,
+-			isForAnotherDocument: lifetimeSummary.isForAnotherDocument,
+-			...forwardToChannelIf(isCopilotLikeExtension(this.providerId.extensionId!)),
+-		};
+-
+-		const dataChannelForwardingTelemetryService = this._instantiationService.createInstance(DataChannelForwardingTelemetryService);
+-		sendInlineCompletionsEndOfLifeTelemetry(dataChannelForwardingTelemetryService, endOfLifeSummary);
+ 	}
+ 
+ 	public disposeInlineCompletions(completions: IdentifiableInlineCompletions, reason: languages.InlineCompletionsDisposeReason): void {
+--- a/src/vs/workbench/api/browser/mainThreadQuickDiff.ts
++++ b/src/vs/workbench/api/browser/mainThreadQuickDiff.ts
+@@ -5,10 +5,8 @@
+ 
+ import { CancellationToken } from '../../../base/common/cancellation.js';
+ import { DisposableMap, DisposableStore, IDisposable, IReference } from '../../../base/common/lifecycle.js';
+-import { autorun, derived } from '../../../base/common/observable.js';
+ import { URI, UriComponents } from '../../../base/common/uri.js';
+ import { ExtHostContext, ExtHostQuickDiffShape, IDocumentFilterDto, ITextEditorChange, ITextEditorDiffInformation, MainContext, MainThreadQuickDiffShape } from '../common/extHost.protocol.js';
+-import { findChatEditingSessionEntry, IChatEditingService, ModifiedFileEntryState } from '../../contrib/chat/common/editing/chatEditingService.js';
+ import { IQuickDiffService, QuickDiffProvider } from '../../contrib/scm/common/quickDiff.js';
+ import { IQuickDiffModelService, QuickDiffModel } from '../../contrib/scm/browser/quickDiffModel.js';
+ import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
+@@ -24,7 +22,6 @@ export class MainThreadQuickDiff implements MainThreadQuickDiffShape {
+ 		extHostContext: IExtHostContext,
+ 		@IQuickDiffService private readonly quickDiffService: IQuickDiffService,
+ 		@IQuickDiffModelService private readonly quickDiffModelService: IQuickDiffModelService,
+-		@IChatEditingService private readonly chatEditingService: IChatEditingService,
+ 	) {
+ 		this.proxy = extHostContext.getProxy(ExtHostContext.ExtHostQuickDiff);
+ 	}
+@@ -50,7 +47,7 @@ export class MainThreadQuickDiff implements MainThreadQuickDiffShape {
+ 		}
+ 	}
+ 
+-	async $createSourceControlDiffInformation(handle: number, uri: UriComponents, includeChatEdits?: boolean): Promise<void> {
++	async $createSourceControlDiffInformation(handle: number, uri: UriComponents, _includeChatEdits?: boolean): Promise<void> {
+ 		const resource = URI.revive(uri);
+ 		const reference = this.quickDiffModelService.createQuickDiffModelReference(resource);
+ 		if (!reference) {
+@@ -59,54 +56,9 @@ export class MainThreadQuickDiff implements MainThreadQuickDiffShape {
+ 
+ 		const store = new DisposableStore();
+ 		store.add(reference);
+-
+-		if (!includeChatEdits) {
+-			store.add(reference.object.onDidChange(() => this.sendSourceControlDiffInformation(handle, reference)));
+-			this.informationDisposables.set(handle, store);
+-			this.sendSourceControlDiffInformation(handle, reference);
+-			return;
+-		}
+-
+-		const chatDiffObs = derived(r => {
+-			const sessions = this.chatEditingService.editingSessionsObs.read(r).filter(session => session.isGlobalEditingSession.read(r));
+-			const match = findChatEditingSessionEntry(sessions, resource, r);
+-			if (!match || match.entry.state.read(r) !== ModifiedFileEntryState.Modified || !match.entry.diffInfo) {
+-				return undefined;
+-			}
+-			const diff = match.entry.diffInfo.read(r);
+-			return { entry: match.entry, diff };
+-		});
+-
+-		const publish = () => {
+-			const chatDiff = chatDiffObs.get();
+-			if (chatDiff) {
+-				if (chatDiff.diff.modifiedVersionId === undefined) {
+-					return;
+-				}
+-				const changes: ITextEditorChange[] = chatDiff.diff.changes.map(change => [
+-					change.original.startLineNumber,
+-					change.original.endLineNumberExclusive,
+-					change.modified.startLineNumber,
+-					change.modified.endLineNumberExclusive,
+-				]);
+-				const diffInformation: ITextEditorDiffInformation = {
+-					documentVersion: chatDiff.diff.modifiedVersionId,
+-					original: chatDiff.entry.originalURI,
+-					modified: chatDiff.entry.modifiedURI,
+-					changes,
+-				};
+-				this.proxy.$acceptSourceControlDiffInformation(handle, diffInformation);
+-				return;
+-			}
+-			this.sendSourceControlDiffInformation(handle, reference);
+-		};
+-
+-		store.add(reference.object.onDidChange(publish));
+-		store.add(autorun(r => {
+-			chatDiffObs.read(r);
+-			publish();
+-		}));
++		store.add(reference.object.onDidChange(() => this.sendSourceControlDiffInformation(handle, reference)));
+ 		this.informationDisposables.set(handle, store);
++		this.sendSourceControlDiffInformation(handle, reference);
+ 	}
+ 
+ 	async $disposeSourceControlDiffInformation(handle: number): Promise<void> {
+--- a/src/vs/workbench/api/browser/mainThreadSearch.ts
++++ b/src/vs/workbench/api/browser/mainThreadSearch.ts
+@@ -12,9 +12,6 @@ import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions
+ import { IFileMatch, IFileQuery, IRawFileMatch2, ISearchComplete, ISearchCompleteStats, ISearchProgressItem, ISearchQuery, ISearchResultProvider, ISearchService, ITextQuery, QueryType, SearchProviderType } from '../../services/search/common/search.js';
+ import { ExtHostContext, ExtHostSearchShape, MainContext, MainThreadSearchShape } from '../common/extHost.protocol.js';
+ import { revive } from '../../../base/common/marshalling.js';
+-import * as Constants from '../../contrib/search/common/constants.js';
+-import { IContextKeyService } from '../../../platform/contextkey/common/contextkey.js';
+-import { AISearchKeyword } from '../../services/search/common/searchExtTypes.js';
+ import { getOrSet } from '../../../base/common/map.js';
+ 
+ @extHostNamedCustomer(MainContext.MainThreadSearch)
+@@ -22,14 +19,12 @@ export class MainThreadSearch implements MainThreadSearchShape {
+ 
+ 	private readonly _proxy: ExtHostSearchShape;
+ 	private readonly _searchProvider = new Map<number, RemoteSearchProvider>();
+-	private readonly _aiSearchProviderHandles = new Set<number>();
+ 
+ 	constructor(
+ 		extHostContext: IExtHostContext,
+ 		@ISearchService private readonly _searchService: ISearchService,
+ 		@ITelemetryService private readonly _telemetryService: ITelemetryService,
+ 		@IConfigurationService _configurationService: IConfigurationService,
+-		@IContextKeyService protected contextKeyService: IContextKeyService,
+ 	) {
+ 		this._proxy = extHostContext.getProxy(ExtHostContext.ExtHostSearch);
+ 		this._proxy.$enableExtensionHostSearch();
+@@ -38,21 +33,12 @@ export class MainThreadSearch implements MainThreadSearchShape {
+ 	dispose(): void {
+ 		this._searchProvider.forEach(value => value.dispose());
+ 		this._searchProvider.clear();
+-		this._aiSearchProviderHandles.clear();
+-		Constants.SearchContext.hasAIResultProvider.bindTo(this.contextKeyService).set(false);
+ 	}
+ 
+ 	$registerTextSearchProvider(handle: number, scheme: string): void {
+ 		this._searchProvider.set(handle, new RemoteSearchProvider(this._searchService, SearchProviderType.text, scheme, handle, this._proxy));
+ 	}
+ 
+-	$registerAITextSearchProvider(handle: number, scheme: string): void {
+-		Constants.SearchContext.hasAIResultProvider.bindTo(this.contextKeyService).set(true);
+-
+-		this._aiSearchProviderHandles.add(handle);
+-		this._searchProvider.set(handle, new RemoteSearchProvider(this._searchService, SearchProviderType.aiText, scheme, handle, this._proxy));
+-	}
+-
+ 	$registerFileSearchProvider(handle: number, scheme: string): void {
+ 		this._searchProvider.set(handle, new RemoteSearchProvider(this._searchService, SearchProviderType.file, scheme, handle, this._proxy));
+ 	}
+@@ -60,10 +46,6 @@ export class MainThreadSearch implements MainThreadSearchShape {
+ 	$unregisterProvider(handle: number): void {
+ 		dispose(this._searchProvider.get(handle));
+ 		this._searchProvider.delete(handle);
+-
+-		if (this._aiSearchProviderHandles.delete(handle) && this._aiSearchProviderHandles.size === 0) {
+-			Constants.SearchContext.hasAIResultProvider.bindTo(this.contextKeyService).set(false);
+-		}
+ 	}
+ 
+ 	$handleFileMatch(handle: number, session: number, data: UriComponents[]): void {
+@@ -84,15 +66,6 @@ export class MainThreadSearch implements MainThreadSearchShape {
+ 		provider.handleFindMatch(session, data);
+ 	}
+ 
+-	$handleKeywordResult(handle: number, session: number, data: AISearchKeyword): void {
+-		const provider = this._searchProvider.get(handle);
+-		if (!provider) {
+-			throw new Error('Got result for unknown provider');
+-		}
+-
+-		provider.handleKeywordResult(session, data);
+-	}
+-
+ 	$handleTelemetry(eventName: string, data: ITelemetryData | undefined): void {
+ 		this._telemetryService.publicLog(eventName, data);
+ 	}
+@@ -107,9 +80,8 @@ class SearchOperation {
+ 	private readonly authorities = new Map<string, string>();
+ 
+ 	constructor(
+-		readonly progress?: (match: IFileMatch | AISearchKeyword) => unknown,
++		readonly progress?: (match: IFileMatch) => unknown,
+ 		readonly id: number = ++SearchOperation._idPool,
+-		readonly keywords: AISearchKeyword[] = []
+ 	) {
+ 		//
+ 	}
+@@ -168,17 +140,12 @@ class SearchOperation {
+ 		return results;
+ 	}
+ 
+-	addKeyword(result: AISearchKeyword): void {
+-		this.keywords.push(result);
+-		this.progress?.(result);
+-	}
+ }
+ 
+ class RemoteSearchProvider implements ISearchResultProvider, IDisposable {
+ 
+ 	private readonly _registrations = new DisposableStore();
+ 	private readonly _searches = new Map<number, SearchOperation>();
+-	private cachedAIName: string | undefined;
+ 
+ 	constructor(
+ 		searchService: ISearchService,
+@@ -191,10 +158,8 @@ class RemoteSearchProvider implements ISearchResultProvider, IDisposable {
+ 	}
+ 
+ 	async getAIName(): Promise<string | undefined> {
+-		if (this.cachedAIName === undefined) {
+-			this.cachedAIName = await this._proxy.$getAIName(this._handle);
+-		}
+-		return this.cachedAIName;
++		// AI text search is not supported anymore; the method is still required by ISearchResultProvider.
++		return undefined;
+ 	}
+ 
+ 	dispose(): void {
+@@ -221,7 +186,7 @@ class RemoteSearchProvider implements ISearchResultProvider, IDisposable {
+ 
+ 		return Promise.resolve(searchP).then((result: ISearchCompleteStats) => {
+ 			this._searches.delete(search.id);
+-			return { results: search.getResults(), aiKeywords: Array.from(search.keywords), stats: result.stats, limitHit: result.limitHit, messages: result.messages };
++			return { results: search.getResults(), stats: result.stats, limitHit: result.limitHit, messages: result.messages };
+ 		}, err => {
+ 			this._searches.delete(search.id);
+ 			return Promise.reject(err);
+@@ -249,16 +214,6 @@ class RemoteSearchProvider implements ISearchResultProvider, IDisposable {
+ 		});
+ 	}
+ 
+-	handleKeywordResult(session: number, data: AISearchKeyword): void {
+-		const searchOp = this._searches.get(session);
+-
+-		if (!searchOp) {
+-			// ignore...
+-			return;
+-		}
+-		searchOp.addKeyword(data);
+-	}
+-
+ 	private _provideSearchResults(query: ISearchQuery, session: number, token: CancellationToken): Promise<ISearchCompleteStats> {
+ 		switch (query.type) {
+ 			case QueryType.File:
+@@ -266,7 +221,7 @@ class RemoteSearchProvider implements ISearchResultProvider, IDisposable {
+ 			case QueryType.Text:
+ 				return this._proxy.$provideTextSearchResults(this._handle, session, query, token);
+ 			default:
+-				return this._proxy.$provideAITextSearchResults(this._handle, session, query, token);
++				throw new Error(`Unsupported search query type: ${query.type}`);
+ 		}
+ 	}
+ }
+--- a/src/vs/workbench/api/browser/mainThreadWebviewManager.ts
++++ b/src/vs/workbench/api/browser/mainThreadWebviewManager.ts
+@@ -11,7 +11,6 @@ import { MainThreadWebviews } from './mainThreadWebviews.js';
+ import { MainThreadWebviewsViews } from './mainThreadWebviewViews.js';
+ import * as extHostProtocol from '../common/extHost.protocol.js';
+ import { extHostCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
+-import { MainThreadChatOutputRenderer } from './mainThreadChatOutputRenderer.js';
+ 
+ @extHostCustomer
+ export class MainThreadWebviewManager extends Disposable {
+@@ -32,8 +31,5 @@ export class MainThreadWebviewManager extends Disposable {
+ 
+ 		const webviewViews = this._register(instantiationService.createInstance(MainThreadWebviewsViews, context, webviews));
+ 		context.set(extHostProtocol.MainContext.MainThreadWebviewViews, webviewViews);
+-
+-		const chatOutputRenderers = this._register(instantiationService.createInstance(MainThreadChatOutputRenderer, context, webviews));
+-		context.set(extHostProtocol.MainContext.MainThreadChatOutputRenderer, chatOutputRenderers);
+ 	}
+ }
+--- a/src/vs/workbench/api/browser/viewsExtensionPoint.ts
++++ b/src/vs/workbench/api/browser/viewsExtensionPoint.ts
+@@ -456,11 +456,6 @@ class ViewsExtensionHandler implements IWorkbenchContribution {
+ 					return;
+ 				}
+ 
+-				if (key === 'agentSessions' && !isProposedApiEnabled(extension.description, 'chatSessionsProvider')) {
+-					collector.warn(localize('RequiresChatSessionsProposedAPI', "View container '{0}' requires 'enabledApiProposals: [\"chatSessionsProvider\"]'.", key));
+-					return;
+-				}
+-
+ 				const viewContainer = this.getViewContainer(key);
+ 				if (!viewContainer) {
+ 					collector.warn(localize('ViewContainerDoesnotExist', "View container '{0}' does not exist and all views registered to it will be added to 'Explorer'.", key));
+--- a/src/vs/workbench/api/common/extHost.common.services.ts
++++ b/src/vs/workbench/api/common/extHost.common.services.ts
+@@ -29,10 +29,8 @@ import { ExtHostVariableResolverProviderService, IExtHostVariableResolverProvide
+ import { ExtHostLocalizationService, IExtHostLocalizationService } from './extHostLocalizationService.js';
+ import { ExtHostManagedSockets, IExtHostManagedSockets } from './extHostManagedSockets.js';
+ import { ExtHostBrowserTunnelProxy, IExtHostBrowserTunnelProxy } from './extHostBrowserTunnelProxy.js';
+-import { ExtHostLanguageModels, IExtHostLanguageModels } from './extHostLanguageModels.js';
+ import { IExtHostTerminalShellIntegration, ExtHostTerminalShellIntegration } from './extHostTerminalShellIntegration.js';
+ import { ExtHostTesting, IExtHostTesting } from './extHostTesting.js';
+-import { ExtHostMcpService, IExtHostMpcService } from './extHostMcp.js';
+ import { ExtHostUrls, IExtHostUrlsService } from './extHostUrls.js';
+ import { ExtHostProgress, IExtHostProgress } from './extHostProgress.js';
+ import { ExtHostDataChannels, IExtHostDataChannels } from './extHostDataChannels.js';
+@@ -46,7 +44,6 @@ registerSingleton(ILoggerService, ExtHostLoggerService, InstantiationType.Delaye
+ registerSingleton(IExtHostApiDeprecationService, ExtHostApiDeprecationService, InstantiationType.Delayed);
+ registerSingleton(IExtHostCommands, ExtHostCommands, InstantiationType.Eager);
+ registerSingleton(IExtHostProgress, ExtHostProgress, InstantiationType.Eager);
+-registerSingleton(IExtHostLanguageModels, ExtHostLanguageModels, InstantiationType.Eager);
+ registerSingleton(IExtHostConfiguration, ExtHostConfiguration, InstantiationType.Eager);
+ registerSingleton(IExtHostConsumerFileSystem, ExtHostConsumerFileSystem, InstantiationType.Eager);
+ registerSingleton(IExtHostTesting, ExtHostTesting, InstantiationType.Eager);
+@@ -71,7 +68,6 @@ registerSingleton(IExtHostSecretState, ExtHostSecretState, InstantiationType.Eag
+ registerSingleton(IExtHostExtensionLocks, ExtHostExtensionLocks, InstantiationType.Delayed);
+ registerSingleton(IExtHostEditorTabs, ExtHostEditorTabs, InstantiationType.Eager);
+ registerSingleton(IExtHostVariableResolverProvider, ExtHostVariableResolverProviderService, InstantiationType.Eager);
+-registerSingleton(IExtHostMpcService, ExtHostMcpService, InstantiationType.Eager);
+ registerSingleton(IExtHostDataChannels, ExtHostDataChannels, InstantiationType.Eager);
+ registerSingleton(IExtHostMeteredConnection, ExtHostMeteredConnection, InstantiationType.Eager);
+ registerSingleton(IExtHostGitExtensionService, ExtHostGitExtensionService, InstantiationType.Delayed);
+--- a/src/vs/workbench/api/common/extHostApiCommands.ts
++++ b/src/vs/workbench/api/common/extHostApiCommands.ts
+@@ -22,8 +22,6 @@ import * as types from './extHostTypes.js';
+ import { TransientCellMetadata, TransientDocumentMetadata } from '../../contrib/notebook/common/notebookCommon.js';
+ import * as search from '../../contrib/search/common/search.js';
+ import type * as vscode from 'vscode';
+-import { PromptsType } from '../../contrib/chat/common/promptSyntax/promptTypes.js';
+-import type { IExtensionPromptFileResult } from '../../contrib/chat/common/promptSyntax/chatPromptFilesContribution.js';
+ 
+ //#region --- NEW world
+ 
+@@ -541,68 +539,9 @@ const newCommands: ApiCommand[] = [
+ 			new ApiCommandArgument('value', 'The context key value', () => true, v => v),
+ 		],
+ 		ApiCommandResult.Void
+-	),
+-	// --- inline chat
+-	new ApiCommand(
+-		'vscode.editorChat.start', 'inlineChat.start', 'Invoke a new editor chat session',
+-		[new ApiCommandArgument<InlineChatEditorApiArg | undefined, InlineChatRunOptions | undefined>('Run arguments', '', _v => true, v => {
+-
+-			if (!v) {
+-				return undefined;
+-			}
+-
+-			return {
+-				initialRange: v.initialRange ? typeConverters.Range.from(v.initialRange) : undefined,
+-				initialSelection: types.Selection.isSelection(v.initialSelection) ? typeConverters.Selection.from(v.initialSelection) : undefined,
+-				message: v.message,
+-				attachments: v.attachments,
+-				autoSend: v.autoSend,
+-				position: v.position ? typeConverters.Position.from(v.position) : undefined,
+-				resolveOnResponse: v.resolveOnResponse
+-			};
+-		})],
+-		ApiCommandResult.Void
+-	),
+-	// --- extension prompt files
+-	new ApiCommand(
+-		'vscode.extensionPromptFileProvider', '_listExtensionPromptFiles', 'Get all extension-contributed prompt files (custom agents, instructions, and prompt files).',
+-		[],
+-		new ApiCommandResult<IExtensionPromptFileResult[], { uri: vscode.Uri; type: PromptsType; extensionId: string }[]>(
+-			'A promise that resolves to an array of objects containing uri, type, and extensionId.',
+-			(value) => {
+-				if (!value) {
+-					return [];
+-				}
+-				return value.map(item => ({
+-					uri: URI.revive(item.uri),
+-					type: item.type,
+-					extensionId: item.extensionId
+-				}));
+-			}
+-		)
+ 	)
+ ];
+ 
+-type InlineChatEditorApiArg = {
+-	initialRange?: vscode.Range;
+-	initialSelection?: vscode.Selection;
+-	message?: string;
+-	attachments?: vscode.Uri[];
+-	autoSend?: boolean;
+-	position?: vscode.Position;
+-	resolveOnResponse?: boolean;
+-};
+-
+-type InlineChatRunOptions = {
+-	initialRange?: IRange;
+-	initialSelection?: ISelection;
+-	message?: string;
+-	attachments?: URI[];
+-	autoSend?: boolean;
+-	position?: IPosition;
+-	resolveOnResponse?: boolean;
+-};
+-
+ //#endregion
+ 
+ 
+--- a/src/vs/workbench/api/common/extHostExtensionService.ts
++++ b/src/vs/workbench/api/common/extHostExtensionService.ts
+@@ -34,7 +34,6 @@ import { IExtHostRpcService } from './extHostRpcService.js';
+ import { ServiceCollection } from '../../../platform/instantiation/common/serviceCollection.js';
+ import { IExtHostTunnelService } from './extHostTunnelService.js';
+ import { IExtHostTerminalService } from './extHostTerminalService.js';
+-import { IExtHostLanguageModels } from './extHostLanguageModels.js';
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { IExtensionActivationHost, checkActivateWorkspaceContainsExtension } from '../../services/extensions/common/workspaceContains.js';
+ import { ExtHostSecretState, IExtHostSecretState } from './extHostSecretState.js';
+@@ -143,7 +142,6 @@ export abstract class AbstractExtHostExtensionService extends Disposable impleme
+ 		@IExtHostTerminalService extHostTerminalService: IExtHostTerminalService,
+ 		@IExtHostLocalizationService extHostLocalizationService: IExtHostLocalizationService,
+ 		@IExtHostManagedSockets private readonly _extHostManagedSockets: IExtHostManagedSockets,
+-		@IExtHostLanguageModels private readonly _extHostLanguageModels: IExtHostLanguageModels,
+ 		@IExtHostExtensionLocks private readonly _extensionLocks: IExtHostExtensionLocks,
+ 	) {
+ 		super();
+@@ -533,7 +531,6 @@ export abstract class AbstractExtHostExtensionService extends Disposable impleme
+ 
+ 	private _loadExtensionContext(extensionDescription: IExtensionDescription, extensionInternalStore: DisposableStore): Promise<vscode.ExtensionContext> {
+ 
+-		const languageModelAccessInformation = this._extHostLanguageModels.createLanguageModelAccessInformation(extensionDescription);
+ 		const globalState = extensionInternalStore.add(new ExtensionGlobalMemento(extensionDescription, this._storage));
+ 		const workspaceState = extensionInternalStore.add(new ExtensionMemento(extensionDescription.identifier.value, false, this._storage));
+ 		const secrets = extensionInternalStore.add(new ExtensionSecrets(extensionDescription, this._secretState));
+@@ -563,7 +560,6 @@ export abstract class AbstractExtHostExtensionService extends Disposable impleme
+ 				workspaceState,
+ 				secrets,
+ 				subscriptions: [],
+-				get languageModelAccessInformation() { return languageModelAccessInformation; },
+ 				get extensionUri() { return extensionDescription.extensionLocation; },
+ 				get extensionPath() { return extensionDescription.extensionLocation.fsPath; },
+ 				asAbsolutePath(relativePath: string) { return path.join(extensionDescription.extensionLocation.fsPath, relativePath); },
+--- a/src/vs/workbench/api/common/extHostLanguageFeatures.ts
++++ b/src/vs/workbench/api/common/extHostLanguageFeatures.ts
+@@ -37,7 +37,6 @@ import { ExtHostTelemetry, IExtHostTelemetry } from './extHostTelemetry.js';
+ import * as typeConvert from './extHostTypeConverters.js';
+ import { CodeAction, CodeActionKind, CompletionList, DataTransfer, Disposable, DocumentDropOrPasteEditKind, DocumentSymbol, InlineCompletionsDisposeReasonKind, InlineCompletionTriggerKind, InternalDataTransferItem, Location, NewSymbolNameTriggerKind, Range, SemanticTokens, SemanticTokensEdit, SemanticTokensEdits, SnippetString, SymbolInformation, SyntaxTokenType } from './extHostTypes.js';
+ import { Emitter } from '../../../base/common/event.js';
+-import { IInlineCompletionsUnificationState } from '../../services/inlineCompletions/common/inlineCompletionsUnification.js';
+ 
+ // --- adapter
+ 
+@@ -583,7 +582,6 @@ class CodeActionAdapter {
+ 					edit: toConvert.edit && typeConvert.WorkspaceEdit.from(toConvert.edit, undefined),
+ 					kind: toConvert.kind && toConvert.kind.value,
+ 					isPreferred: toConvert.isPreferred,
+-					isAI: isProposedApiEnabled(this._extension, 'codeActionAI') ? toConvert.isAI : false,
+ 					ranges: isProposedApiEnabled(this._extension, 'codeActionRanges') ? coalesce(range.map(typeConvert.Range.from)) : undefined,
+ 					disabled: toConvert.disabled?.reason
+ 				});
+@@ -2212,14 +2210,6 @@ export class ExtHostLanguageFeatures extends CoreDisposable implements extHostPr
+ 	private readonly _proxy: extHostProtocol.MainThreadLanguageFeaturesShape;
+ 	private readonly _adapter = new Map<number, AdapterData>();
+ 
+-	private _inlineCompletionsUnificationState: vscode.InlineCompletionsUnificationState;
+-	public get inlineCompletionsUnificationState(): vscode.InlineCompletionsUnificationState {
+-		return this._inlineCompletionsUnificationState;
+-	}
+-
+-	private readonly _onDidChangeInlineCompletionsUnificationState = this._register(new Emitter<void>());
+-	readonly onDidChangeInlineCompletionsUnificationState = this._onDidChangeInlineCompletionsUnificationState.event;
+-
+ 	constructor(
+ 		mainContext: extHostProtocol.IMainContext,
+ 		private readonly _uriTransformer: IURITransformer,
+@@ -2232,12 +2222,6 @@ export class ExtHostLanguageFeatures extends CoreDisposable implements extHostPr
+ 	) {
+ 		super();
+ 		this._proxy = mainContext.getProxy(extHostProtocol.MainContext.MainThreadLanguageFeatures);
+-		this._inlineCompletionsUnificationState = {
+-			codeUnification: false,
+-			modelUnification: false,
+-			extensionUnification: false,
+-			expAssignments: []
+-		};
+ 	}
+ 
+ 	private _transformDocumentSelector(selector: vscode.DocumentSelector, extension: IExtensionDescription): Array<extHostProtocol.IDocumentFilterDto> {
+@@ -2775,11 +2759,6 @@ export class ExtHostLanguageFeatures extends CoreDisposable implements extHostPr
+ 		this._withAdapter(handle, InlineCompletionAdapter, async adapter => { adapter.disposeCompletions(pid, reason); }, undefined, undefined);
+ 	}
+ 
+-	$acceptInlineCompletionsUnificationState(state: IInlineCompletionsUnificationState): void {
+-		this._inlineCompletionsUnificationState = state;
+-		this._onDidChangeInlineCompletionsUnificationState.fire();
+-	}
+-
+ 	$handleInlineCompletionSetCurrentModelId(handle: number, modelId: string): void {
+ 		this._withAdapter(handle, InlineCompletionAdapter, async adapter => {
+ 			adapter.setCurrentModelId(modelId);
+--- a/src/vs/workbench/api/common/extHostSearch.ts
++++ b/src/vs/workbench/api/common/extHostSearch.ts
+@@ -22,7 +22,6 @@ export interface IExtHostSearch extends ExtHostSearchShape {
+ 	registerTextSearchProviderOld(scheme: string, provider: vscode.TextSearchProvider): IDisposable;
+ 	registerFileSearchProviderOld(scheme: string, provider: vscode.FileSearchProvider): IDisposable;
+ 	registerTextSearchProvider(scheme: string, provider: vscode.TextSearchProvider2): IDisposable;
+-	registerAITextSearchProvider(scheme: string, provider: vscode.AITextSearchProvider): IDisposable;
+ 	registerFileSearchProvider(scheme: string, provider: vscode.FileSearchProvider2): IDisposable;
+ 	doInternalFileSearchWithCustomCallback(query: IFileQuery, token: CancellationToken, handleFileMatch: (data: URI[]) => void): Promise<ISearchCompleteStats>;
+ }
+@@ -37,9 +36,6 @@ export class ExtHostSearch implements IExtHostSearch {
+ 	private readonly _textSearchProvider: Map<number, vscode.TextSearchProvider2>;
+ 	private readonly _textSearchUsedSchemes: Set<string>;
+ 
+-	private readonly _aiTextSearchProvider: Map<number, vscode.AITextSearchProvider>;
+-	private readonly _aiTextSearchUsedSchemes: Set<string>;
+-
+ 	private readonly _fileSearchProvider: Map<number, vscode.FileSearchProvider2>;
+ 	private readonly _fileSearchUsedSchemes: Set<string>;
+ 
+@@ -54,8 +50,6 @@ export class ExtHostSearch implements IExtHostSearch {
+ 		this._handlePool = 0;
+ 		this._textSearchProvider = new Map<number, vscode.TextSearchProvider2>();
+ 		this._textSearchUsedSchemes = new Set<string>();
+-		this._aiTextSearchProvider = new Map<number, vscode.AITextSearchProvider>();
+-		this._aiTextSearchUsedSchemes = new Set<string>();
+ 		this._fileSearchProvider = new Map<number, vscode.FileSearchProvider2>();
+ 		this._fileSearchUsedSchemes = new Set<string>();
+ 		this._fileSearchManager = new FileSearchManager();
+@@ -97,22 +91,6 @@ export class ExtHostSearch implements IExtHostSearch {
+ 		});
+ 	}
+ 
+-	registerAITextSearchProvider(scheme: string, provider: vscode.AITextSearchProvider): IDisposable {
+-		if (this._aiTextSearchUsedSchemes.has(scheme)) {
+-			throw new Error(`an AI text search provider for the scheme '${scheme}'is already registered`);
+-		}
+-
+-		this._aiTextSearchUsedSchemes.add(scheme);
+-		const handle = this._handlePool++;
+-		this._aiTextSearchProvider.set(handle, provider);
+-		this._proxy.$registerAITextSearchProvider(handle, this._transformScheme(scheme));
+-		return toDisposable(() => {
+-			this._aiTextSearchUsedSchemes.delete(scheme);
+-			this._aiTextSearchProvider.delete(handle);
+-			this._proxy.$unregisterProvider(handle);
+-		});
+-	}
+-
+ 	registerFileSearchProviderOld(scheme: string, provider: vscode.FileSearchProvider): IDisposable {
+ 		if (this._fileSearchUsedSchemes.has(scheme)) {
+ 			throw new Error(`a file search provider for the scheme '${scheme}' is already registered`);
+@@ -178,29 +156,8 @@ export class ExtHostSearch implements IExtHostSearch {
+ 		return engine.search(progress => this._proxy.$handleTextMatch(handle, session, progress), token);
+ 	}
+ 
+-	$provideAITextSearchResults(handle: number, session: number, rawQuery: IRawAITextQuery, token: vscode.CancellationToken): Promise<ISearchCompleteStats> {
+-		const provider = this._aiTextSearchProvider.get(handle);
+-		if (!provider || !provider.provideAITextSearchResults) {
+-			throw new Error(`Unknown AI Text Search Provider ${handle}`);
+-		}
+-
+-		const query = reviveQuery(rawQuery);
+-		const engine = this.createAITextSearchManager(query, provider);
+-		return engine.search(progress => this._proxy.$handleTextMatch(handle, session, progress), token, result => this._proxy.$handleKeywordResult(handle, session, result));
+-	}
+-
+ 	$enableExtensionHostSearch(): void { }
+ 
+-	async $getAIName(handle: number): Promise<string | undefined> {
+-		const provider = this._aiTextSearchProvider.get(handle);
+-		if (!provider || !provider.provideAITextSearchResults) {
+-			return undefined;
+-		}
+-
+-		// if the provider is defined, but has no name, use default name
+-		return provider.name ?? 'AI';
+-	}
+-
+ 	protected createTextSearchManager(query: ITextQuery, provider: vscode.TextSearchProvider2): TextSearchManager {
+ 		return new TextSearchManager({ query, provider }, {
+ 			readdir: resource => Promise.resolve([]),
+@@ -208,12 +165,6 @@ export class ExtHostSearch implements IExtHostSearch {
+ 		}, 'textSearchProvider');
+ 	}
+ 
+-	protected createAITextSearchManager(query: IAITextQuery, provider: vscode.AITextSearchProvider): TextSearchManager {
+-		return new TextSearchManager({ query, provider }, {
+-			readdir: resource => Promise.resolve([]),
+-			toCanonicalName: encoding => encoding
+-		}, 'aiTextSearchProvider');
+-	}
+ }
+ 
+ export function reviveQuery<U extends IRawQuery>(rawQuery: U): U extends IRawTextQuery ? ITextQuery : U extends IRawAITextQuery ? IAITextQuery : IFileQuery {
+--- a/src/vs/workbench/api/common/extHostTypeConverters.ts
++++ b/src/vs/workbench/api/common/extHostTypeConverters.ts
+@@ -42,21 +42,7 @@ import { ProgressLocation as MainProgressLocation } from '../../../platform/prog
+ import { WorkbenchMode as InternalWorkbenchMode } from '../../../platform/workspace/common/workspace.js';
+ import { DEFAULT_EDITOR_ASSOCIATION, SaveReason } from '../../common/editor.js';
+ import { IViewBadge } from '../../common/views.js';
+-import { IChatAgentRequest, IChatAgentResult } from '../../contrib/chat/common/participants/chatAgents.js';
+-import { IChatRequestModeInstructions } from '../../contrib/chat/common/model/chatModel.js';
+-import { IChatAgentMarkdownContentWithVulnerability, IChatAutoModeResolutionPart, IChatCodeCitation, IChatCommandButton, IChatConfirmation, IChatContentInlineReference, IChatContentReference, IChatExtensionsContent, IChatExternalToolInvocationUpdate, IChatFollowup, IChatHookPart, IChatMarkdownContent, IChatMoveMessage, IChatMultiDiffDataSerialized, IChatProgressMessage, IChatPullRequestContent, IChatQuestionCarousel, IChatResponseCodeblockUriPart, IChatTaskDto, IChatTaskResult, IChatTerminalToolInvocationData, IChatTextEdit, IChatThinkingPart, IChatToolInvocationSerialized, IChatTreeData, IChatUserActionEvent, IChatVoiceProgressPart, IChatWarningMessage, IChatInfoMessage, IChatWorkspaceEdit } from '../../contrib/chat/common/chatService/chatService.js';
+-import { LocalChatSessionUri } from '../../contrib/chat/common/model/chatUri.js';
+-import { ChatRequestToolReferenceEntry, IChatRequestVariableEntry, isElementVariableEntry, isImageVariableEntry, isPromptFileVariableEntry, isPromptTextVariableEntry } from '../../contrib/chat/common/attachments/chatVariableEntries.js';
+-import { coerceImageBuffer } from '../../contrib/chat/common/chatImageExtraction.js';
+-import { ChatSessionStatus, IChatSessionItem } from '../../contrib/chat/common/chatSessionsService.js';
+-import { ChatAgentLocation } from '../../contrib/chat/common/constants.js';
+-import { ChatRequestHooks, resolveEffectiveCommand } from '../../contrib/chat/common/promptSyntax/hookSchema.js';
+-import { type IParsedHookCommand } from '../../../platform/agentPlugins/common/pluginParsers.js';
+-import { IToolInvocationContext, IToolResult, IToolResultInputOutputDetails, IToolResultOutputDetails, ToolDataSource, ToolInvocationPresentation } from '../../contrib/chat/common/tools/languageModelToolsService.js';
+-import * as chatProvider from '../../contrib/chat/common/languageModels.js';
+-import { IChatMessageDataPart, IChatResponseDataPart, IChatResponsePromptTsxPart, IChatResponseTextPart } from '../../contrib/chat/common/languageModels.js';
+ import { DebugTreeItemCollapsibleState, IDebugVisualizationTreeItem } from '../../contrib/debug/common/debug.js';
+-import { McpServerDefinition as McpServerDefinitionType, McpServerLaunch, McpServerTransportType } from '../../contrib/mcp/common/mcpTypes.js';
+ import * as notebooks from '../../contrib/notebook/common/notebookCommon.js';
+ import { CellEditType } from '../../contrib/notebook/common/notebookCommon.js';
+ import { ICellRange } from '../../contrib/notebook/common/notebookRange.js';
+@@ -64,7 +50,6 @@ import { InputValidationType } from '../../contrib/scm/common/scm.js';
+ import * as search from '../../contrib/search/common/search.js';
+ import { TestId } from '../../contrib/testing/common/testId.js';
+ import { CoverageDetails, DetailType, ICoverageCount, IFileCoverage, ISerializedTestResults, ITestErrorMessage, ITestItem, ITestRunProfileReference, ITestTag, TestMessageType, TestResultItem, TestRunProfileBitset, denamespaceTestTag, namespaceTestTag } from '../../contrib/testing/common/testTypes.js';
+-import { AiSettingsSearchResult, AiSettingsSearchResultKind } from '../../services/aiSettingsSearch/common/aiSettingsSearch.js';
+ import { EditorGroupColumn } from '../../services/editor/common/editorGroupColumn.js';
+ import { ACTIVE_GROUP, SIDE_GROUP } from '../../services/editor/common/editorService.js';
+ import { checkProposedApiEnabled, isProposedApiEnabled } from '../../services/extensions/common/extensions.js';
+@@ -73,7 +58,6 @@ import * as extHostProtocol from './extHost.protocol.js';
+ import { CommandsConverter } from './extHostCommands.js';
+ import { getPrivateApiFor } from './extHostTestingPrivateApi.js';
+ import * as types from './extHostTypes.js';
+-import { LanguageModelDataPart, LanguageModelPromptTsxPart, LanguageModelTextPart } from './extHostTypes.js';
+ 
+ export namespace Command {
+ 
+@@ -218,20 +202,6 @@ export namespace DocumentSelector {
+ 	}
+ }
+ 
+-export namespace TabSelector {
+-
+-	function isViewTypeSelector(value: vscode.TabSelector): value is { viewType: string } {
+-		return (value as { viewType?: string }).viewType !== undefined;
+-	}
+-
+-	export function from(value: vscode.TabSelector, uriTransformer?: IURITransformer, extension?: IExtensionDescription): extHostProtocol.ITabSelectorDto {
+-		if (isViewTypeSelector(value)) {
+-			return { viewType: value.viewType };
+-		}
+-		return { uri: DocumentSelector.from(value.uri, uriTransformer, extension) };
+-	}
+-}
+-
+ export namespace DiagnosticTag {
+ 	export function from(value: vscode.DiagnosticTag): MarkerTag | undefined {
+ 		switch (value) {
+@@ -2415,979 +2385,6 @@ export namespace DataTransfer {
+ 	}
+ }
+ 
+-export namespace ChatFollowup {
+-	export function from(followup: vscode.ChatFollowup, request: IChatAgentRequest | undefined): IChatFollowup {
+-		return {
+-			kind: 'reply',
+-			agentId: followup.participant ?? request?.agentId ?? '',
+-			subCommand: followup.command ?? request?.command,
+-			message: followup.prompt,
+-			title: followup.label
+-		};
+-	}
+-
+-	export function to(followup: IChatFollowup): vscode.ChatFollowup {
+-		return {
+-			prompt: followup.message,
+-			label: followup.title,
+-			participant: followup.agentId,
+-			command: followup.subCommand,
+-		};
+-	}
+-}
+-
+-export namespace LanguageModelChatMessageRole {
+-	export function to(role: chatProvider.ChatMessageRole): vscode.LanguageModelChatMessageRole {
+-		switch (role) {
+-			case chatProvider.ChatMessageRole.System: return types.LanguageModelChatMessageRole.System;
+-			case chatProvider.ChatMessageRole.User: return types.LanguageModelChatMessageRole.User;
+-			case chatProvider.ChatMessageRole.Assistant: return types.LanguageModelChatMessageRole.Assistant;
+-		}
+-	}
+-
+-	export function from(role: vscode.LanguageModelChatMessageRole): chatProvider.ChatMessageRole {
+-		switch (role) {
+-			case types.LanguageModelChatMessageRole.System: return chatProvider.ChatMessageRole.System;
+-			case types.LanguageModelChatMessageRole.User: return chatProvider.ChatMessageRole.User;
+-			case types.LanguageModelChatMessageRole.Assistant: return chatProvider.ChatMessageRole.Assistant;
+-		}
+-		return chatProvider.ChatMessageRole.User;
+-	}
+-}
+-
+-export namespace LanguageModelChatMessage {
+-
+-	export function to(message: chatProvider.IChatMessage): vscode.LanguageModelChatMessage {
+-		const content = message.content.map(c => {
+-			if (c.type === 'text') {
+-				return new LanguageModelTextPart(c.value, c.audience);
+-			} else if (c.type === 'tool_result') {
+-				const content: (LanguageModelTextPart | LanguageModelPromptTsxPart | LanguageModelDataPart)[] = coalesce(c.value.map(part => {
+-					if (part.type === 'text') {
+-						return new types.LanguageModelTextPart(part.value, part.audience);
+-					} else if (part.type === 'data') {
+-						return new types.LanguageModelDataPart(part.data.buffer, part.mimeType);
+-					} else if (part.type === 'prompt_tsx') {
+-						return new types.LanguageModelPromptTsxPart(part.value);
+-					} else {
+-						return undefined; // Strip unknown parts
+-					}
+-				}));
+-				return new types.LanguageModelToolResultPart(c.toolCallId, content, c.isError);
+-			} else if (c.type === 'image_url') {
+-				return new types.LanguageModelDataPart(c.value.data.buffer, c.value.mimeType);
+-			} else if (c.type === 'data') {
+-				return new types.LanguageModelDataPart(c.data.buffer, c.mimeType);
+-			} else if (c.type === 'tool_use') {
+-				return new types.LanguageModelToolCallPart(c.toolCallId, c.name, c.parameters);
+-			}
+-
+-			return undefined;
+-		}).filter(c => c !== undefined);
+-
+-		const role = LanguageModelChatMessageRole.to(message.role);
+-		const result = new types.LanguageModelChatMessage(role, content, message.name);
+-		return result;
+-	}
+-
+-	export function from(message: vscode.LanguageModelChatMessage): chatProvider.IChatMessage {
+-
+-		const role = LanguageModelChatMessageRole.from(message.role);
+-		const name = message.name;
+-
+-		let messageContent = message.content;
+-		if (typeof messageContent === 'string') {
+-			messageContent = [new types.LanguageModelTextPart(messageContent)];
+-		}
+-
+-		const content = messageContent.map((c): chatProvider.IChatMessagePart => {
+-			if (c instanceof types.LanguageModelToolResultPart) {
+-				return {
+-					type: 'tool_result',
+-					toolCallId: c.callId,
+-					value: coalesce(c.content.map(part => {
+-						if (part instanceof types.LanguageModelTextPart) {
+-							return {
+-								type: 'text',
+-								value: part.value,
+-								audience: part.audience,
+-							} satisfies IChatResponseTextPart;
+-						} else if (part instanceof types.LanguageModelPromptTsxPart) {
+-							return {
+-								type: 'prompt_tsx',
+-								value: part.value,
+-							} satisfies IChatResponsePromptTsxPart;
+-						} else if (part instanceof types.LanguageModelDataPart) {
+-							return {
+-								type: 'data',
+-								mimeType: part.mimeType,
+-								data: VSBuffer.wrap(part.data),
+-								audience: part.audience
+-							} satisfies IChatResponseDataPart;
+-						} else {
+-							// Strip unknown parts
+-							return undefined;
+-						}
+-					})),
+-					isError: c.isError
+-				};
+-			} else if (c instanceof types.LanguageModelDataPart) {
+-				if (isImageDataPart(c)) {
+-					const value: chatProvider.IChatImageURLPart = {
+-						mimeType: c.mimeType as chatProvider.ChatImageMimeType,
+-						data: VSBuffer.wrap(c.data),
+-					};
+-
+-					return {
+-						type: 'image_url',
+-						value: value
+-					};
+-				} else {
+-					return {
+-						type: 'data',
+-						mimeType: c.mimeType,
+-						data: VSBuffer.wrap(c.data),
+-						audience: c.audience
+-					} satisfies IChatMessageDataPart;
+-				}
+-			} else if (c instanceof types.LanguageModelToolCallPart) {
+-				return {
+-					type: 'tool_use',
+-					toolCallId: c.callId,
+-					name: c.name,
+-					parameters: c.input
+-				};
+-			} else if (c instanceof types.LanguageModelTextPart) {
+-				return {
+-					type: 'text',
+-					value: c.value
+-				};
+-			} else {
+-				if (typeof c !== 'string') {
+-					throw new Error('Unexpected chat message content type');
+-				}
+-
+-				return {
+-					type: 'text',
+-					value: c
+-				};
+-			}
+-		});
+-
+-		return {
+-			role,
+-			name,
+-			content
+-		};
+-	}
+-}
+-
+-export namespace LanguageModelChatMessage2 {
+-
+-	export function to(message: chatProvider.IChatMessage): vscode.LanguageModelChatMessage2 {
+-		const content = message.content.map(c => {
+-			if (c.type === 'text') {
+-				return new LanguageModelTextPart(c.value, c.audience);
+-			} else if (c.type === 'tool_result') {
+-				const content: (LanguageModelTextPart | LanguageModelPromptTsxPart | LanguageModelDataPart)[] = c.value.map(part => {
+-					if (part.type === 'text') {
+-						return new types.LanguageModelTextPart(part.value, part.audience);
+-					} else if (part.type === 'data') {
+-						return new types.LanguageModelDataPart(part.data.buffer, part.mimeType);
+-					} else {
+-						return new types.LanguageModelPromptTsxPart(part.value);
+-					}
+-				});
+-				return new types.LanguageModelToolResultPart(c.toolCallId, content, c.isError);
+-			} else if (c.type === 'image_url') {
+-				return new types.LanguageModelDataPart(c.value.data.buffer, c.value.mimeType);
+-			} else if (c.type === 'data') {
+-				return new types.LanguageModelDataPart(c.data.buffer, c.mimeType);
+-			} else if (c.type === 'thinking') {
+-				return new types.LanguageModelThinkingPart(c.value, c.id, c.metadata);
+-			} else {
+-				return new types.LanguageModelToolCallPart(c.toolCallId, c.name, c.parameters);
+-			}
+-		});
+-		const role = LanguageModelChatMessageRole.to(message.role);
+-		const result = new types.LanguageModelChatMessage2(role, content, message.name);
+-		return result;
+-	}
+-
+-	export function from(message: vscode.LanguageModelChatMessage2): chatProvider.IChatMessage {
+-
+-		const role = LanguageModelChatMessageRole.from(message.role);
+-		const name = message.name;
+-
+-		let messageContent = message.content;
+-		if (typeof messageContent === 'string') {
+-			messageContent = [new types.LanguageModelTextPart(messageContent)];
+-		}
+-
+-		const content = messageContent.map((c): chatProvider.IChatMessagePart => {
+-			if (c instanceof types.LanguageModelToolResultPart) {
+-				return {
+-					type: 'tool_result',
+-					toolCallId: c.callId,
+-					value: coalesce(c.content.map(part => {
+-						if (part instanceof types.LanguageModelTextPart) {
+-							return {
+-								type: 'text',
+-								value: part.value,
+-								audience: part.audience,
+-							} satisfies IChatResponseTextPart;
+-						} else if (part instanceof types.LanguageModelPromptTsxPart) {
+-							return {
+-								type: 'prompt_tsx',
+-								value: part.value,
+-							} satisfies IChatResponsePromptTsxPart;
+-						} else if (part instanceof types.LanguageModelDataPart) {
+-							return {
+-								type: 'data',
+-								mimeType: part.mimeType,
+-								data: VSBuffer.wrap(part.data),
+-								audience: part.audience
+-							} satisfies IChatResponseDataPart;
+-						} else {
+-							// Strip unknown parts
+-							return undefined;
+-						}
+-					})),
+-					isError: c.isError
+-				};
+-			} else if (c instanceof types.LanguageModelDataPart) {
+-				if (isImageDataPart(c)) {
+-					const value: chatProvider.IChatImageURLPart = {
+-						mimeType: c.mimeType as chatProvider.ChatImageMimeType,
+-						data: VSBuffer.wrap(c.data),
+-					};
+-
+-					return {
+-						type: 'image_url',
+-						value: value
+-					};
+-				} else {
+-					return {
+-						type: 'data',
+-						mimeType: c.mimeType,
+-						data: VSBuffer.wrap(c.data),
+-						audience: c.audience
+-					} satisfies IChatMessageDataPart;
+-				}
+-			} else if (c instanceof types.LanguageModelToolCallPart) {
+-				return {
+-					type: 'tool_use',
+-					toolCallId: c.callId,
+-					name: c.name,
+-					parameters: c.input
+-				};
+-			} else if (c instanceof types.LanguageModelTextPart) {
+-				return {
+-					type: 'text',
+-					value: c.value
+-				};
+-			} else if (c instanceof types.LanguageModelThinkingPart) {
+-				return {
+-					type: 'thinking',
+-					value: c.value,
+-					id: c.id,
+-					metadata: c.metadata
+-				};
+-
+-			} else {
+-				if (typeof c !== 'string') {
+-					throw new Error('Unexpected chat message content type llm 2');
+-				}
+-
+-				return {
+-					type: 'text',
+-					value: c
+-				};
+-			}
+-		});
+-
+-		return {
+-			role,
+-			name,
+-			content
+-		};
+-	}
+-}
+-
+-function isImageDataPart(part: types.LanguageModelDataPart): boolean {
+-	const mime = typeof part.mimeType === 'string' ? part.mimeType.toLowerCase() : '';
+-	switch (mime) {
+-		case 'image/png':
+-		case 'image/jpeg':
+-		case 'image/jpg':
+-		case 'image/gif':
+-		case 'image/webp':
+-		case 'image/bmp':
+-			return true;
+-		default:
+-			return false;
+-	}
+-}
+-
+-export namespace ChatResponseMarkdownPart {
+-	export function from(part: vscode.ChatResponseMarkdownPart): Dto<IChatMarkdownContent> {
+-		return {
+-			kind: 'markdownContent',
+-			content: MarkdownString.from(part.value)
+-		};
+-	}
+-	export function to(part: Dto<IChatMarkdownContent>): vscode.ChatResponseMarkdownPart {
+-		return new types.ChatResponseMarkdownPart(MarkdownString.to(part.content));
+-	}
+-}
+-
+-export namespace ChatResponseCodeblockUriPart {
+-	export function from(part: vscode.ChatResponseCodeblockUriPart): Dto<IChatResponseCodeblockUriPart> {
+-		return {
+-			kind: 'codeblockUri',
+-			uri: part.value,
+-			isEdit: part.isEdit,
+-			undoStopId: part.undoStopId
+-		};
+-	}
+-	export function to(part: Dto<IChatResponseCodeblockUriPart>): vscode.ChatResponseCodeblockUriPart {
+-		return new types.ChatResponseCodeblockUriPart(URI.revive(part.uri), part.isEdit, part.undoStopId);
+-	}
+-}
+-
+-export namespace ChatResponseMarkdownWithVulnerabilitiesPart {
+-	export function from(part: vscode.ChatResponseMarkdownWithVulnerabilitiesPart): Dto<IChatAgentMarkdownContentWithVulnerability> {
+-		return {
+-			kind: 'markdownVuln',
+-			content: MarkdownString.from(part.value),
+-			vulnerabilities: part.vulnerabilities,
+-		};
+-	}
+-	export function to(part: Dto<IChatAgentMarkdownContentWithVulnerability>): vscode.ChatResponseMarkdownWithVulnerabilitiesPart {
+-		return new types.ChatResponseMarkdownWithVulnerabilitiesPart(MarkdownString.to(part.content), part.vulnerabilities);
+-	}
+-}
+-
+-export namespace ChatResponseConfirmationPart {
+-	export function from(part: vscode.ChatResponseConfirmationPart): Dto<IChatConfirmation> {
+-		return {
+-			kind: 'confirmation',
+-			title: part.title,
+-			message: MarkdownString.from(part.message),
+-			data: part.data,
+-			buttons: part.buttons
+-		};
+-	}
+-}
+-
+-export namespace ChatResponseQuestionCarouselPart {
+-	function questionTypeToString(type: vscode.ChatQuestionType): 'text' | 'singleSelect' | 'multiSelect' {
+-		switch (type) {
+-			case types.ChatQuestionType.Text: return 'text';
+-			case types.ChatQuestionType.SingleSelect: return 'singleSelect';
+-			case types.ChatQuestionType.MultiSelect: return 'multiSelect';
+-			default: return 'text';
+-		}
+-	}
+-
+-	function stringToQuestionType(type: 'text' | 'singleSelect' | 'multiSelect'): vscode.ChatQuestionType {
+-		switch (type) {
+-			case 'text': return types.ChatQuestionType.Text;
+-			case 'singleSelect': return types.ChatQuestionType.SingleSelect;
+-			case 'multiSelect': return types.ChatQuestionType.MultiSelect;
+-			default: return types.ChatQuestionType.Text;
+-		}
+-	}
+-
+-	export function from(part: vscode.ChatResponseQuestionCarouselPart): Dto<IChatQuestionCarousel> {
+-		return {
+-			kind: 'questionCarousel',
+-			questions: part.questions.map(q => ({
+-				id: q.id,
+-				type: questionTypeToString(q.type),
+-				title: q.title,
+-				message: q.message ? MarkdownString.from(q.message) : undefined,
+-				options: q.options?.map(opt => ({ id: opt.id, label: opt.label, value: String(opt.value) })),
+-				defaultValue: q.defaultValue,
+-				allowFreeformInput: q.allowFreeformInput
+-			})),
+-			allowSkip: part.allowSkip
+-		};
+-	}
+-
+-	export function to(part: Dto<IChatQuestionCarousel>): vscode.ChatResponseQuestionCarouselPart {
+-		const questions = part.questions.map(q => new types.ChatQuestion(
+-			q.id,
+-			stringToQuestionType(q.type),
+-			q.title,
+-			{
+-				message: q.message ? (typeof q.message === 'string' ? new types.MarkdownString(q.message) : MarkdownString.to(q.message)) : undefined,
+-				options: q.options?.map(opt => ({
+-					id: opt.id,
+-					label: opt.label,
+-					value: opt.value
+-				})),
+-				defaultValue: q.defaultValue,
+-				allowFreeformInput: q.allowFreeformInput
+-			}
+-		));
+-		return new types.ChatResponseQuestionCarouselPart(questions, part.allowSkip);
+-	}
+-}
+-
+-export namespace ChatResponseFilesPart {
+-	export function from(part: vscode.ChatResponseFileTreePart): IChatTreeData {
+-		const { value, baseUri } = part;
+-		function convert(items: vscode.ChatResponseFileTree[], baseUri: URI): extHostProtocol.IChatResponseProgressFileTreeData[] {
+-			return items.map(item => {
+-				const myUri = URI.joinPath(baseUri, item.name);
+-				return {
+-					label: item.name,
+-					uri: myUri,
+-					children: item.children && convert(item.children, myUri)
+-				};
+-			});
+-		}
+-		return {
+-			kind: 'treeData',
+-			treeData: {
+-				label: basename(baseUri),
+-				uri: baseUri,
+-				children: convert(value, baseUri)
+-			}
+-		};
+-	}
+-	export function to(part: Dto<IChatTreeData>): vscode.ChatResponseFileTreePart {
+-		const treeData = revive<extHostProtocol.IChatResponseProgressFileTreeData>(part.treeData);
+-		function convert(items: extHostProtocol.IChatResponseProgressFileTreeData[]): vscode.ChatResponseFileTree[] {
+-			return items.map(item => {
+-				return {
+-					name: item.label,
+-					children: item.children && convert(item.children)
+-				};
+-			});
+-		}
+-
+-		const baseUri = treeData.uri;
+-		const items = treeData.children ? convert(treeData.children) : [];
+-		return new types.ChatResponseFileTreePart(items, baseUri);
+-	}
+-}
+-
+-export namespace ChatResponseMultiDiffPart {
+-	export function from(part: vscode.ChatResponseMultiDiffPart): IChatMultiDiffDataSerialized {
+-		return {
+-			kind: 'multiDiffData',
+-			multiDiffData: {
+-				title: part.title,
+-				resources: part.value.map(entry => ({
+-					originalUri: entry.originalUri,
+-					modifiedUri: entry.modifiedUri,
+-					goToFileUri: entry.goToFileUri,
+-					added: entry.added,
+-					removed: entry.removed,
+-				}))
+-			},
+-			readOnly: part.readOnly
+-		};
+-	}
+-	export function to(part: IChatMultiDiffDataSerialized): vscode.ChatResponseMultiDiffPart {
+-		const resources = part.multiDiffData.resources.map(resource => ({
+-			originalUri: resource.originalUri ? URI.revive(resource.originalUri) : undefined,
+-			modifiedUri: resource.modifiedUri ? URI.revive(resource.modifiedUri) : undefined,
+-			goToFileUri: resource.goToFileUri ? URI.revive(resource.goToFileUri) : undefined,
+-			added: resource.added,
+-			removed: resource.removed,
+-		}));
+-		return new types.ChatResponseMultiDiffPart(resources, part.multiDiffData.title, part.readOnly);
+-	}
+-}
+-
+-export namespace ChatResponseAnchorPart {
+-	export function from(part: vscode.ChatResponseAnchorPart): Dto<IChatContentInlineReference> {
+-		// Work around type-narrowing confusion between vscode.Uri and URI
+-		const isUri = (thing: unknown): thing is vscode.Uri => URI.isUri(thing);
+-		const isSymbolInformation = (thing: object): thing is vscode.SymbolInformation => 'name' in thing;
+-
+-		return {
+-			kind: 'inlineReference',
+-			name: part.title,
+-			inlineReference: isUri(part.value)
+-				? part.value
+-				: isSymbolInformation(part.value)
+-					? WorkspaceSymbol.from(part.value)
+-					: Location.from(part.value)
+-		};
+-	}
+-
+-	export function to(part: Dto<IChatContentInlineReference>): vscode.ChatResponseAnchorPart {
+-		const value = revive<IChatContentInlineReference>(part);
+-		return new types.ChatResponseAnchorPart(
+-			URI.isUri(value.inlineReference)
+-				? value.inlineReference
+-				: 'location' in value.inlineReference
+-					? WorkspaceSymbol.to(value.inlineReference) as vscode.SymbolInformation
+-					: Location.to(value.inlineReference),
+-			part.name
+-		);
+-	}
+-}
+-
+-export namespace ChatResponseProgressPart {
+-	export function from(part: vscode.ChatResponseProgressPart): Dto<IChatProgressMessage> {
+-		return {
+-			kind: 'progressMessage',
+-			content: MarkdownString.from(part.value)
+-		};
+-	}
+-	export function to(part: Dto<IChatProgressMessage>): vscode.ChatResponseProgressPart {
+-		return new types.ChatResponseProgressPart(part.content.value);
+-	}
+-}
+-
+-export namespace ChatResponseThinkingProgressPart {
+-	export function from(part: vscode.ChatResponseThinkingProgressPart): Dto<IChatThinkingPart> {
+-		return {
+-			kind: 'thinking',
+-			value: part.value,
+-			id: part.id,
+-			metadata: part.metadata
+-		};
+-	}
+-	export function to(part: Dto<IChatThinkingPart>): vscode.ChatResponseThinkingProgressPart {
+-		return new types.ChatResponseThinkingProgressPart(part.value ?? '', part.id, part.metadata);
+-	}
+-}
+-
+-export namespace ChatResponseHookPart {
+-	export function from(part: vscode.ChatResponseHookPart): Dto<IChatHookPart> {
+-		return {
+-			kind: 'hook',
+-			hookType: part.hookType,
+-			stopReason: part.stopReason,
+-			systemMessage: part.systemMessage,
+-			metadata: part.metadata
+-		};
+-	}
+-	export function to(part: Dto<IChatHookPart>): vscode.ChatResponseHookPart {
+-		return new types.ChatResponseHookPart(part.hookType, part.stopReason, part.systemMessage, part.metadata);
+-	}
+-}
+-
+-export namespace ChatResponseVoiceProgressPart {
+-	export function from(part: vscode.ChatResponseVoiceProgressPart): Dto<IChatVoiceProgressPart> {
+-		return {
+-			kind: 'voiceProgress',
+-			id: part.id,
+-			value: part.value,
+-		};
+-	}
+-}
+-
+-export namespace ChatResponseAutoModeResolutionPart {
+-	export function from(part: vscode.ChatResponseAutoModeResolutionPart): Dto<IChatAutoModeResolutionPart> {
+-		return {
+-			kind: 'autoModeResolution',
+-			resolved: part.resolvedModel,
+-		};
+-	}
+-	export function to(part: Dto<IChatAutoModeResolutionPart>): vscode.ChatResponseAutoModeResolutionPart {
+-		return new types.ChatResponseAutoModeResolutionPart(part.resolved);
+-	}
+-}
+-
+-export namespace ChatResponseWarningPart {
+-	export function from(part: vscode.ChatResponseWarningPart): Dto<IChatWarningMessage> {
+-		return {
+-			kind: 'warning',
+-			content: MarkdownString.from(part.value)
+-		};
+-	}
+-	export function to(part: Dto<IChatWarningMessage>): vscode.ChatResponseWarningPart {
+-		return new types.ChatResponseWarningPart(part.content.value);
+-	}
+-}
+-
+-export namespace ChatResponseInfoPart {
+-	export function from(part: vscode.ChatResponseInfoPart): Dto<IChatInfoMessage> {
+-		return {
+-			kind: 'info',
+-			content: MarkdownString.from(part.value)
+-		};
+-	}
+-	export function to(part: Dto<IChatInfoMessage>): vscode.ChatResponseInfoPart {
+-		return new types.ChatResponseInfoPart(part.content.value);
+-	}
+-}
+-
+-export namespace ChatResponseExtensionsPart {
+-	export function from(part: vscode.ChatResponseExtensionsPart): Dto<IChatExtensionsContent> {
+-		return {
+-			kind: 'extensions',
+-			extensions: part.extensions
+-		};
+-	}
+-}
+-
+-export namespace ChatResponsePullRequestPart {
+-	export function from(part: Omit<vscode.ChatResponsePullRequestPart, 'command'> & { command?: vscode.Command }, commandsConverter: CommandsConverter, commandDisposables: DisposableStore): Dto<IChatPullRequestContent> {
+-		// If the command isn't in the converter, then this session may have been restored, and the command args don't exist anymore
+-		let command: extHostProtocol.ICommandDto;
+-		if (!part.command) {
+-			if (!part.uri) {
+-				throw new Error('Pull request part must have a command if URI is provided');
+-			}
+-			command = {
+-				title: 'Open Pull Request',
+-				id: 'vscode.open',
+-				arguments: [part.uri]
+-			};
+-		} else {
+-			command = commandsConverter.toInternal(part.command, commandDisposables);
+-		}
+-		return {
+-			kind: 'pullRequest',
+-			author: part.author,
+-			title: part.title,
+-			description: part.description,
+-			uri: part.uri,
+-			linkTag: part.linkTag,
+-			command
+-		};
+-	}
+-}
+-
+-export namespace ChatResponseMovePart {
+-	export function from(part: vscode.ChatResponseMovePart): Dto<IChatMoveMessage> {
+-		return {
+-			kind: 'move',
+-			uri: part.uri,
+-			range: Range.from(part.range),
+-		};
+-	}
+-	export function to(part: Dto<IChatMoveMessage>): vscode.ChatResponseMovePart {
+-		return new types.ChatResponseMovePart(URI.revive(part.uri), Range.to(part.range));
+-	}
+-}
+-
+-export namespace ChatToolInvocationPart {
+-	export function from(part: vscode.ChatToolInvocationPart): IChatToolInvocationSerialized | IChatExternalToolInvocationUpdate {
+-		// Check if toolSpecificData is ChatMcpToolInvocationData (has input and output)
+-		// If so, convert to resultDetails for rendering via ChatInputOutputMarkdownProgressPart
+-		let resultDetails: IToolResultInputOutputDetails | undefined;
+-		let toolSpecificData: any;
+-
+-		if (part.toolSpecificData && isChatMcpToolInvocationData(part.toolSpecificData)) {
+-			// Convert ChatMcpToolInvocationData to IToolResultInputOutputDetails
+-			resultDetails = convertMcpToResultDetails(part.toolSpecificData, part.isError);
+-			toolSpecificData = undefined; // MCP data goes to resultDetails, not toolSpecificData
+-		} else {
+-			toolSpecificData = part.toolSpecificData ? convertToolSpecificData(part.toolSpecificData) : undefined;
+-		}
+-
+-		const presentation = part.presentation === 'hidden'
+-			? ToolInvocationPresentation.Hidden
+-			: part.presentation === 'hiddenAfterComplete'
+-				? ToolInvocationPresentation.HiddenAfterComplete
+-				: undefined;
+-
+-		// When isComplete is explicitly set (not undefined), use the update DTO to enable
+-		// live tool invocation updates. Extensions can push with isComplete: false to start
+-		// an in-progress invocation, then push again with isComplete: true to complete it.
+-		if (part.enablePartialUpdate) {
+-			return {
+-				kind: 'externalToolInvocationUpdate',
+-				toolCallId: part.toolCallId,
+-				toolName: part.toolName,
+-				isComplete: !!part.isComplete,
+-				invocationMessage: part.invocationMessage ? MarkdownString.from(part.invocationMessage) : undefined,
+-				pastTenseMessage: part.pastTenseMessage ? MarkdownString.from(part.pastTenseMessage) : undefined,
+-				toolSpecificData,
+-				subagentInvocationId: part.subAgentInvocationId,
+-				resultDetails
+-			};
+-		}
+-
+-		// Convert extension API ChatToolInvocationPart to internal serialized format (legacy path)
+-		return {
+-			kind: 'toolInvocationSerialized',
+-			toolCallId: part.toolCallId,
+-			toolId: part.toolName,
+-			invocationMessage: part.invocationMessage ? MarkdownString.from(part.invocationMessage) : part.toolName,
+-			originMessage: part.originMessage ? MarkdownString.from(part.originMessage) : undefined,
+-			pastTenseMessage: part.pastTenseMessage ? MarkdownString.from(part.pastTenseMessage) : undefined,
+-			isConfirmed: part.isConfirmed,
+-			isComplete: true,
+-			source: ToolDataSource.External,
+-			// isError: part.isError ?? false,
+-			toolSpecificData,
+-			resultDetails,
+-			presentation,
+-			subAgentInvocationId: part.subAgentInvocationId
+-		};
+-	}
+-
+-	function isChatMcpToolInvocationData(data: any): data is vscode.ChatMcpToolInvocationData {
+-		return data !== null && typeof data === 'object' &&
+-			'input' in data && typeof data.input === 'string' &&
+-			'output' in data && Array.isArray(data.output);
+-	}
+-
+-	function convertMcpToResultDetails(data: vscode.ChatMcpToolInvocationData, isError?: boolean): IToolResultInputOutputDetails {
+-		return {
+-			input: data.input,
+-			output: data.output.map((o) => {
+-				const isText = o.mimeType.startsWith('text/');
+-				return {
+-					type: 'embed' as const,
+-					mimeType: o.mimeType,
+-					value: isText ? VSBuffer.wrap(o.data).toString() : encodeBase64(VSBuffer.wrap(o.data)),
+-					isText: isText,
+-				};
+-			}),
+-			isError: isError ?? false,
+-		};
+-	}
+-
+-	function convertToolSpecificData(data: any): any {
+-		// Convert extension API terminal tool data to internal format
+-		if ('command' in data && 'language' in data) {
+-			return {
+-				kind: 'terminal',
+-				command: data.command,
+-				language: data.language
+-			};
+-		} else if ('commandLine' in data && 'language' in data) {
+-			const presentationOverrides = data.presentationOverrides && typeof data.presentationOverrides.commandLine === 'string' ? {
+-				commandLine: data.presentationOverrides.commandLine,
+-				language: data.presentationOverrides.language
+-			} : undefined;
+-			const result: IChatTerminalToolInvocationData = {
+-				kind: 'terminal',
+-				presentationOverrides,
+-				commandLine: data.commandLine,
+-				language: data.language,
+-				terminalCommandOutput: typeof data.output?.text === 'string' ? {
+-					text: data.output.text,
+-				} : undefined,
+-				terminalCommandState: data.state ? {
+-					exitCode: data.state.exitCode,
+-					duration: data.state.duration,
+-				} : undefined,
+-			};
+-
+-			return result;
+-		} else if ('todoList' in data && Array.isArray(data.todoList)) {
+-			// Convert extension API todo tool data to internal format
+-			return {
+-				kind: 'todoList',
+-				todoList: data.todoList.map((todo: any) => ({
+-					id: String(todo.id),
+-					title: todo.title,
+-					status: todoStatusEnumToString(todo.status)
+-				}))
+-			};
+-		} else if ('input' in data && 'output' in data && !Array.isArray(data.output)) {
+-			// Convert extension API simple tool invocation data to internal format
+-			return {
+-				kind: 'simpleToolInvocation',
+-				input: typeof data.input === 'string' ? data.input : '',
+-				output: typeof data.output === 'string' ? data.output : ''
+-			};
+-		} else if (data && 'values' in data && Array.isArray(data.values)) {
+-			// Convert extension API resources tool data to internal format
+-			return {
+-				kind: 'resources',
+-				values: data.values.map((v: any) => {
+-					if (v instanceof types.Location) {
+-						return Location.from(v);
+-					} else {
+-						return URI.revive(v);
+-					}
+-				})
+-			};
+-		} else if (data instanceof types.ChatSubagentToolInvocationData) {
+-			// Convert extension API subagent tool data to internal format
+-			return {
+-				kind: 'subagent',
+-				description: data.description,
+-				agentName: data.agentName,
+-				prompt: data.prompt,
+-				result: data.result,
+-				modelName: data.modelName,
+-			};
+-		}
+-		return data;
+-	}
+-
+-	function todoStatusEnumToString(status: types.ChatTodoStatus | string): string {
+-		// Handle enum values
+-		switch (status) {
+-			case types.ChatTodoStatus.NotStarted:
+-				return 'not-started';
+-			case types.ChatTodoStatus.InProgress:
+-				return 'in-progress';
+-			case types.ChatTodoStatus.Completed:
+-				return 'completed';
+-			default:
+-				return 'not-started';
+-		}
+-	}
+-
+-	function todoStatusStringToEnum(status: string): types.ChatTodoStatus {
+-		switch (status) {
+-			case 'not-started':
+-				return types.ChatTodoStatus.NotStarted;
+-			case 'in-progress':
+-				return types.ChatTodoStatus.InProgress;
+-			case 'completed':
+-				return types.ChatTodoStatus.Completed;
+-			default:
+-				return types.ChatTodoStatus.NotStarted;
+-		}
+-	}
+-
+-	export function to(part: any): vscode.ChatToolInvocationPart {
+-		const toolInvocation = new types.ChatToolInvocationPart(
+-			part.toolId || part.toolName,
+-			part.toolCallId,
+-			part.errorMessage
+-		);
+-
+-		if (part.invocationMessage) {
+-			toolInvocation.invocationMessage = part.invocationMessage;
+-		}
+-		if (part.originMessage) {
+-			toolInvocation.originMessage = part.originMessage;
+-		}
+-		if (part.pastTenseMessage) {
+-			toolInvocation.pastTenseMessage = part.pastTenseMessage;
+-		}
+-		if (part.isConfirmed !== undefined) {
+-			toolInvocation.isConfirmed = part.isConfirmed;
+-		}
+-		if (part.isComplete !== undefined) {
+-			toolInvocation.isComplete = part.isComplete;
+-		}
+-		if (part.toolSpecificData) {
+-			toolInvocation.toolSpecificData = convertFromInternalToolSpecificData(part.toolSpecificData);
+-		}
+-		toolInvocation.subAgentInvocationId = part.subAgentInvocationId;
+-		toolInvocation.subAgentName = part.subAgentName;
+-
+-		return toolInvocation;
+-	}
+-
+-	function convertFromInternalToolSpecificData(data: any): any {
+-		// Convert internal terminal tool data to extension API format
+-		if (data.kind === 'terminal') {
+-			if (data.commandLine) {
+-				// New format with commandLine
+-				const result: any = {
+-					commandLine: data.commandLine,
+-					language: data.language
+-				};
+-
+-				// Map internal 'terminalCommandOutput' -> extension 'output'
+-				if (data.terminalCommandOutput) {
+-					result.output = {
+-						text: data.terminalCommandOutput.text,
+-						truncated: data.terminalCommandOutput.truncated,
+-						lineCount: data.terminalCommandOutput.lineCount
+-					};
+-				}
+-
+-				// Map internal 'terminalCommandState' -> extension 'state'
+-				if (data.terminalCommandState) {
+-					result.state = {
+-						exitCode: data.terminalCommandState.exitCode,
+-						duration: data.terminalCommandState.duration
+-					};
+-				}
+-
+-				return result;
+-			} else {
+-				// Legacy format with command
+-				return {
+-					command: data.command,
+-					language: data.language
+-				};
+-			}
+-		} else if (data.kind === 'terminal2') {
+-			return {
+-				commandLine: data.commandLine,
+-				language: data.language
+-			};
+-		} else if (data.kind === 'todoList') {
+-			// Convert internal todo tool data to extension API format
+-			return {
+-				todoList: data.todoList.map((todo: any, index: number) => {
+-					const parsed = Number(todo.id);
+-					const id = Number.isFinite(parsed) ? parsed : index;
+-					return {
+-						id,
+-						title: todo.title,
+-						status: todoStatusStringToEnum(todo.status)
+-					};
+-				})
+-			};
+-		}
+-		return data;
+-	}
+-}
+-
+-export namespace ChatTask {
+-	export function from(part: vscode.ChatResponseProgressPart2): IChatTaskDto {
+-		return {
+-			kind: 'progressTask',
+-			content: MarkdownString.from(part.value),
+-		};
+-	}
+-}
+-
+-export namespace ChatTaskResult {
+-	export function from(part: string | void): Dto<IChatTaskResult> {
+-		return {
+-			kind: 'progressTaskResult',
+-			content: typeof part === 'string' ? MarkdownString.from(part) : undefined
+-		};
+-	}
+-}
+-
+-export namespace ChatResponseCommandButtonPart {
+-	export function from(part: vscode.ChatResponseCommandButtonPart, commandsConverter: CommandsConverter, commandDisposables: DisposableStore): Dto<IChatCommandButton> {
+-		// If the command isn't in the converter, then this session may have been restored, and the command args don't exist anymore
+-		const command = commandsConverter.toInternal(part.value, commandDisposables) ?? { command: part.value.command, title: part.value.title };
+-		return {
+-			kind: 'command',
+-			command
+-		};
+-	}
+-	export function to(part: Dto<IChatCommandButton>, commandsConverter: CommandsConverter): vscode.ChatResponseCommandButtonPart {
+-		// If the command isn't in the converter, then this session may have been restored, and the command args don't exist anymore
+-		return new types.ChatResponseCommandButtonPart(commandsConverter.fromInternal(part.command) ?? { command: part.command.id, title: part.command.title });
+-	}
+-}
+-
+-export namespace ChatResponseTextEditPart {
+-	export function from(part: vscode.ChatResponseTextEditPart): Dto<IChatTextEdit> {
+-		return {
+-			kind: 'textEdit',
+-			uri: part.uri,
+-			edits: part.edits.map(e => TextEdit.from(e)),
+-			done: part.isDone,
+-			...(part.autoTier !== undefined ? { autoTier: part.autoTier } : {}),
+-		};
+-	}
+-	export function to(part: Dto<IChatTextEdit>): vscode.ChatResponseTextEditPart {
+-		const result = new types.ChatResponseTextEditPart(URI.revive(part.uri), part.edits.map(e => TextEdit.to(e)));
+-		result.isDone = part.done;
+-		result.autoTier = part.autoTier;
+-		return result;
+-	}
+-
+-}
+-
+ export namespace NotebookEdit {
+ 	export function from(edit: vscode.NotebookEdit): extHostProtocol.ICellEditOperationDto {
+ 		if (edit.newCellMetadata) {
+@@ -3413,594 +2410,6 @@ export namespace NotebookEdit {
+ }
+ 
+ 
+-export namespace ChatResponseNotebookEditPart {
+-	export function from(part: vscode.ChatResponseNotebookEditPart): extHostProtocol.IChatNotebookEditDto {
+-		return {
+-			kind: 'notebookEdit',
+-			uri: part.uri,
+-			edits: part.edits.map(NotebookEdit.from),
+-			done: part.isDone,
+-			...(part.autoTier !== undefined ? { autoTier: part.autoTier } : {}),
+-		};
+-	}
+-}
+-
+-export namespace ChatResponseWorkspaceEditPart {
+-	export function from(part: vscode.ChatResponseWorkspaceEditPart): IChatWorkspaceEdit {
+-		return {
+-			kind: 'workspaceEdit',
+-			edits: part.edits.map(e => ({
+-				oldResource: e.oldResource,
+-				newResource: e.newResource,
+-			})),
+-		};
+-	}
+-}
+-
+-export namespace ChatResponseReferencePart {
+-	export function from(part: types.ChatResponseReferencePart): Dto<IChatContentReference> {
+-		const iconPath = ThemeIcon.isThemeIcon(part.iconPath) ? part.iconPath
+-			: URI.isUri(part.iconPath) ? { light: URI.revive(part.iconPath) }
+-				: (part.iconPath && 'light' in part.iconPath && 'dark' in part.iconPath && URI.isUri(part.iconPath.light) && URI.isUri(part.iconPath.dark) ? { light: URI.revive(part.iconPath.light), dark: URI.revive(part.iconPath.dark) }
+-					: undefined);
+-
+-		if (typeof part.value === 'object' && 'variableName' in part.value) {
+-			return {
+-				kind: 'reference',
+-				reference: {
+-					variableName: part.value.variableName,
+-					value: URI.isUri(part.value.value) || !part.value.value ?
+-						part.value.value :
+-						Location.from(part.value.value as vscode.Location)
+-				},
+-				iconPath,
+-				options: part.options
+-			};
+-		}
+-
+-		return {
+-			kind: 'reference',
+-			reference: URI.isUri(part.value) || typeof part.value === 'string' ?
+-				part.value :
+-				Location.from(<vscode.Location>part.value),
+-			iconPath,
+-			options: part.options
+-		};
+-	}
+-	export function to(part: Dto<IChatContentReference>): vscode.ChatResponseReferencePart {
+-		const value = revive<IChatContentReference>(part);
+-
+-		const mapValue = (value: URI | languages.Location): vscode.Uri | vscode.Location => URI.isUri(value) ?
+-			value :
+-			Location.to(value);
+-
+-		return new types.ChatResponseReferencePart(
+-			typeof value.reference === 'string' ? value.reference : 'variableName' in value.reference ? {
+-				variableName: value.reference.variableName,
+-				value: value.reference.value && mapValue(value.reference.value)
+-			} :
+-				mapValue(value.reference)
+-		) as vscode.ChatResponseReferencePart; // 'value' is extended with variableName
+-	}
+-}
+-
+-export namespace ChatResponseCodeCitationPart {
+-	export function from(part: vscode.ChatResponseCodeCitationPart): Dto<IChatCodeCitation> {
+-		return {
+-			kind: 'codeCitation',
+-			value: part.value,
+-			license: part.license,
+-			snippet: part.snippet
+-		};
+-	}
+-}
+-
+-export namespace ChatResponsePart {
+-
+-	export function from(part: vscode.ExtendedChatResponsePart, commandsConverter: CommandsConverter, commandDisposables: DisposableStore): extHostProtocol.IChatProgressDto {
+-		if (part instanceof types.ChatResponseMarkdownPart) {
+-			return ChatResponseMarkdownPart.from(part);
+-		} else if (part instanceof types.ChatResponseAnchorPart) {
+-			return ChatResponseAnchorPart.from(part);
+-		} else if (part instanceof types.ChatResponseReferencePart) {
+-			return ChatResponseReferencePart.from(part);
+-		} else if (part instanceof types.ChatResponseProgressPart) {
+-			return ChatResponseProgressPart.from(part);
+-		} else if (part instanceof types.ChatResponseThinkingProgressPart) {
+-			return ChatResponseThinkingProgressPart.from(part);
+-		} else if (part instanceof types.ChatResponseHookPart) {
+-			return ChatResponseHookPart.from(part);
+-		} else if (part instanceof types.ChatResponseVoiceProgressPart) {
+-			return ChatResponseVoiceProgressPart.from(part);
+-		} else if (part instanceof types.ChatResponseFileTreePart) {
+-			return ChatResponseFilesPart.from(part);
+-		} else if (part instanceof types.ChatResponseMultiDiffPart) {
+-			return ChatResponseMultiDiffPart.from(part);
+-		} else if (part instanceof types.ChatResponseCommandButtonPart) {
+-			return ChatResponseCommandButtonPart.from(part, commandsConverter, commandDisposables);
+-		} else if (part instanceof types.ChatResponseTextEditPart) {
+-			return ChatResponseTextEditPart.from(part);
+-		} else if (part instanceof types.ChatResponseNotebookEditPart) {
+-			return ChatResponseNotebookEditPart.from(part);
+-		} else if (part instanceof types.ChatResponseMarkdownWithVulnerabilitiesPart) {
+-			return ChatResponseMarkdownWithVulnerabilitiesPart.from(part);
+-		} else if (part instanceof types.ChatResponseCodeblockUriPart) {
+-			return ChatResponseCodeblockUriPart.from(part);
+-		} else if (part instanceof types.ChatResponseWarningPart) {
+-			return ChatResponseWarningPart.from(part);
+-		} else if (part instanceof types.ChatResponseInfoPart) {
+-			return ChatResponseInfoPart.from(part);
+-		} else if (part instanceof types.ChatResponseConfirmationPart) {
+-			return ChatResponseConfirmationPart.from(part);
+-		} else if (part instanceof types.ChatResponseQuestionCarouselPart) {
+-			return ChatResponseQuestionCarouselPart.from(part);
+-		} else if (part instanceof types.ChatResponseCodeCitationPart) {
+-			return ChatResponseCodeCitationPart.from(part);
+-		} else if (part instanceof types.ChatResponseMovePart) {
+-			return ChatResponseMovePart.from(part);
+-		} else if (part instanceof types.ChatResponseExtensionsPart) {
+-			return ChatResponseExtensionsPart.from(part);
+-		} else if (part instanceof types.ChatResponsePullRequestPart) {
+-			return ChatResponsePullRequestPart.from(part, commandsConverter, commandDisposables);
+-		} else if (part instanceof types.ChatToolInvocationPart) {
+-			return ChatToolInvocationPart.from(part);
+-		} else if (part instanceof types.ChatResponseWorkspaceEditPart) {
+-			return ChatResponseWorkspaceEditPart.from(part);
+-		} else if (part instanceof types.ChatResponseAutoModeResolutionPart) {
+-			return ChatResponseAutoModeResolutionPart.from(part);
+-		}
+-
+-		return {
+-			kind: 'markdownContent',
+-			content: MarkdownString.from('')
+-		};
+-	}
+-
+-	export function to(part: extHostProtocol.IChatProgressDto, commandsConverter: CommandsConverter): vscode.ChatResponsePart | undefined {
+-		switch (part.kind) {
+-			case 'reference': return ChatResponseReferencePart.to(part);
+-			case 'markdownContent':
+-			case 'inlineReference':
+-			case 'progressMessage':
+-			case 'treeData':
+-			case 'command':
+-				return toContent(part, commandsConverter);
+-		}
+-		return undefined;
+-	}
+-
+-	export function toContent(part: extHostProtocol.IChatContentProgressDto, commandsConverter: CommandsConverter): vscode.ChatResponseMarkdownPart | vscode.ChatResponseFileTreePart | vscode.ChatResponseAnchorPart | vscode.ChatResponseCommandButtonPart | undefined {
+-		switch (part.kind) {
+-			case 'markdownContent': return ChatResponseMarkdownPart.to(part);
+-			case 'inlineReference': return ChatResponseAnchorPart.to(part);
+-			case 'progressMessage': return undefined;
+-			case 'treeData': return ChatResponseFilesPart.to(part);
+-			case 'command': return ChatResponseCommandButtonPart.to(part, commandsConverter);
+-		}
+-
+-		return undefined;
+-	}
+-}
+-
+-export namespace ChatAgentRequest {
+-	export function to(request: IChatAgentRequest, location2: vscode.ChatRequestEditorData | vscode.ChatRequestNotebookData | undefined, model: vscode.LanguageModelChat, modelConfiguration: IStringDictionary<unknown> | undefined, diagnostics: readonly [vscode.Uri, readonly vscode.Diagnostic[]][], tools: Map<vscode.LanguageModelToolInformation, boolean>, extension: IRelaxedExtensionDescription, logService: ILogService): vscode.ChatRequest {
+-
+-		const toolReferences: IChatRequestVariableEntry[] = [];
+-		const variableReferences: IChatRequestVariableEntry[] = [];
+-		for (const v of request.variables.variables) {
+-			if (v.kind === 'tool') {
+-				toolReferences.push(v);
+-			} else if (v.kind === 'toolset') {
+-				toolReferences.push(...v.value);
+-			} else {
+-				variableReferences.push(v);
+-			}
+-		}
+-
+-		const sessionId = LocalChatSessionUri.parseLocalSessionId(request.sessionResource) ?? request.sessionResource.toString();
+-		const requestWithAllProps: vscode.ChatRequest = {
+-			id: request.requestId,
+-			prompt: request.message,
+-			command: request.command,
+-			attempt: request.attempt ?? 0,
+-			enableCommandDetection: request.enableCommandDetection ?? true,
+-			isParticipantDetected: request.isParticipantDetected ?? false,
+-			isVoiceModeInput: request.isVoiceModeInput,
+-			sessionId,
+-			sessionResource: request.sessionResource,
+-			references: variableReferences
+-				.flatMap(v => ChatPromptReference.toReferences(v, diagnostics, logService)),
+-			toolReferences: toolReferences.map(ChatLanguageModelToolReference.to),
+-			location: ChatLocation.to(request.location),
+-			acceptedConfirmationData: request.acceptedConfirmationData,
+-			rejectedConfirmationData: request.rejectedConfirmationData,
+-			location2,
+-			toolInvocationToken: Object.freeze<IToolInvocationContext>({ sessionResource: request.sessionResource, requestId: request.requestId, workingDirectory: URI.revive(request.workingDirectory) }) as never,
+-			tools,
+-			model,
+-			modelConfiguration,
+-			editedFileEvents: request.editedFileEvents,
+-			modeInstructions: request.modeInstructions?.content,
+-			modeInstructions2: ChatRequestModeInstructions.to(request.modeInstructions),
+-			permissionLevel: request.permissionLevel,
+-			subAgentInvocationId: request.subAgentInvocationId,
+-			subAgentName: request.subAgentName,
+-			parentRequestId: request.parentRequestId,
+-			hasHooksEnabled: request.hasHooksEnabled ?? false,
+-			hooks: request.hooks ? ChatRequestHooksConverter.to(request.hooks) : undefined,
+-			isSystemInitiated: request.isSystemInitiated,
+-		};
+-
+-		if (!isProposedApiEnabled(extension, 'chatParticipantPrivate')) {
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).id;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).attempt;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).enableCommandDetection;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).isParticipantDetected;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).isVoiceModeInput;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).location;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).location2;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).editedFileEvents;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).sessionId;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).subAgentInvocationId;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).subAgentName;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).parentRequestId;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).hasHooksEnabled;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).hooks;
+-		}
+-
+-		if (!isProposedApiEnabled(extension, 'chatParticipantAdditions')) {
+-			delete requestWithAllProps.acceptedConfirmationData;
+-			delete requestWithAllProps.rejectedConfirmationData;
+-			// eslint-disable-next-line local/code-no-any-casts
+-			delete (requestWithAllProps as any).tools;
+-		}
+-
+-
+-		return requestWithAllProps;
+-	}
+-}
+-
+-export namespace ChatLocation {
+-	export function to(loc: ChatAgentLocation): types.ChatLocation {
+-		switch (loc) {
+-			case ChatAgentLocation.Notebook: return types.ChatLocation.Notebook;
+-			case ChatAgentLocation.Terminal: return types.ChatLocation.Terminal;
+-			case ChatAgentLocation.Chat: return types.ChatLocation.Panel;
+-			case ChatAgentLocation.EditorInline: return types.ChatLocation.Editor;
+-		}
+-	}
+-
+-	export function from(loc: types.ChatLocation): ChatAgentLocation {
+-		switch (loc) {
+-			case types.ChatLocation.Notebook: return ChatAgentLocation.Notebook;
+-			case types.ChatLocation.Terminal: return ChatAgentLocation.Terminal;
+-			case types.ChatLocation.Panel: return ChatAgentLocation.Chat;
+-			case types.ChatLocation.Editor: return ChatAgentLocation.EditorInline;
+-		}
+-	}
+-}
+-
+-export namespace ChatSessionCustomizationType {
+-	export function from(type: types.ChatSessionCustomizationType): string {
+-		return type.id;
+-	}
+-
+-	export function to(id: string): types.ChatSessionCustomizationType {
+-		switch (id) {
+-			case 'agent': return types.ChatSessionCustomizationType.Agent;
+-			case 'skill': return types.ChatSessionCustomizationType.Skill;
+-			case 'instructions': return types.ChatSessionCustomizationType.Instructions;
+-			case 'prompt': return types.ChatSessionCustomizationType.Prompt;
+-			case 'hook': return types.ChatSessionCustomizationType.Hook;
+-			case 'plugins': return types.ChatSessionCustomizationType.Plugins;
+-			default: return new types.ChatSessionCustomizationType(id);
+-		}
+-	}
+-}
+-
+-export namespace ChatPromptReference {
+-	export function toReferences(variable: IChatRequestVariableEntry, diagnostics: readonly [vscode.Uri, readonly vscode.Diagnostic[]][], logService: ILogService): vscode.ChatPromptReference[] {
+-		const reference = to(variable, diagnostics, logService);
+-		if (!reference) {
+-			return [];
+-		}
+-
+-		const element = isElementVariableEntry(variable) ? variable : undefined;
+-		if (!element) {
+-			return [reference];
+-		}
+-
+-		const imageData = coerceImageBuffer(element.imageData);
+-		if (!imageData) {
+-			return [reference];
+-		}
+-
+-		return [
+-			reference,
+-			{
+-				id: `${variable.id}-screenshot`,
+-				name: `${variable.name} screenshot`,
+-				value: new types.ChatReferenceBinaryData(
+-					element.imageMimeType ?? 'image/png',
+-					() => Promise.resolve(imageData),
+-				),
+-			}
+-		];
+-	}
+-
+-	export function to(variable: IChatRequestVariableEntry, diagnostics: readonly [vscode.Uri, readonly vscode.Diagnostic[]][], logService: ILogService): vscode.ChatPromptReference | undefined {
+-		let value: vscode.ChatPromptReference['value'] = variable.value;
+-		if (!value) {
+-			let varStr: string;
+-			try {
+-				varStr = JSON.stringify(variable);
+-			} catch {
+-				varStr = `kind=${variable.kind}, id=${variable.id}, name=${variable.name}`;
+-			}
+-
+-			logService.error(`[ChatPromptReference] Ignoring invalid reference in variable: ${varStr}`);
+-			return undefined;
+-		}
+-
+-		if (isUriComponents(value)) {
+-			value = URI.revive(value);
+-		} else if (value && typeof value === 'object' && 'uri' in value && 'range' in value && isUriComponents(value.uri)) {
+-			value = Location.to(revive(value));
+-		} else if (isImageVariableEntry(variable)) {
+-			const ref = variable.references?.[0]?.reference;
+-			value = new types.ChatReferenceBinaryData(
+-				variable.mimeType ?? 'image/png',
+-				() => Promise.resolve(new Uint8Array(Object.values(variable.value as number[]))),
+-				ref && URI.isUri(ref) ? ref : undefined,
+-				variable.isPasted,
+-				variable.isURL
+-			);
+-		} else if (variable.kind === 'diagnostic') {
+-			const filterSeverity = variable.filterSeverity && DiagnosticSeverity.to(variable.filterSeverity);
+-			const filterUri = variable.filterUri && URI.revive(variable.filterUri).toString();
+-			value = new types.ChatReferenceDiagnostic(diagnostics.map(([uri, d]): [vscode.Uri, vscode.Diagnostic[]] => {
+-				if (variable.filterUri && uri.toString() !== filterUri) {
+-					return [uri, []];
+-				}
+-
+-				return [uri, d.filter(d => {
+-					if (filterSeverity && d.severity > filterSeverity) {
+-						return false;
+-					}
+-					if (variable.filterRange && !editorRange.Range.areIntersectingOrTouching(variable.filterRange, Range.from(d.range))) {
+-						return false;
+-					}
+-
+-					return true;
+-				})];
+-			}).filter(([, d]) => d.length > 0));
+-		}
+-		let toolReferences;
+-		if (isPromptFileVariableEntry(variable) || isPromptTextVariableEntry(variable)) {
+-			if (variable.toolReferences) {
+-				toolReferences = ChatLanguageModelToolReferences.to(variable.toolReferences);
+-			}
+-		}
+-
+-		return {
+-			id: variable.id,
+-			name: variable.name,
+-			range: variable.range && [variable.range.start, variable.range.endExclusive],
+-			toolReferences,
+-			value,
+-			modelDescription: variable.modelDescription,
+-		};
+-	}
+-}
+-
+-export namespace ChatLanguageModelToolReference {
+-	export function to(variable: IChatRequestVariableEntry): vscode.ChatLanguageModelToolReference {
+-		const value = variable.value;
+-		if (value) {
+-			throw new Error('Invalid tool reference');
+-		}
+-
+-		return {
+-			name: variable.id,
+-			range: variable.range && [variable.range.start, variable.range.endExclusive],
+-		};
+-	}
+-}
+-
+-namespace ChatLanguageModelToolReferences {
+-	export function to(variables: readonly ChatRequestToolReferenceEntry[]): vscode.ChatLanguageModelToolReference[] {
+-		const toolReferences = [];
+-		for (const v of variables) {
+-			if (v.kind === 'tool') {
+-				toolReferences.push(ChatLanguageModelToolReference.to(v));
+-			} else if (v.kind === 'toolset') {
+-				toolReferences.push(...v.value.map(ChatLanguageModelToolReference.to));
+-			} else {
+-				throw new Error('Invalid tool reference in prompt variables');
+-			}
+-		}
+-		return toolReferences;
+-	}
+-}
+-
+-export namespace ChatRequestModeInstructions {
+-	export function to(mode: IChatRequestModeInstructions | Dto<IChatRequestModeInstructions> | undefined): vscode.ChatRequestModeInstructions | undefined {
+-		if (mode) {
+-			return {
+-				uri: URI.revive(mode.uri),
+-				name: mode.name,
+-				content: mode.content,
+-				toolReferences: ChatLanguageModelToolReferences.to(revive(mode.toolReferences)),
+-				allowedSubagents: mode.allowedSubagents,
+-				metadata: mode.metadata,
+-				isBuiltin: mode.isBuiltin,
+-			};
+-		}
+-		return undefined;
+-	}
+-
+-	export function from(mode: vscode.ChatRequestModeInstructions | undefined): IChatRequestModeInstructions | undefined {
+-		if (mode) {
+-			return {
+-				uri: mode.uri,
+-				name: mode.name,
+-				content: mode.content,
+-				toolReferences: mode.toolReferences?.map(ref => ({
+-					kind: 'tool' as const,
+-					id: ref.name,
+-					name: ref.name,
+-					value: undefined,
+-					range: ref.range ? { start: ref.range[0], endExclusive: ref.range[1] } : undefined,
+-				})) ?? [],
+-				allowedSubagents: mode.allowedSubagents,
+-				metadata: mode.metadata,
+-				isBuiltin: mode.isBuiltin,
+-			};
+-		}
+-		return undefined;
+-	}
+-}
+-
+-export namespace ChatAgentCompletionItem {
+-	export function from(item: vscode.ChatCompletionItem, commandsConverter: CommandsConverter, disposables: DisposableStore): extHostProtocol.IChatAgentCompletionItem {
+-		return {
+-			id: item.id,
+-			label: item.label,
+-			fullName: item.fullName,
+-			icon: item.icon?.id,
+-			value: item.values[0].value,
+-			insertText: item.insertText,
+-			detail: item.detail,
+-			documentation: item.documentation,
+-			command: commandsConverter.toInternal(item.command, disposables),
+-		};
+-	}
+-}
+-
+-export namespace ChatAgentResult {
+-	export function to(result: IChatAgentResult): vscode.ChatResult {
+-		return {
+-			errorDetails: result.errorDetails,
+-			metadata: reviveMetadata(result.metadata),
+-			nextQuestion: result.nextQuestion,
+-			details: result.details,
+-		};
+-	}
+-	export function from(result: vscode.ChatResult): Dto<IChatAgentResult> {
+-		return {
+-			errorDetails: result.errorDetails,
+-			metadata: result.metadata,
+-			nextQuestion: result.nextQuestion,
+-			details: result.details,
+-		};
+-	}
+-
+-	function reviveMetadata(metadata: IChatAgentResult['metadata']) {
+-		return cloneAndChange(metadata, value => {
+-			if (value.$mid === MarshalledId.LanguageModelToolResult) {
+-				return new types.LanguageModelToolResult(cloneAndChange(value.content, reviveMetadata));
+-			} else if (value.$mid === MarshalledId.LanguageModelTextPart) {
+-				return new types.LanguageModelTextPart(value.value);
+-			} else if (value.$mid === MarshalledId.LanguageModelThinkingPart) {
+-				return new types.LanguageModelThinkingPart(value.value, value.id, value.metadata);
+-			} else if (value.$mid === MarshalledId.LanguageModelPromptTsxPart) {
+-				return new types.LanguageModelPromptTsxPart(value.value);
+-			} else if (value.$mid === MarshalledId.LanguageModelDataPart) {
+-				let buffer: Uint8Array;
+-				// correction for old data serialized pre-303151
+-				if (value.data && typeof value.data === 'object' && value.data.type === 'Buffer' && Array.isArray(value.data.data)) {
+-					buffer = new Uint8Array(value.data.data);
+-				} else if (typeof value.data === 'string') {
+-					try {
+-						buffer = decodeBase64(value.data).buffer;
+-					} catch {
+-						buffer = new Uint8Array(0);
+-					}
+-				} else {
+-					buffer = new Uint8Array(0);
+-				}
+-
+-				return new types.LanguageModelDataPart(buffer, value.mimeType, value.audience);
+-			}
+-
+-			return undefined;
+-		});
+-	}
+-}
+-
+-export namespace ChatAgentUserActionEvent {
+-	export function to(result: IChatAgentResult, event: IChatUserActionEvent, commandsConverter: CommandsConverter): vscode.ChatUserActionEvent | undefined {
+-		if (event.action.kind === 'vote') {
+-			// Is the "feedback" type
+-			return;
+-		}
+-
+-		const ehResult = ChatAgentResult.to(result);
+-		if (event.action.kind === 'command') {
+-			const command = event.action.commandButton.command;
+-			const commandButton = {
+-				command: commandsConverter.fromInternal(command) ?? { command: command.id, title: command.title },
+-			};
+-			const commandAction: vscode.ChatCommandAction = { kind: 'command', commandButton };
+-			return { action: commandAction, result: ehResult };
+-		} else if (event.action.kind === 'followUp') {
+-			const followupAction: vscode.ChatFollowupAction = { kind: 'followUp', followup: ChatFollowup.to(event.action.followup) };
+-			return { action: followupAction, result: ehResult };
+-		} else if (event.action.kind === 'inlineChat') {
+-			return { action: { kind: 'editor', accepted: event.action.action === 'accepted' }, result: ehResult };
+-		} else if (event.action.kind === 'chatEditingSessionAction') {
+-
+-			const outcomes = new Map([
+-				['accepted', types.ChatEditingSessionActionOutcome.Accepted],
+-				['rejected', types.ChatEditingSessionActionOutcome.Rejected],
+-				['saved', types.ChatEditingSessionActionOutcome.Saved],
+-			]);
+-
+-			return {
+-				action: {
+-					kind: 'chatEditingSessionAction',
+-					outcome: outcomes.get(event.action.outcome) ?? types.ChatEditingSessionActionOutcome.Rejected,
+-					uri: URI.revive(event.action.uri),
+-					hasRemainingEdits: event.action.hasRemainingEdits
+-				}, result: ehResult
+-			};
+-		} else if (event.action.kind === 'chatEditingHunkAction') {
+-			const outcomes = new Map([
+-				['accepted', types.ChatEditingSessionActionOutcome.Accepted],
+-				['rejected', types.ChatEditingSessionActionOutcome.Rejected],
+-			]);
+-
+-			return {
+-				action: {
+-					kind: 'chatEditingHunkAction',
+-					outcome: outcomes.get(event.action.outcome) ?? types.ChatEditingSessionActionOutcome.Rejected,
+-					uri: URI.revive(event.action.uri),
+-					hasRemainingEdits: event.action.hasRemainingEdits,
+-					lineCount: event.action.lineCount,
+-					linesAdded: event.action.linesAdded,
+-					linesRemoved: event.action.linesRemoved
+-				}, result: ehResult
+-			};
+-		} else {
+-			return { action: event.action, result: ehResult };
+-		}
+-	}
+-}
+-
+ export namespace TerminalQuickFix {
+ 	export function from(quickFix: vscode.TerminalQuickFixTerminalCommand | vscode.TerminalQuickFixOpener | vscode.Command, converter: Command.ICommandsConverter, disposables: DisposableStore): extHostProtocol.ITerminalQuickFixTerminalCommandDto | extHostProtocol.ITerminalQuickFixOpenerDto | extHostProtocol.ICommandDto | undefined {
+ 		if ('terminalCommand' in quickFix) {
+@@ -4122,107 +2531,6 @@ export namespace DebugTreeItem {
+ 	}
+ }
+ 
+-export namespace LanguageModelToolSource {
+-	export function to(source: Dto<ToolDataSource>): vscode.LanguageModelToolInformation['source'] {
+-		if (source.type === 'mcp') {
+-			return new types.LanguageModelToolMCPSource(source.label, source.serverLabel || source.label, source.instructions);
+-		} else if (source.type === 'extension') {
+-			return new types.LanguageModelToolExtensionSource(source.extensionId.value, source.label);
+-		} else {
+-			return undefined;
+-		}
+-	}
+-}
+-
+-export namespace LanguageModelToolResult {
+-	export function to(result: IToolResult): vscode.ExtendedLanguageModelToolResult {
+-		const toolResult = new types.LanguageModelToolResult(result.content.map(item => {
+-			if (item.kind === 'text') {
+-				return new types.LanguageModelTextPart(item.value, item.audience);
+-			} else if (item.kind === 'data') {
+-				return new types.LanguageModelDataPart(item.value.data.buffer, item.value.mimeType, item.audience);
+-			} else {
+-				return new types.LanguageModelPromptTsxPart(item.value);
+-			}
+-		})) as vscode.ExtendedLanguageModelToolResult;
+-		if (result.toolMetadata !== undefined) {
+-			toolResult.toolMetadata = result.toolMetadata;
+-		}
+-		if (result.toolResultError) {
+-			toolResult.hasError = !!result.toolResultError;
+-		}
+-		return toolResult;
+-	}
+-
+-	export function from(result: vscode.ExtendedLanguageModelToolResult2, extension: IExtensionDescription): Dto<IToolResult> | SerializableObjectWithBuffers<Dto<IToolResult>> {
+-		if (result.toolResultMessage) {
+-			checkProposedApiEnabled(extension, 'chatParticipantPrivate');
+-		}
+-
+-		const checkAudienceApi = (item: LanguageModelTextPart | LanguageModelDataPart) => {
+-			if (item.audience) {
+-				checkProposedApiEnabled(extension, 'languageModelToolResultAudience');
+-			}
+-		};
+-
+-		let hasBuffers = false;
+-		let detailsDto: Dto<Array<URI | types.Location> | IToolResultInputOutputDetails | IToolResultOutputDetails | undefined> = undefined;
+-		if (Array.isArray(result.toolResultDetails)) {
+-			detailsDto = result.toolResultDetails?.map(detail => {
+-				return URI.isUri(detail) ? detail : Location.from(detail as vscode.Location);
+-			});
+-		} else {
+-			if (result.toolResultDetails2) {
+-				detailsDto = {
+-					output: {
+-						type: 'data',
+-						mimeType: (result.toolResultDetails2 as vscode.ToolResultDataOutput).mime,
+-						value: VSBuffer.wrap((result.toolResultDetails2 as vscode.ToolResultDataOutput).value),
+-					}
+-				} satisfies IToolResultOutputDetails;
+-				hasBuffers = true;
+-			}
+-		}
+-
+-		const dto: Dto<IToolResult> = {
+-			content: result.content.map(item => {
+-				if (item instanceof types.LanguageModelTextPart) {
+-					checkAudienceApi(item);
+-					return {
+-						kind: 'text',
+-						value: item.value,
+-						audience: item.audience
+-					};
+-				} else if (item instanceof types.LanguageModelPromptTsxPart) {
+-					return {
+-						kind: 'promptTsx',
+-						value: item.value,
+-					};
+-				} else if (item instanceof types.LanguageModelDataPart) {
+-					checkAudienceApi(item);
+-					hasBuffers = true;
+-					return {
+-						kind: 'data',
+-						value: {
+-							mimeType: item.mimeType,
+-							data: VSBuffer.wrap(item.data)
+-						},
+-						audience: item.audience
+-					};
+-				} else {
+-					throw new Error('Unknown LanguageModelToolResult part type');
+-				}
+-			}),
+-			toolResultMessage: MarkdownString.fromStrict(result.toolResultMessage),
+-			toolResultDetails: detailsDto,
+-			toolMetadata: result.toolMetadata,
+-			toolResultError: result.hasError,
+-		};
+-
+-		return hasBuffers ? new SerializableObjectWithBuffers(dto) : dto;
+-	}
+-}
+-
+ export namespace IconPath {
+ 	export function fromThemeIcon(iconPath: vscode.ThemeIcon): languages.IconPath {
+ 		return iconPath;
+@@ -4279,84 +2587,6 @@ export namespace IconPath {
+ 	}
+ }
+ 
+-export namespace AiSettingsSearch {
+-	export function fromSettingsSearchResult(result: vscode.SettingsSearchResult): AiSettingsSearchResult {
+-		return {
+-			query: result.query,
+-			kind: fromSettingsSearchResultKind(result.kind),
+-			settings: result.settings
+-		};
+-	}
+-
+-	function fromSettingsSearchResultKind(kind: number): AiSettingsSearchResultKind {
+-		switch (kind) {
+-			case AiSettingsSearchResultKind.EMBEDDED:
+-				return AiSettingsSearchResultKind.EMBEDDED;
+-			case AiSettingsSearchResultKind.LLM_RANKED:
+-				return AiSettingsSearchResultKind.LLM_RANKED;
+-			case AiSettingsSearchResultKind.CANCELED:
+-				return AiSettingsSearchResultKind.CANCELED;
+-			default:
+-				throw new Error('Unknown AiSettingsSearchResultKind');
+-		}
+-	}
+-}
+-
+-export namespace McpServerDefinition {
+-	function isHttpConfig(candidate: vscode.McpServerDefinition): candidate is vscode.McpHttpServerDefinition {
+-		return !!(candidate as vscode.McpHttpServerDefinition).uri;
+-	}
+-
+-	export function from(item: vscode.McpServerDefinition): McpServerLaunch.Serialized {
+-		return McpServerLaunch.toSerialized(
+-			isHttpConfig(item)
+-				? {
+-					type: McpServerTransportType.HTTP,
+-					uri: item.uri,
+-					headers: Object.entries(item.headers),
+-					authentication: (item as vscode.McpHttpServerDefinition2).authentication ? {
+-						providerId: (item as vscode.McpHttpServerDefinition2).authentication!.providerId,
+-						scopes: (item as vscode.McpHttpServerDefinition2).authentication!.scopes
+-					} : undefined,
+-				}
+-				: {
+-					type: McpServerTransportType.Stdio,
+-					cwd: item.cwd?.fsPath,
+-					args: item.args,
+-					command: item.command,
+-					env: item.env,
+-					envFile: undefined,
+-					sandbox: undefined
+-				}
+-		);
+-	}
+-
+-	/** Converts from the IPC DTO to the API type. */
+-	export function to(dto: McpServerDefinitionType.Serialized): vscode.McpServerDefinition {
+-		const launch = McpServerLaunch.fromSerialized(dto.launch);
+-		if (launch.type === McpServerTransportType.HTTP) {
+-			return new types.McpHttpServerDefinition(
+-				dto.label,
+-				launch.uri,
+-				Object.fromEntries(launch.headers),
+-				dto.cacheNonce === '$$NONE' ? undefined : dto.cacheNonce,
+-			);
+-		} else {
+-			const result = new types.McpStdioServerDefinition(
+-				dto.label,
+-				launch.command,
+-				[...launch.args],
+-				Object.fromEntries(Object.entries(launch.env).map(([key, value]) => [key, value === null ? null : String(value)])),
+-				dto.cacheNonce === '$$NONE' ? undefined : dto.cacheNonce,
+-			);
+-			if (launch.cwd) {
+-				result.cwd = URI.file(launch.cwd);
+-			}
+-			return result;
+-		}
+-	}
+-}
+-
+ export namespace SourceControlInputBoxValidationType {
+ 	export function from(type: number): InputValidationType {
+ 		switch (type) {
+@@ -4371,88 +2601,3 @@ export namespace SourceControlInputBoxValidationType {
+ 		}
+ 	}
+ }
+-
+-export namespace ChatRequestHooksConverter {
+-	export function to(hooks: ChatRequestHooks): vscode.ChatRequestHooks {
+-		const result: Record<string, vscode.ChatHookCommand[]> = {};
+-		for (const [hookType, commands] of Object.entries(hooks)) {
+-			if (!commands || commands.length === 0) {
+-				continue;
+-			}
+-			const converted: vscode.ChatHookCommand[] = [];
+-			for (const cmd of commands) {
+-				const resolved = ChatHookCommand.to(cmd);
+-				if (resolved) {
+-					converted.push(resolved);
+-				}
+-			}
+-			if (converted.length > 0) {
+-				result[hookType] = converted;
+-			}
+-		}
+-		return result;
+-	}
+-}
+-
+-export namespace ChatHookCommand {
+-	export function to(hook: IParsedHookCommand): vscode.ChatHookCommand | undefined {
+-		const command = resolveEffectiveCommand(hook, OS);
+-		if (!command) {
+-			return undefined;
+-		}
+-		return {
+-			command,
+-			cwd: hook.cwd,
+-			env: hook.env,
+-			timeout: hook.timeout,
+-		};
+-	}
+-}
+-
+-export namespace ChatSessionItem {
+-
+-	function convertStatus(status: vscode.ChatSessionStatus | undefined): ChatSessionStatus | undefined {
+-		if (status === undefined) {
+-			return undefined;
+-		}
+-
+-		switch (status) {
+-			case 0: // vscode.ChatSessionStatus.Failed
+-				return ChatSessionStatus.Failed;
+-			case 1: // vscode.ChatSessionStatus.Completed
+-				return ChatSessionStatus.Completed;
+-			case 2: // vscode.ChatSessionStatus.InProgress
+-				return ChatSessionStatus.InProgress;
+-			case 3: // vscode.ChatSessionStatus.NeedsInput
+-				return ChatSessionStatus.NeedsInput;
+-			default:
+-				return undefined;
+-		}
+-	}
+-
+-	export function from(sessionContent: vscode.ChatSessionItem): Dto<IChatSessionItem> {
+-		// Support both new (created, lastRequestStarted, lastRequestEnded) and old (startTime, endTime) timing properties
+-		const timing = sessionContent.timing;
+-		const created = timing?.created ?? timing?.startTime ?? 0;
+-		const lastRequestStarted = timing?.lastRequestStarted ?? timing?.startTime;
+-		const lastRequestEnded = timing?.lastRequestEnded ?? timing?.endTime;
+-
+-		return {
+-			resource: sessionContent.resource,
+-			label: sessionContent.label,
+-			description: sessionContent.description ? MarkdownString.from(sessionContent.description) : undefined,
+-			badge: sessionContent.badge ? MarkdownString.from(sessionContent.badge) : undefined,
+-			status: convertStatus(sessionContent.status),
+-			archived: sessionContent.archived,
+-			tooltip: MarkdownString.fromStrict(sessionContent.tooltip),
+-			timing: {
+-				created,
+-				lastRequestStarted,
+-				lastRequestEnded,
+-			},
+-			changes: sessionContent.changes instanceof Array ? sessionContent.changes : undefined,
+-			metadata: sessionContent.metadata,
+-			legacyResource: sessionContent.legacyResource,
+-		};
+-	}
+-}
+--- a/src/vs/workbench/api/common/extHostTypes.ts
++++ b/src/vs/workbench/api/common/extHostTypes.ts
+@@ -30,7 +30,6 @@ import { SnippetString } from './extHostTypes/snippetString.js';
+ import { SymbolKind, SymbolTag } from './extHostTypes/symbolInformation.js';
+ import { TextEdit } from './extHostTypes/textEdit.js';
+ import { WorkspaceEdit } from './extHostTypes/workspaceEdit.js';
+-import { HookTypeValue } from '../../contrib/chat/common/promptSyntax/hookTypes.js';
+ 
+ export { CodeActionKind } from './extHostTypes/codeActionKind.js';
+ export { ViewColumn } from '../../../platform/editor/common/editor.js';
+@@ -3072,1240 +3071,6 @@ export class TextMultiDiffTabInput {
+ }
+ //#endregion
+ 
+-//#region Chat
+-
+-export enum InteractiveSessionVoteDirection {
+-	Down = 0,
+-	Up = 1
+-}
+-
+-export enum ChatCopyKind {
+-	Action = 1,
+-	Toolbar = 2
+-}
+-
+-export enum ChatVariableLevel {
+-	Short = 1,
+-	Medium = 2,
+-	Full = 3
+-}
+-
+-export class ChatCompletionItem implements vscode.ChatCompletionItem {
+-	id: string;
+-	label: string | CompletionItemLabel;
+-	fullName?: string | undefined;
+-	icon?: vscode.ThemeIcon;
+-	insertText?: string;
+-	values: vscode.ChatVariableValue[];
+-	detail?: string;
+-	documentation?: string | MarkdownString;
+-	command?: vscode.Command;
+-
+-	constructor(id: string, label: string | CompletionItemLabel, values: vscode.ChatVariableValue[]) {
+-		this.id = id;
+-		this.label = label;
+-		this.values = values;
+-	}
+-}
+-
+-export enum ChatEditingSessionActionOutcome {
+-	Accepted = 1,
+-	Rejected = 2,
+-	Saved = 3
+-}
+-
+-export enum ChatRequestEditedFileEventKind {
+-	Keep = 1,
+-	Undo = 2,
+-	UserModification = 3,
+-}
+-
+-//#endregion
+-
+-//#region Interactive Editor
+-
+-export enum InteractiveEditorResponseFeedbackKind {
+-	Unhelpful = 0,
+-	Helpful = 1,
+-	Undone = 2,
+-	Accepted = 3,
+-	Bug = 4
+-}
+-
+-export enum ChatResultFeedbackKind {
+-	Unhelpful = 0,
+-	Helpful = 1,
+-}
+-
+-export class ChatResponseMarkdownPart {
+-	value: vscode.MarkdownString;
+-	constructor(value: string | vscode.MarkdownString) {
+-		if (typeof value !== 'string' && value.isTrusted === true) {
+-			throw new Error('The boolean form of MarkdownString.isTrusted is NOT supported for chat participants.');
+-		}
+-
+-		this.value = typeof value === 'string' ? new MarkdownString(value) : value;
+-	}
+-}
+-
+-/**
+- * TODO if 'vulnerabilities' is finalized, this should be merged with the base ChatResponseMarkdownPart. I just don't see how to do that while keeping
+- * vulnerabilities in a seperate API proposal in a clean way.
+- */
+-export class ChatResponseMarkdownWithVulnerabilitiesPart {
+-	value: vscode.MarkdownString;
+-	vulnerabilities: vscode.ChatVulnerability[];
+-	constructor(value: string | vscode.MarkdownString, vulnerabilities: vscode.ChatVulnerability[]) {
+-		if (typeof value !== 'string' && value.isTrusted === true) {
+-			throw new Error('The boolean form of MarkdownString.isTrusted is NOT supported for chat participants.');
+-		}
+-
+-		this.value = typeof value === 'string' ? new MarkdownString(value) : value;
+-		this.vulnerabilities = vulnerabilities;
+-	}
+-}
+-
+-export class ChatResponseConfirmationPart {
+-	title: string;
+-	message: string | vscode.MarkdownString;
+-	data: any;
+-	buttons?: string[];
+-
+-	constructor(title: string, message: string | vscode.MarkdownString, data: any, buttons?: string[]) {
+-		this.title = title;
+-		this.message = message;
+-		this.data = data;
+-		this.buttons = buttons;
+-	}
+-}
+-
+-export class ChatResponseFileTreePart {
+-	value: vscode.ChatResponseFileTree[];
+-	baseUri: vscode.Uri;
+-	constructor(value: vscode.ChatResponseFileTree[], baseUri: vscode.Uri) {
+-		this.value = value;
+-		this.baseUri = baseUri;
+-	}
+-}
+-
+-export class ChatResponseMultiDiffPart {
+-	value: vscode.ChatResponseDiffEntry[];
+-	title: string;
+-	readOnly?: boolean;
+-	constructor(value: vscode.ChatResponseDiffEntry[], title: string, readOnly?: boolean) {
+-		this.value = value;
+-		this.title = title;
+-		this.readOnly = readOnly;
+-	}
+-}
+-
+-export class McpToolInvocationContentData {
+-	mimeType: string;
+-	data: Uint8Array;
+-	constructor(data: Uint8Array, mimeType: string) {
+-		this.data = data;
+-		this.mimeType = mimeType;
+-	}
+-}
+-
+-export class ChatSubagentToolInvocationData {
+-	description?: string;
+-	agentName?: string;
+-	prompt?: string;
+-	result?: string;
+-	modelName?: string;
+-	constructor(description?: string, agentName?: string, prompt?: string, result?: string) {
+-		this.description = description;
+-		this.agentName = agentName;
+-		this.prompt = prompt;
+-		this.result = result;
+-	}
+-}
+-
+-export class ChatResponseExternalEditPart {
+-	applied: Thenable<string>;
+-	didGetApplied!: (value: string) => void;
+-
+-	constructor(
+-		public uris: vscode.Uri[],
+-		public callback: () => Thenable<unknown>,
+-	) {
+-		this.applied = new Promise<string>((resolve) => {
+-			this.didGetApplied = resolve;
+-		});
+-	}
+-}
+-
+-export class ChatResponseAnchorPart implements vscode.ChatResponseAnchorPart {
+-	value: vscode.Uri | vscode.Location;
+-	title?: string;
+-
+-	value2: vscode.Uri | vscode.Location | vscode.SymbolInformation;
+-	resolve?(token: vscode.CancellationToken): Thenable<void>;
+-
+-	constructor(value: vscode.Uri | vscode.Location | vscode.SymbolInformation, title?: string) {
+-		// eslint-disable-next-line local/code-no-any-casts
+-		this.value = value as any;
+-		this.value2 = value;
+-		this.title = title;
+-	}
+-}
+-
+-export class ChatResponseProgressPart {
+-	value: string;
+-	constructor(value: string) {
+-		this.value = value;
+-	}
+-}
+-
+-export class ChatResponseProgressPart2 {
+-	value: string;
+-	task?: (progress: vscode.Progress<vscode.ChatResponseWarningPart>) => Thenable<string | void>;
+-	constructor(value: string, task?: (progress: vscode.Progress<vscode.ChatResponseWarningPart>) => Thenable<string | void>) {
+-		this.value = value;
+-		this.task = task;
+-	}
+-}
+-
+-export class ChatResponseThinkingProgressPart {
+-	value: string | string[];
+-	id?: string;
+-	metadata?: { readonly [key: string]: any };
+-	constructor(value: string | string[], id?: string, metadata?: { readonly [key: string]: any }) {
+-		this.value = value;
+-		this.id = id;
+-		this.metadata = metadata;
+-	}
+-}
+-
+-export class ChatResponseHookPart {
+-	hookType: HookTypeValue;
+-	stopReason?: string;
+-	systemMessage?: string;
+-	metadata?: { readonly [key: string]: unknown };
+-	constructor(hookType: HookTypeValue, stopReason?: string, systemMessage?: string, metadata?: { readonly [key: string]: unknown }) {
+-		this.hookType = hookType;
+-		this.stopReason = stopReason;
+-		this.systemMessage = systemMessage;
+-		this.metadata = metadata;
+-	}
+-}
+-
+-export type ChatResponseVoiceProgressStage = 'investigating' | 'planning' | 'editing' | 'validating' | 'recovering';
+-
+-export class ChatResponseVoiceProgressPart {
+-	readonly id: ChatResponseVoiceProgressStage;
+-	readonly value: string;
+-	constructor(id: ChatResponseVoiceProgressStage, value: string) {
+-		this.id = id;
+-		this.value = value;
+-	}
+-}
+-
+-export class ChatResponseAutoModeResolutionPart {
+-	resolvedModel: { id: string; name: string } | undefined;
+-	constructor(resolvedModel?: { id: string; name: string }) {
+-		this.resolvedModel = resolvedModel;
+-	}
+-}
+-
+-export class ChatResponseWarningPart {
+-	value: vscode.MarkdownString;
+-	constructor(value: string | vscode.MarkdownString) {
+-		if (typeof value !== 'string' && value.isTrusted === true) {
+-			throw new Error('The boolean form of MarkdownString.isTrusted is NOT supported for chat participants.');
+-		}
+-
+-		this.value = typeof value === 'string' ? new MarkdownString(value) : value;
+-	}
+-}
+-
+-export class ChatResponseInfoPart {
+-	value: vscode.MarkdownString;
+-	constructor(value: string | vscode.MarkdownString) {
+-		if (typeof value !== 'string' && value.isTrusted === true) {
+-			throw new Error('The boolean form of MarkdownString.isTrusted is NOT supported for chat participants.');
+-		}
+-
+-		this.value = typeof value === 'string' ? new MarkdownString(value) : value;
+-	}
+-}
+-
+-export class ChatResponseCommandButtonPart {
+-	value: vscode.Command;
+-	constructor(value: vscode.Command) {
+-		this.value = value;
+-	}
+-}
+-
+-export class ChatResponseReferencePart {
+-	value: vscode.Uri | vscode.Location | { variableName: string; value?: vscode.Uri | vscode.Location } | string;
+-	iconPath?: vscode.Uri | vscode.ThemeIcon | { light: vscode.Uri; dark: vscode.Uri };
+-	options?: { status?: { description: string; kind: vscode.ChatResponseReferencePartStatusKind }; diffMeta?: { added: number; removed: number } };
+-	constructor(value: vscode.Uri | vscode.Location | { variableName: string; value?: vscode.Uri | vscode.Location } | string, iconPath?: vscode.Uri | vscode.ThemeIcon | { light: vscode.Uri; dark: vscode.Uri }, options?: { status?: { description: string; kind: vscode.ChatResponseReferencePartStatusKind } }) {
+-		this.value = value;
+-		this.iconPath = iconPath;
+-		this.options = options;
+-	}
+-}
+-
+-export class ChatResponseCodeblockUriPart {
+-	isEdit?: boolean;
+-	undoStopId?: string;
+-	value: vscode.Uri;
+-	constructor(value: vscode.Uri, isEdit?: boolean, undoStopId?: string) {
+-		this.value = value;
+-		this.isEdit = isEdit;
+-		this.undoStopId = undoStopId;
+-	}
+-}
+-
+-export class ChatResponseCodeCitationPart {
+-	value: vscode.Uri;
+-	license: string;
+-	snippet: string;
+-	constructor(value: vscode.Uri, license: string, snippet: string) {
+-		this.value = value;
+-		this.license = license;
+-		this.snippet = snippet;
+-	}
+-}
+-
+-export class ChatResponseMovePart {
+-	constructor(
+-		public readonly uri: vscode.Uri,
+-		public readonly range: vscode.Range,
+-	) {
+-	}
+-}
+-
+-export class ChatResponseExtensionsPart {
+-	constructor(
+-		public readonly extensions: string[],
+-	) {
+-	}
+-}
+-
+-export class ChatResponsePullRequestPart {
+-	public readonly uri?: vscode.Uri;
+-	public readonly command: vscode.Command;
+-
+-	constructor(
+-		uriOrCommand: vscode.Uri | vscode.Command,
+-		public readonly title: string,
+-		public readonly description: string,
+-		public readonly author: string,
+-		public readonly linkTag: string
+-	) {
+-		if (isUriComponents(uriOrCommand)) {
+-			this.uri = uriOrCommand as vscode.Uri;
+-			this.command = {
+-				title: 'Open Pull Request',
+-				command: 'vscode.open',
+-				arguments: [uriOrCommand]
+-			};
+-		} else {
+-			this.command = uriOrCommand;
+-		}
+-	}
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.ChatResponsePullRequestPart,
+-			uri: this.uri,
+-			title: this.title,
+-			description: this.description,
+-			author: this.author
+-		};
+-	}
+-}
+-
+-/**
+- * The type of question for a chat question carousel.
+- */
+-export enum ChatQuestionType {
+-	/**
+-	 * A free-form text input question.
+-	 */
+-	Text = 1,
+-	/**
+-	 * A single-select question with radio buttons.
+-	 */
+-	SingleSelect = 2,
+-	/**
+-	 * A multi-select question with checkboxes.
+-	 */
+-	MultiSelect = 3
+-}
+-
+-/**
+- * Represents a question to be displayed in a chat question carousel.
+- * Questions can be of type 'text' for free-form input, 'singleSelect' for radio buttons,
+- * or 'multiSelect' for checkboxes.
+- */
+-export class ChatQuestion {
+-	/** Unique identifier for the question. */
+-	id: string;
+-	/** The type of question: Text for free-form input, SingleSelect for radio buttons, MultiSelect for checkboxes. */
+-	type: ChatQuestionType;
+-	/** The title/header of the question. */
+-	title: string;
+-	/** Optional detailed message or description for the question. */
+-	message?: string | vscode.MarkdownString;
+-	/** Options for singleSelect or multiSelect questions. */
+-	options?: { id: string; label: string; value: unknown }[];
+-	/** The id(s) of the default selected option(s). */
+-	defaultValue?: string | string[];
+-	/** Whether to allow free-form text input in addition to predefined options. */
+-	allowFreeformInput?: boolean;
+-
+-	constructor(
+-		id: string,
+-		type: ChatQuestionType,
+-		title: string,
+-		options?: {
+-			message?: string | vscode.MarkdownString;
+-			options?: { id: string; label: string; value: unknown }[];
+-			defaultValue?: string | string[];
+-			allowFreeformInput?: boolean;
+-		}
+-	) {
+-		this.id = id;
+-		this.type = type;
+-		this.title = title;
+-		this.message = options?.message;
+-		this.options = options?.options;
+-		this.defaultValue = options?.defaultValue;
+-		this.allowFreeformInput = options?.allowFreeformInput;
+-	}
+-}
+-
+-/**
+- * A carousel view for presenting multiple questions inline in the chat response.
+- * Users can navigate between questions and submit their answers.
+- */
+-export class ChatResponseQuestionCarouselPart {
+-	/** The questions to display in the carousel. */
+-	questions: ChatQuestion[];
+-	/** Whether users can skip answering the questions. */
+-	allowSkip: boolean;
+-
+-	constructor(questions: ChatQuestion[], allowSkip: boolean = true) {
+-		this.questions = questions;
+-		this.allowSkip = allowSkip;
+-	}
+-}
+-
+-export class ChatResponseTextEditPart implements vscode.ChatResponseTextEditPart {
+-	uri: vscode.Uri;
+-	edits: vscode.TextEdit[];
+-	isDone?: boolean;
+-	autoTier?: vscode.ChatAutoModeTier;
+-	constructor(uri: vscode.Uri, editsOrDone: vscode.TextEdit | vscode.TextEdit[] | true) {
+-		this.uri = uri;
+-		if (editsOrDone === true) {
+-			this.isDone = true;
+-			this.edits = [];
+-		} else {
+-			this.edits = Array.isArray(editsOrDone) ? editsOrDone : [editsOrDone];
+-		}
+-	}
+-}
+-
+-export class ChatResponseNotebookEditPart implements vscode.ChatResponseNotebookEditPart {
+-	uri: vscode.Uri;
+-	edits: vscode.NotebookEdit[];
+-	isDone?: boolean;
+-	autoTier?: vscode.ChatAutoModeTier;
+-	constructor(uri: vscode.Uri, editsOrDone: vscode.NotebookEdit | vscode.NotebookEdit[] | true) {
+-		this.uri = uri;
+-		if (editsOrDone === true) {
+-			this.isDone = true;
+-			this.edits = [];
+-		} else {
+-			this.edits = Array.isArray(editsOrDone) ? editsOrDone : [editsOrDone];
+-
+-		}
+-	}
+-}
+-
+-export class ChatResponseWorkspaceEditPart implements vscode.ChatResponseWorkspaceEditPart {
+-	edits: vscode.ChatWorkspaceFileEdit[];
+-	constructor(edits: vscode.ChatWorkspaceFileEdit[]) {
+-		this.edits = edits;
+-	}
+-}
+-
+-export interface ChatTerminalToolInvocationData2 {
+-	commandLine: {
+-		original: string;
+-		userEdited?: string;
+-		toolEdited?: string;
+-	};
+-	language: string;
+-}
+-
+-export enum ChatTodoStatus {
+-	NotStarted = 1,
+-	InProgress = 2,
+-	Completed = 3
+-}
+-
+-export enum ChatDebugSubagentStatus {
+-	Running = 0,
+-	Completed = 1,
+-	Failed = 2
+-}
+-
+-export class ChatToolInvocationPart {
+-	toolName: string;
+-	toolCallId: string;
+-	errorMessage?: string;
+-	invocationMessage?: string | vscode.MarkdownString;
+-	originMessage?: string | vscode.MarkdownString;
+-	pastTenseMessage?: string | vscode.MarkdownString;
+-	isConfirmed?: boolean;
+-	isComplete?: boolean;
+-	toolSpecificData?: ChatTerminalToolInvocationData2;
+-	subAgentInvocationId?: string;
+-	subAgentName?: string;
+-	presentation?: 'hidden' | 'hiddenAfterComplete' | undefined;
+-
+-	constructor(toolName: string,
+-		toolCallId: string,
+-		errorMessage?: string) {
+-		this.toolName = toolName;
+-		this.toolCallId = toolCallId;
+-		this.errorMessage = errorMessage;
+-	}
+-}
+-
+-export class ChatRequestTurn implements vscode.ChatRequestTurn2 {
+-	isRequestHidden?: boolean;
+-
+-	constructor(
+-		readonly prompt: string,
+-		readonly command: string | undefined,
+-		readonly references: vscode.ChatPromptReference[],
+-		readonly participant: string,
+-		readonly toolReferences: vscode.ChatLanguageModelToolReference[],
+-		readonly editedFileEvents?: vscode.ChatRequestEditedFileEvent[],
+-		readonly id?: string,
+-		readonly modelId?: string,
+-		readonly modeInstructions2?: vscode.ChatRequestModeInstructions,
+-		readonly isSystemInitiated?: boolean,
+-	) { }
+-}
+-
+-export class ChatResponseTurn implements vscode.ChatResponseTurn {
+-
+-	constructor(
+-		readonly response: ReadonlyArray<ChatResponseMarkdownPart | ChatResponseFileTreePart | ChatResponseAnchorPart | ChatResponseCommandButtonPart>,
+-		readonly result: vscode.ChatResult,
+-		readonly participant: string,
+-		readonly command?: string
+-	) { }
+-}
+-
+-export class ChatResponseTurn2 implements vscode.ChatResponseTurn2 {
+-
+-	constructor(
+-		readonly response: ReadonlyArray<ChatResponseMarkdownPart | ChatResponseFileTreePart | ChatResponseAnchorPart | ChatResponseCommandButtonPart | ChatResponseExtensionsPart | ChatToolInvocationPart>,
+-		readonly result: vscode.ChatResult,
+-		readonly participant: string,
+-		readonly command?: string
+-	) { }
+-}
+-
+-export enum ChatLocation {
+-	Panel = 1,
+-	Terminal = 2,
+-	Notebook = 3,
+-	Editor = 4,
+-}
+-
+-export enum ChatSessionStatus {
+-	Failed = 0,
+-	Completed = 1,
+-	InProgress = 2,
+-	NeedsInput = 3
+-}
+-
+-export class ChatSessionCustomizationType {
+-	static readonly Agent = new ChatSessionCustomizationType('agent');
+-	static readonly Skill = new ChatSessionCustomizationType('skill');
+-	static readonly Instructions = new ChatSessionCustomizationType('instructions');
+-	static readonly Prompt = new ChatSessionCustomizationType('prompt');
+-	static readonly Hook = new ChatSessionCustomizationType('hook');
+-	static readonly Plugins = new ChatSessionCustomizationType('plugins');
+-
+-	constructor(public readonly id: string) { }
+-}
+-
+-export enum ChatDebugLogLevel {
+-	Trace = 0,
+-	Info = 1,
+-	Warning = 2,
+-	Error = 3
+-}
+-
+-export enum ChatDebugToolCallResult {
+-	Success = 0,
+-	Error = 1
+-}
+-
+-export enum ChatDebugHookResult {
+-	Success = 0,
+-	Error = 1,
+-	NonBlockingError = 2
+-}
+-
+-export class ChatDebugToolCallEvent {
+-	readonly _kind = 'toolCall';
+-	id?: string;
+-	sessionResource?: vscode.Uri;
+-	created: Date;
+-	parentEventId?: string;
+-	toolName: string;
+-	toolCallId?: string;
+-	input?: string;
+-	output?: string;
+-	result?: ChatDebugToolCallResult;
+-	durationInMillis?: number;
+-
+-	constructor(toolName: string, created: Date) {
+-		this.toolName = toolName;
+-		this.created = created;
+-	}
+-}
+-
+-export class ChatDebugModelTurnEvent {
+-	readonly _kind = 'modelTurn';
+-	id?: string;
+-	sessionResource?: vscode.Uri;
+-	created: Date;
+-	parentEventId?: string;
+-	model?: string;
+-	requestName?: string;
+-	inputTokens?: number;
+-	outputTokens?: number;
+-	cachedTokens?: number;
+-	totalTokens?: number;
+-	cost?: number;
+-	copilotUsageNanoAiu?: number;
+-	durationInMillis?: number;
+-
+-	constructor(created: Date) {
+-		this.created = created;
+-	}
+-}
+-
+-export class ChatDebugGenericEvent {
+-	readonly _kind = 'generic';
+-	id?: string;
+-	sessionResource?: vscode.Uri;
+-	created: Date;
+-	parentEventId?: string;
+-	name: string;
+-	details?: string;
+-	level: ChatDebugLogLevel;
+-	category?: string;
+-
+-	constructor(name: string, level: ChatDebugLogLevel, created: Date) {
+-		this.name = name;
+-		this.level = level;
+-		this.created = created;
+-	}
+-}
+-
+-export class ChatDebugSubagentInvocationEvent {
+-	readonly _kind = 'subagentInvocation';
+-	id?: string;
+-	sessionResource?: vscode.Uri;
+-	created: Date;
+-	parentEventId?: string;
+-	agentName: string;
+-	description?: string;
+-	status?: ChatDebugSubagentStatus;
+-	durationInMillis?: number;
+-	toolCallCount?: number;
+-	modelTurnCount?: number;
+-
+-	constructor(agentName: string, created: Date) {
+-		this.agentName = agentName;
+-		this.created = created;
+-	}
+-}
+-
+-export class ChatDebugMessageSection {
+-	name: string;
+-	content: string;
+-
+-	constructor(name: string, content: string) {
+-		this.name = name;
+-		this.content = content;
+-	}
+-}
+-
+-export class ChatDebugUserMessageEvent {
+-	readonly _kind = 'userMessage';
+-	id?: string;
+-	sessionResource?: vscode.Uri;
+-	created: Date;
+-	parentEventId?: string;
+-	message: string;
+-	sections: ChatDebugMessageSection[];
+-
+-	constructor(message: string, created: Date) {
+-		this.message = message;
+-		this.created = created;
+-		this.sections = [];
+-	}
+-}
+-
+-export class ChatDebugAgentResponseEvent {
+-	readonly _kind = 'agentResponse';
+-	id?: string;
+-	sessionResource?: vscode.Uri;
+-	created: Date;
+-	parentEventId?: string;
+-	message: string;
+-	sections: ChatDebugMessageSection[];
+-
+-	constructor(message: string, created: Date) {
+-		this.message = message;
+-		this.created = created;
+-		this.sections = [];
+-	}
+-}
+-
+-export class ChatDebugEventTextContent {
+-	readonly _kind = 'text';
+-	value: string;
+-
+-	constructor(value: string) {
+-		this.value = value;
+-	}
+-}
+-
+-export enum ChatDebugMessageContentType {
+-	User = 0,
+-	Agent = 1
+-}
+-
+-export class ChatDebugEventMessageContent {
+-	readonly _kind = 'messageContent';
+-	type: ChatDebugMessageContentType;
+-	message: string;
+-	sections: ChatDebugMessageSection[];
+-
+-	constructor(type: ChatDebugMessageContentType, message: string, sections: ChatDebugMessageSection[]) {
+-		this.type = type;
+-		this.message = message;
+-		this.sections = sections;
+-	}
+-}
+-
+-export class ChatDebugEventToolCallContent {
+-	readonly _kind = 'toolCallContent';
+-	toolName: string;
+-	result?: ChatDebugToolCallResult;
+-	durationInMillis?: number;
+-	input?: string;
+-	output?: string;
+-
+-	constructor(toolName: string) {
+-		this.toolName = toolName;
+-	}
+-}
+-
+-export class ChatDebugEventModelTurnContent {
+-	readonly _kind = 'modelTurnContent';
+-	requestName: string;
+-	model?: string;
+-	status?: string;
+-	durationInMillis?: number;
+-	timeToFirstTokenInMillis?: number;
+-	requestId?: string;
+-	maxInputTokens?: number;
+-	maxOutputTokens?: number;
+-	inputTokens?: number;
+-	outputTokens?: number;
+-	cachedTokens?: number;
+-	totalTokens?: number;
+-	requestOptions?: string;
+-	errorMessage?: string;
+-	sections?: ChatDebugMessageSection[];
+-
+-	constructor(requestName: string) {
+-		this.requestName = requestName;
+-	}
+-}
+-
+-export class ChatDebugEventHookContent {
+-	readonly _kind = 'hookContent';
+-	hookType: string;
+-	command?: string;
+-	result?: ChatDebugHookResult;
+-	durationInMillis?: number;
+-	input?: string;
+-	output?: string;
+-	exitCode?: number;
+-	errorMessage?: string;
+-
+-	constructor(hookType: string) {
+-		this.hookType = hookType;
+-	}
+-}
+-
+-export class ChatSessionChangedFile {
+-	constructor(public readonly uri: vscode.Uri, public readonly originalUri: vscode.Uri | undefined, public readonly modifiedUri: vscode.Uri | undefined, public readonly insertions: number, public readonly deletions: number) { }
+-}
+-
+-export enum ChatResponseReferencePartStatusKind {
+-	Complete = 1,
+-	Partial = 2,
+-	Omitted = 3
+-}
+-
+-export enum ChatResponseClearToPreviousToolInvocationReason {
+-	NoReason = 0,
+-	FilteredContentRetry = 1,
+-	CopyrightContentRetry = 2,
+-}
+-
+-export class ChatRequestEditorData implements vscode.ChatRequestEditorData {
+-	constructor(
+-		readonly editor: vscode.TextEditor,
+-		readonly document: vscode.TextDocument,
+-		readonly selection: vscode.Selection,
+-		readonly wholeRange: vscode.Range,
+-	) { }
+-}
+-
+-export class ChatRequestNotebookData implements vscode.ChatRequestNotebookData {
+-	constructor(
+-		readonly cell: vscode.TextDocument
+-	) { }
+-}
+-
+-export class ChatReferenceBinaryData implements vscode.ChatReferenceBinaryData {
+-	mimeType: string;
+-	data: () => Thenable<Uint8Array>;
+-	reference?: vscode.Uri;
+-	isPasted?: boolean;
+-	isURL?: boolean;
+-	constructor(mimeType: string, data: () => Thenable<Uint8Array>, reference?: vscode.Uri, isPasted?: boolean, isURL?: boolean) {
+-		this.mimeType = mimeType;
+-		this.data = data;
+-		this.reference = reference;
+-		this.isPasted = isPasted;
+-		this.isURL = isURL;
+-	}
+-}
+-
+-export class ChatReferenceDiagnostic implements vscode.ChatReferenceDiagnostic {
+-	constructor(public readonly diagnostics: [vscode.Uri, vscode.Diagnostic[]][]) { }
+-}
+-
+-export enum LanguageModelChatApiType {
+-	ChatCompletions = 1,
+-	Responses = 2,
+-	Messages = 3
+-}
+-
+-export enum LanguageModelChatMessageRole {
+-	User = 1,
+-	Assistant = 2,
+-	System = 3
+-}
+-
+-export class LanguageModelToolResultPart implements vscode.LanguageModelToolResultPart {
+-
+-	callId: string;
+-	content: (LanguageModelTextPart | LanguageModelPromptTsxPart | unknown)[];
+-	isError: boolean;
+-
+-	constructor(callId: string, content: (LanguageModelTextPart | LanguageModelPromptTsxPart | unknown)[], isError?: boolean) {
+-		this.callId = callId;
+-		this.content = content;
+-		this.isError = isError ?? false;
+-	}
+-}
+-
+-
+-export enum ChatErrorLevel {
+-	Info = 0,
+-	Warning = 1,
+-	Error = 2
+-}
+-
+-export enum ChatInputNotificationSeverity {
+-	Info = 0,
+-	Warning = 1,
+-	Error = 2,
+-}
+-
+-export class LanguageModelChatMessage implements vscode.LanguageModelChatMessage {
+-
+-	static User(content: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[], name?: string): LanguageModelChatMessage {
+-		return new LanguageModelChatMessage(LanguageModelChatMessageRole.User, content, name);
+-	}
+-
+-	static Assistant(content: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[], name?: string): LanguageModelChatMessage {
+-		return new LanguageModelChatMessage(LanguageModelChatMessageRole.Assistant, content, name);
+-	}
+-
+-	role: vscode.LanguageModelChatMessageRole;
+-
+-	private _content: (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[] = [];
+-
+-	set content(value: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[]) {
+-		if (typeof value === 'string') {
+-			// we changed this and still support setting content with a string property. this keep the API runtime stable
+-			// despite the breaking change in the type definition.
+-			this._content = [new LanguageModelTextPart(value)];
+-		} else {
+-			this._content = value;
+-		}
+-	}
+-
+-	get content(): (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[] {
+-		return this._content;
+-	}
+-
+-	name: string | undefined;
+-
+-	constructor(role: vscode.LanguageModelChatMessageRole, content: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[], name?: string) {
+-		this.role = role;
+-		this.content = content;
+-		this.name = name;
+-	}
+-}
+-
+-export class LanguageModelChatMessage2 implements vscode.LanguageModelChatMessage2 {
+-
+-	static User(content: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[], name?: string): LanguageModelChatMessage2 {
+-		return new LanguageModelChatMessage2(LanguageModelChatMessageRole.User, content, name);
+-	}
+-
+-	static Assistant(content: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[], name?: string): LanguageModelChatMessage2 {
+-		return new LanguageModelChatMessage2(LanguageModelChatMessageRole.Assistant, content, name);
+-	}
+-
+-	role: vscode.LanguageModelChatMessageRole;
+-
+-	private _content: (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart | LanguageModelThinkingPart)[] = [];
+-
+-	set content(value: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart | LanguageModelThinkingPart)[]) {
+-		if (typeof value === 'string') {
+-			// we changed this and still support setting content with a string property. this keep the API runtime stable
+-			// despite the breaking change in the type definition.
+-			this._content = [new LanguageModelTextPart(value)];
+-		} else {
+-			this._content = value;
+-		}
+-	}
+-
+-	get content(): (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart | LanguageModelThinkingPart)[] {
+-		return this._content;
+-	}
+-
+-	// Temp to avoid breaking changes
+-	set content2(value: (string | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart)[] | undefined) {
+-		if (value) {
+-			this.content = value.map(part => {
+-				if (typeof part === 'string') {
+-					return new LanguageModelTextPart(part);
+-				}
+-				return part;
+-			});
+-		}
+-	}
+-
+-	get content2(): (string | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart | LanguageModelThinkingPart)[] | undefined {
+-		return this.content.map(part => {
+-			if (part instanceof LanguageModelTextPart) {
+-				return part.value;
+-			}
+-			return part;
+-		});
+-	}
+-
+-	name: string | undefined;
+-
+-	constructor(role: vscode.LanguageModelChatMessageRole, content: string | (LanguageModelTextPart | LanguageModelToolResultPart | LanguageModelToolCallPart | LanguageModelDataPart | LanguageModelThinkingPart)[], name?: string) {
+-		this.role = role;
+-		this.content = content;
+-		this.name = name;
+-	}
+-}
+-
+-
+-export class LanguageModelToolCallPart implements vscode.LanguageModelToolCallPart {
+-	callId: string;
+-	name: string;
+-	input: any;
+-
+-	constructor(callId: string, name: string, input: any) {
+-		this.callId = callId;
+-		this.name = name;
+-
+-		this.input = input;
+-	}
+-}
+-
+-export enum LanguageModelPartAudience {
+-	Assistant = 0,
+-	User = 1,
+-	Extension = 2,
+-}
+-
+-export class LanguageModelTextPart implements vscode.LanguageModelTextPart2 {
+-	value: string;
+-	audience: vscode.LanguageModelPartAudience[] | undefined;
+-
+-	constructor(value: string, audience?: vscode.LanguageModelPartAudience[]) {
+-		this.value = value;
+-		audience = audience;
+-	}
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.LanguageModelTextPart,
+-			value: this.value,
+-			audience: this.audience,
+-		};
+-	}
+-}
+-
+-export class LanguageModelDataPart implements vscode.LanguageModelDataPart2 {
+-	mimeType: string;
+-	data: Uint8Array<ArrayBufferLike>;
+-	audience: vscode.LanguageModelPartAudience[] | undefined;
+-
+-	constructor(data: Uint8Array<ArrayBufferLike>, mimeType: string, audience?: vscode.LanguageModelPartAudience[]) {
+-		this.mimeType = mimeType;
+-		this.data = data;
+-		this.audience = audience;
+-	}
+-
+-	static image(data: Uint8Array<ArrayBufferLike>, mimeType: string): vscode.LanguageModelDataPart {
+-		return new LanguageModelDataPart(data, mimeType);
+-	}
+-
+-	static json(value: object, mime: string = 'text/x-json'): vscode.LanguageModelDataPart {
+-		const rawStr = JSON.stringify(value, undefined, '\t');
+-		return new LanguageModelDataPart(VSBuffer.fromString(rawStr).buffer, mime);
+-	}
+-
+-	static text(value: string, mime: string = Mimes.text): vscode.LanguageModelDataPart {
+-		return new LanguageModelDataPart(VSBuffer.fromString(value).buffer, mime);
+-	}
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.LanguageModelDataPart,
+-			mimeType: this.mimeType,
+-			data: encodeBase64(VSBuffer.wrap(this.data)),
+-			audience: this.audience
+-		};
+-	}
+-}
+-
+-export enum ChatImageMimeType {
+-	PNG = 'image/png',
+-	JPEG = 'image/jpeg',
+-	GIF = 'image/gif',
+-	WEBP = 'image/webp',
+-	BMP = 'image/bmp',
+-}
+-
+-export class LanguageModelThinkingPart implements vscode.LanguageModelThinkingPart {
+-	value: string | string[];
+-	id?: string;
+-	metadata?: { readonly [key: string]: any };
+-
+-	constructor(value: string | string[], id?: string, metadata?: { readonly [key: string]: any }) {
+-		this.value = value;
+-		this.id = id;
+-		this.metadata = metadata;
+-	}
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.LanguageModelThinkingPart,
+-			value: this.value,
+-			id: this.id,
+-			metadata: this.metadata,
+-		};
+-	}
+-}
+-
+-
+-
+-export class LanguageModelPromptTsxPart {
+-	value: unknown;
+-
+-	constructor(value: unknown) {
+-		this.value = value;
+-	}
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.LanguageModelPromptTsxPart,
+-			value: this.value,
+-		};
+-	}
+-}
+-
+-/**
+- * @deprecated
+- */
+-export class LanguageModelChatSystemMessage {
+-	content: string;
+-	constructor(content: string) {
+-		this.content = content;
+-	}
+-}
+-
+-
+-/**
+- * @deprecated
+- */
+-export class LanguageModelChatUserMessage {
+-	content: string;
+-	name: string | undefined;
+-
+-	constructor(content: string, name?: string) {
+-		this.content = content;
+-		this.name = name;
+-	}
+-}
+-
+-/**
+- * @deprecated
+- */
+-export class LanguageModelChatAssistantMessage {
+-	content: string;
+-	name?: string;
+-
+-	constructor(content: string, name?: string) {
+-		this.content = content;
+-		this.name = name;
+-	}
+-}
+-
+-export class LanguageModelError extends Error {
+-
+-	static readonly #name = 'LanguageModelError';
+-
+-	static NotFound(message?: string): LanguageModelError {
+-		return new LanguageModelError(message, LanguageModelError.NotFound.name);
+-	}
+-
+-	static NoPermissions(message?: string): LanguageModelError {
+-		return new LanguageModelError(message, LanguageModelError.NoPermissions.name);
+-	}
+-
+-	static Blocked(message?: string): LanguageModelError {
+-		return new LanguageModelError(message, LanguageModelError.Blocked.name);
+-	}
+-
+-	static RateLimited(message?: string, retryAfter?: number): LanguageModelError {
+-		return new LanguageModelError(message, LanguageModelError.RateLimited.name, undefined, retryAfter);
+-	}
+-
+-	static tryDeserialize(data: SerializedLanguageModelError): LanguageModelError | undefined {
+-		if (data.name !== LanguageModelError.#name) {
+-			return undefined;
+-		}
+-		return new LanguageModelError(data.message, data.code, data.cause, data.retryAfter);
+-	}
+-
+-	readonly code: string;
+-	readonly retryAfter?: number;
+-
+-	constructor(message?: string, code?: string, cause?: Error, retryAfter?: number) {
+-		super(message, { cause });
+-		this.name = LanguageModelError.#name;
+-		this.code = code ?? '';
+-		if (typeof retryAfter === 'number' && retryAfter >= 0) {
+-			this.retryAfter = retryAfter;
+-		}
+-	}
+-
+-}
+-
+-type SerializedLanguageModelError = SerializedError & { readonly retryAfter?: number };
+-
+-/** Like {@link transformErrorForSerialization}, but keeps {@link LanguageModelError.retryAfter}. */
+-export function serializeLanguageModelError(error: unknown): SerializedLanguageModelError {
+-	const data: SerializedLanguageModelError = transformErrorForSerialization(error);
+-	return error instanceof LanguageModelError && error.retryAfter !== undefined ? { ...data, retryAfter: error.retryAfter } : data;
+-}
+-
+-export class LanguageModelToolResult {
+-	constructor(public content: (LanguageModelTextPart | LanguageModelPromptTsxPart | LanguageModelDataPart)[]) { }
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.LanguageModelToolResult,
+-			content: this.content,
+-		};
+-	}
+-}
+-
+-export class LanguageModelToolResult2 {
+-	constructor(public content: (LanguageModelTextPart | LanguageModelPromptTsxPart | LanguageModelDataPart)[]) { }
+-
+-	toJSON() {
+-		return {
+-			$mid: MarshalledId.LanguageModelToolResult,
+-			content: this.content,
+-		};
+-	}
+-}
+-
+-export class ExtendedLanguageModelToolResult extends LanguageModelToolResult {
+-	toolResultMessage?: string | MarkdownString;
+-	toolResultDetails?: Array<URI | Location>;
+-	toolMetadata?: unknown;
+-	hasError?: boolean;
+-}
+-
+-export enum LanguageModelChatToolMode {
+-	Auto = 1,
+-	Required = 2
+-}
+-
+-export class LanguageModelToolExtensionSource implements vscode.LanguageModelToolExtensionSource {
+-	constructor(public readonly id: string, public readonly label: string) { }
+-}
+-
+-export class LanguageModelToolMCPSource implements vscode.LanguageModelToolMCPSource {
+-	constructor(public readonly label: string, public readonly name: string, public readonly instructions: string | undefined) { }
+-}
+-
+-//#endregion
+-
+-//#region ai
+-
+-export enum RelatedInformationType {
+-	SymbolInformation = 1,
+-	CommandInformation = 2,
+-	SearchInformation = 3,
+-	SettingInformation = 4
+-}
+-
+-export enum SettingsSearchResultKind {
+-	EMBEDDED = 1,
+-	LLM_RANKED = 2,
+-	CANCELED = 3,
+-}
+-
+-//#endregion
+-
+ //#region Speech
+ 
+ export enum SpeechToTextStatus {
+@@ -4328,37 +3093,3 @@ export enum KeywordRecognitionStatus {
+ }
+ 
+ //#endregion
+-
+-//#region MCP
+-export enum McpToolAvailability {
+-	Initial = 0,
+-	Dynamic = 1,
+-}
+-
+-export class McpStdioServerDefinition implements vscode.McpStdioServerDefinition {
+-	cwd?: URI;
+-
+-	constructor(
+-		public label: string,
+-		public command: string,
+-		public args: string[],
+-		public env: Record<string, string | number | null> = {},
+-		public version?: string,
+-		public metadata?: vscode.McpServerMetadata,
+-	) { }
+-}
+-
+-export class McpHttpServerDefinition implements vscode.McpHttpServerDefinition {
+-	constructor(
+-		public label: string,
+-		public uri: URI,
+-		public headers: Record<string, string> = {},
+-		public version?: string,
+-		public metadata?: vscode.McpServerMetadata,
+-		public authentication?: { providerId: string; scopes: string[] },
+-	) { }
+-}
+-//#endregion
+-
+-//#region Chat Prompt Files
+-//#endregion
+--- a/src/vs/workbench/api/node/extHost.node.services.ts
++++ b/src/vs/workbench/api/node/extHost.node.services.ts
+@@ -27,8 +27,6 @@ import { SyncDescriptor } from '../../../platform/instantiation/common/descripto
+ import { ISignService } from '../../../platform/sign/common/sign.js';
+ import { SignService } from '../../../platform/sign/node/signService.js';
+ import { ExtHostTelemetry, IExtHostTelemetry } from '../common/extHostTelemetry.js';
+-import { IExtHostMpcService } from '../common/extHostMcp.js';
+-import { NodeExtHostMpcService } from './extHostMcpNode.js';
+ import { IExtHostAuthentication } from '../common/extHostAuthentication.js';
+ import { NodeExtHostAuthentication } from './extHostAuthentication.js';
+ import { IExtHostBrowserTunnelProxy } from '../common/extHostBrowserTunnelProxy.js';
+@@ -54,5 +52,4 @@ registerSingleton(IExtHostTask, ExtHostTask, InstantiationType.Eager);
+ registerSingleton(IExtHostTerminalService, ExtHostTerminalService, InstantiationType.Eager);
+ registerSingleton(IExtHostTunnelService, NodeExtHostTunnelService, InstantiationType.Eager);
+ registerSingleton(IExtHostVariableResolverProvider, NodeExtHostVariableResolverProviderService, InstantiationType.Eager);
+-registerSingleton(IExtHostMpcService, NodeExtHostMpcService, InstantiationType.Eager);
+ registerSingleton(IExtHostBrowserTunnelProxy, NodeExtHostBrowserTunnelProxy, InstantiationType.Eager);
+--- a/src/vs/workbench/api/test/browser/extHostTypes.test.ts
++++ b/src/vs/workbench/api/test/browser/extHostTypes.test.ts
+@@ -781,16 +781,4 @@ suite('ExtHostTypes', function () {
+ 		assert.throws(() => types.FileDecoration.validate({ badge: 'ããã' }));
+ 	});
+ 
+-	test('runtime stable, type-def changed', function () {
+-		// see https://github.com/microsoft/vscode/issues/231938
+-		const m = new types.LanguageModelChatMessage(types.LanguageModelChatMessageRole.User, []);
+-		assert.deepStrictEqual(m.content, []);
+-		m.content = 'Hello';
+-		assert.deepStrictEqual(m.content, [new types.LanguageModelTextPart('Hello')]);
+-	});
+-
+-	test('LanguageModelError.RateLimited keeps retryAfter across serialization', function () {
+-		const error = types.LanguageModelError.tryDeserialize(types.serializeLanguageModelError(types.LanguageModelError.RateLimited('Too many requests', 1500)));
+-		assert.deepStrictEqual({ name: error?.name, code: error?.code, retryAfter: error?.retryAfter }, { name: 'LanguageModelError', code: 'RateLimited', retryAfter: 1500 });
+-	});
+ });

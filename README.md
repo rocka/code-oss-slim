@@ -3,7 +3,9 @@
 
 # code-oss-slim
 
-Code - OSS distribution based without AI features.
+[Code - OSS](https://github.com/microsoft/vscode) distribution without AI features.
+
+![Code - OSS Slim on KDE Plasma](https://github.com/user-attachments/assets/b70b2233-d936-41a1-8a89-35db24627f76)
 
 ## What's removed
 

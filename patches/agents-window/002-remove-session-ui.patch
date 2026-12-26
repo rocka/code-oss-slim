@@ -1,0 +1,491 @@
+--- a/src/vs/workbench/browser/parts/titlebar/commandCenterLabel.ts
++++ b/src/vs/workbench/browser/parts/titlebar/commandCenterLabel.ts
+@@ -9,42 +9,28 @@ import { Disposable, MutableDisposable } from '../../../../base/common/lifecycle
+ import { localize } from '../../../../nls.js';
+ import { IHoverService } from '../../../../platform/hover/browser/hover.js';
+ import { IFolderLocation } from '../../../../platform/workspace/common/folderLocations.js';
+-import { getSessionWorkspaceTitleAriaLabel, ISessionWorkspaceTitle, renderSessionWorkspaceTitle } from '../../../services/sessions/browser/sessionWorkspaceTitle.js';
+ 
+ /**
+  * Renders the label of the command center into an element. While the folder is at an alternate location this is
+- * the name and a group with the location's icon and label, as the Explorer and the status bar show it. With a session's
+- * workspace title, as an empty window in Agents mode has, it is that title, as the Agents window shows it.
++ * the name and a group with the location's icon and label, as the Explorer and the status bar show it.
+  */
+ export class CommandCenterLabel extends Disposable {
+ 
+ 	private readonly hovers = this._register(new MutableDisposable());
+ 
+-	/**
+-	 * @param tooltip the hover of the command center the label is in, which a session's workspace title shows over its
+-	 * names while they fit
+-	 */
+ 	constructor(
+ 		private readonly labelElement: HTMLElement,
+ 		private readonly hoverDelegate: IHoverDelegate,
+-		private readonly tooltip: (() => string | undefined) | undefined,
+ 		@IHoverService private readonly hoverService: IHoverService
+ 	) {
+ 		super();
+ 	}
+ 
+-	update(text: string, location: IFolderLocation | undefined, sessionWorkspaceTitle?: ISessionWorkspaceTitle): void {
++	update(text: string, location: IFolderLocation | undefined): void {
+ 		this.hovers.clear();
+ 		const labelElement = this.labelElement;
+-		labelElement.classList.toggle('has-folder-location', !!location && !sessionWorkspaceTitle);
+-		labelElement.classList.remove('session-workspace-title');
++		labelElement.classList.toggle('has-folder-location', !!location);
+ 		labelElement.removeAttribute('aria-label');
+-		if (sessionWorkspaceTitle) {
+-			labelElement.replaceChildren();
+-			this.hovers.value = renderSessionWorkspaceTitle(labelElement, sessionWorkspaceTitle, this.hoverService, this.hoverDelegate, this.tooltip);
+-			labelElement.setAttribute('aria-label', getSessionWorkspaceTitleAriaLabel(sessionWorkspaceTitle));
+-			return;
+-		}
+ 		if (!location) {
+ 			labelElement.textContent = text;
+ 			return;
+--- a/src/vs/workbench/browser/parts/titlebar/windowTitle.ts
++++ b/src/vs/workbench/browser/parts/titlebar/windowTitle.ts
+@@ -13,7 +13,7 @@ import { IEditorService } from '../../../services/editor/common/editorService.js
+ import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
+ import { EditorResourceAccessor, Verbosity, SideBySideEditor } from '../../../common/editor.js';
+ import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
+-import { IWorkspaceContextService, WorkbenchState, IWorkspaceFolder, isEmptyWorkspaceIdentifier, isWorkspaceIdentifier } from '../../../../platform/workspace/common/workspace.js';
++import { IWorkspaceContextService, WorkbenchState, IWorkspaceFolder } from '../../../../platform/workspace/common/workspace.js';
+ import { isWindows, isWeb, isMacintosh, isNative } from '../../../../base/common/platform.js';
+ import { URI } from '../../../../base/common/uri.js';
+ import { trim } from '../../../../base/common/strings.js';
+@@ -33,15 +33,6 @@ import { CodeWindow } from '../../../../base/browser/window.js';
+ import { IDecorationsService } from '../../../services/decorations/common/decorations.js';
+ import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
+ import { IWorkspaceFolderLocationService } from '../../../../platform/workspace/common/folderLocations.js';
+-import { IAgentsModeService } from '../../../services/agentsMode/common/agentsMode.js';
+-import { getFocusedSessionChatSource, IFocusedSessionHostService } from '../../../services/sessions/browser/sessionHost.js';
+-import { ISessionWorkspaceTitle } from '../../../services/sessions/browser/sessionWorkspaceTitle.js';
+-import { getSessionWorkspaceDisplayInfo } from '../../../services/sessions/common/sessionWorkspaceDisplay.js';
+-import { autorun, derived, IObservable, observableSignalFromEvent } from '../../../../base/common/observable.js';
+-import { ISessionWorkspacesService } from '../../../services/sessions/common/sessionWorkspaces.js';
+-import { getSessionWorkspaceCssColor, getSessionWorkspaceIcon } from '../../../services/sessions/common/sessionWorkspaceAppearance.js';
+-import { IThemeService } from '../../../../platform/theme/common/themeService.js';
+-import { COMMAND_CENTER_ACTIVEBACKGROUND, COMMAND_CENTER_BACKGROUND, TITLE_BAR_ACTIVE_BACKGROUND, TITLE_BAR_INACTIVE_BACKGROUND } from '../../../common/theme.js';
+ 
+ const enum WindowSettingNames {
+ 	titleSeparator = 'window.titleSeparator',
+@@ -62,18 +53,6 @@ export const defaultWindowTitle = (() => {
+ })();
+ export const defaultWindowTitleSeparator = isMacintosh ? ' \u2014 ' : ' - ';
+ 
+-/**
+- * The backgrounds that the command center paints at rest and on hover, over the active and the inactive title bar.
+- * A workspace icon whose custom color is not readable on them gets no color of its own, so it keeps the command
+- * center's foreground.
+- */
+-const COMMAND_CENTER_SURFACES = [
+-	[COMMAND_CENTER_BACKGROUND, TITLE_BAR_ACTIVE_BACKGROUND],
+-	[COMMAND_CENTER_BACKGROUND, TITLE_BAR_INACTIVE_BACKGROUND],
+-	[COMMAND_CENTER_ACTIVEBACKGROUND, TITLE_BAR_ACTIVE_BACKGROUND],
+-	[COMMAND_CENTER_ACTIVEBACKGROUND, TITLE_BAR_INACTIVE_BACKGROUND],
+-];
+-
+ export class WindowTitle extends Disposable {
+ 
+ 	private static readonly NLS_USER_IS_ADMIN = isWindows ? localize('userIsAdmin', "[Administrator]") : localize('userIsSudo', "[Superuser]");
+@@ -104,12 +83,6 @@ export class WindowTitle extends Disposable {
+ 		return folder ? this.folderLocationService.getLocation(folder) : undefined;
+ 	}
+ 
+-	/** The workspace presentation in Agents mode: the window's own workspace, or an empty window's focused session. */
+-	get sessionWorkspaceTitle(): ISessionWorkspaceTitle | undefined {
+-		return this._sessionWorkspaceTitle.get();
+-	}
+-
+-	private readonly _sessionWorkspaceTitle: IObservable<ISessionWorkspaceTitle | undefined>;
+ 	get fileName() {
+ 		const activeEditor = this.editorService.activeEditor;
+ 		if (!activeEditor) {
+@@ -170,45 +143,9 @@ export class WindowTitle extends Disposable {
+ 		@IDecorationsService private readonly decorationsService: IDecorationsService,
+ 		@IAccessibilityService private readonly accessibilityService: IAccessibilityService,
+ 		@IWorkspaceFolderLocationService private readonly folderLocationService: IWorkspaceFolderLocationService,
+-		@IAgentsModeService agentsModeService: IAgentsModeService,
+-		@IFocusedSessionHostService focusedSessionHostService: IFocusedSessionHostService,
+-		@ISessionWorkspacesService sessionWorkspacesService: ISessionWorkspacesService,
+-		@IThemeService themeService: IThemeService,
+ 	) {
+ 		super();
+ 
+-		// The session whose folders the window shows (see WorkspaceFolderManagementContribution)
+-		const agentsModeChanged = observableSignalFromEvent(this, agentsModeService.onDidChange);
+-		const themeChanged = observableSignalFromEvent(this, themeService.onDidColorThemeChange);
+-		this._sessionWorkspaceTitle = derived(this, reader => {
+-			agentsModeChanged.read(reader);
+-			if (!agentsModeService.isActive) {
+-				return undefined;
+-			}
+-			const windowWorkspace = agentsModeService.getWindowWorkspace();
+-			if (isWorkspaceIdentifier(windowWorkspace)) {
+-				sessionWorkspacesService.workspaces.read(reader);
+-				const workspace = sessionWorkspacesService.getWorkspace(windowWorkspace.configPath);
+-				themeChanged.read(reader);
+-				return {
+-					label: workspace ? localize('commandCenterWorkspace', "{0} (Workspace)", workspace.name) : this.labelService.getWorkspaceLabel(windowWorkspace),
+-					icon: getSessionWorkspaceIcon(workspace?.icon),
+-					color: getSessionWorkspaceCssColor(workspace?.color, themeService.getColorTheme(), COMMAND_CENTER_SURFACES, 'none'),
+-					branch: undefined,
+-				};
+-			}
+-			if (!isEmptyWorkspaceIdentifier(windowWorkspace)) {
+-				return undefined;
+-			}
+-			const source = getFocusedSessionChatSource(focusedSessionHostService);
+-			const info = getSessionWorkspaceDisplayInfo(source.session.read(reader), source.chat.read(reader), reader, sessionWorkspacesService);
+-			return info && { label: info.label, icon: info.icon, branch: info.branch };
+-		});
+-		this._register(autorun(reader => {
+-			this._sessionWorkspaceTitle.read(reader);
+-			this.titleUpdater.schedule();
+-		}));
+-
+ 		this.windowId = targetWindow.vscodeWindowId;
+ 
+ 		this.checkTitleVariables();
+@@ -297,12 +234,9 @@ export class WindowTitle extends Disposable {
+ 	private doUpdateTitle(): void {
+ 		const title = this.getFullWindowTitle();
+ 
+-		// The command center renders the folder location and the session of an empty window in Agents mode itself, so it
+-		// needs to refresh even if the title text is unchanged
++		// The command center renders the folder location itself, so it needs to refresh even if the title text is unchanged
+ 		const folderLocation = this.folderLocationInfo;
+-		const folderLocationKey = folderLocation ? `${folderLocation.uri.toString()}|${folderLocation.label}|${folderLocation.description ?? ''}|${folderLocation.icon?.id ?? ''}` : '';
+-		const sessionWorkspaceTitle = this.sessionWorkspaceTitle;
+-		const commandCenterKey = `${folderLocationKey}|${sessionWorkspaceTitle ? `${sessionWorkspaceTitle.label}|${sessionWorkspaceTitle.icon?.id ?? ''}|${sessionWorkspaceTitle.color ?? ''}|${sessionWorkspaceTitle.branch ?? ''}` : ''}`;
++		const commandCenterKey = folderLocation ? `${folderLocation.uri.toString()}|${folderLocation.label}|${folderLocation.description ?? ''}|${folderLocation.icon?.id ?? ''}` : '';
+ 		const commandCenterChanged = commandCenterKey !== this.commandCenterKey;
+ 		this.commandCenterKey = commandCenterKey;
+ 
+--- a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
++++ b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
+@@ -64,12 +64,6 @@ import { TestTreeSitterLibraryService } from '../../../../editor/test/common/ser
+ import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
+ import { TestAccessibilityService } from '../../../../platform/accessibility/test/common/testAccessibilityService.js';
+ import { IActionViewItemService, NullActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
+-import { IChatPhoneInputPresenter } from '../../../contrib/chat/browser/widget/input/chatPhoneInputPresenter.js';
+-import { AgentHostModelRouterStatusService, IAgentHostModelRouterStatusService } from '../../../contrib/chat/browser/agentSessions/agentHost/agentHostModelRouterStatusService.js';
+-import { AgentHostModelSourceStatusService, IAgentHostModelSourceStatusService } from '../../../contrib/chat/browser/agentSessions/agentHost/agentHostModelSourceStatusService.js';
+-import { IChatPasteTargetService } from '../../../contrib/chat/browser/chat.js';
+-import { IChatWindowService } from '../../../contrib/chatWindow/browser/chatWindow.js';
+-import { ChatPasteTargetService } from '../../../contrib/chat/browser/attachments/chatPasteTargetService.js';
+ import { IMenuService } from '../../../../platform/actions/common/actions.js';
+ import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
+ import { TestClipboardService } from '../../../../platform/clipboard/test/common/testClipboardService.js';
+@@ -80,7 +74,6 @@ import { IContextKeyService } from '../../../../platform/contextkey/common/conte
+ import { IContextMenuService, IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
+ import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
+ import { IDataChannelService, NullDataChannelService } from '../../../../platform/dataChannel/common/dataChannel.js';
+-import { IDefaultAccountService, MANAGED_SETTINGS_FRESHNESS_NOT_REQUIRED } from '../../../../platform/defaultAccount/common/defaultAccount.js';
+ import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
+ import { TestDialogService } from '../../../../platform/dialogs/test/common/testDialogService.js';
+ import { IHoverService } from '../../../../platform/hover/browser/hover.js';
+@@ -92,8 +85,6 @@ import { INotificationService } from '../../../../platform/notification/common/n
+ import { TestNotificationService } from '../../../../platform/notification/test/common/testNotificationService.js';
+ import { IOpenerService } from '../../../../platform/opener/common/opener.js';
+ import { NullOpenerService } from '../../../../platform/opener/test/common/nullOpenerService.js';
+-import { IManagedSettingsService, NullManagedSettingsService } from '../../../../platform/policy/common/copilotManagedSettings.js';
+-import { AccountPolicyGateState, IAccountPolicyGateService } from '../../../services/policies/common/accountPolicyService.js';
+ import { IApplicationSharedStorageValueChangeEvent, IApplicationStorageValueChangeEvent, IProfileStorageValueChangeEvent, IStorageEntry, IStorageService, IStorageTargetChangeEvent, IStorageValueChangeEvent, IWillSaveStateEvent, IWorkspaceStorageValueChangeEvent, StorageScope, StorageTarget, WillSaveStateReason } from '../../../../platform/storage/common/storage.js';
+ import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
+ import { NullTelemetryServiceShape } from '../../../../platform/telemetry/common/telemetryUtils.js';
+@@ -111,15 +102,7 @@ import { TestMenuService } from '../workbenchTestServices.js';
+ import { IAccessibilitySignalService } from '../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
+ import { IResolvedTextEditorModel, ITextModelService } from '../../../../editor/common/services/resolverService.js';
+ import { InMemoryTextModelService } from '../../../../editor/common/services/inMemoryTextModelService.js';
+-import { AGENT_FEEDBACK_NEW_SESSION_RESOURCE, IAgentFeedbackService } from '../../../contrib/sessions/browser/agentFeedback.js';
+-import { IChatEditingService } from '../../../contrib/chat/common/editing/chatEditingService.js';
+-import { ISessionsManagementService } from '../../../contrib/sessions/common/sessionsManagement.js';
+-import { ISessionsService } from '../../../contrib/sessions/browser/sessionsService.js';
+-import { ISessionsHostLayoutService } from '../../../services/sessions/browser/sessionsHostLayoutService.js';
+ import { IWorkbenchLayoutService } from '../../../services/layout/browser/layoutService.js';
+-import { SessionHost, SessionHostKind } from '../../../services/sessions/browser/sessionHost.js';
+-import { ISessionChangesStatsCache, SessionChangesStatsCache } from '../../../services/sessions/common/sessionChangesStatsCache.js';
+-import { ICodeReviewService, PRReviewStateKind } from '../../../contrib/sessions/browser/codeReviewService.js';
+ import { constObservable } from '../../../../base/common/observable.js';
+ import { IPreferencesService } from '../../../services/preferences/common/preferences.js';
+ 
+@@ -737,31 +720,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+ 		setupManagedHover: () => ({ dispose: () => { }, show: () => { }, hide: () => { }, update: () => { } }),
+ 		showManagedHover: () => { },
+ 	});
+-	defineInstance(IDefaultAccountService, {
+-		_serviceBrand: undefined,
+-		onDidChangeDefaultAccount: new Emitter<null>().event,
+-		onDidChangePolicyData: new Emitter<null>().event,
+-		policyData: null,
+-		currentDefaultAccount: null,
+-		copilotTokenInfo: null,
+-		onDidChangeCopilotTokenInfo: new Emitter<null>().event,
+-		managedSettingsFetchStatus: null,
+-		managedSettingsFetchedAt: null,
+-		managedSettingsRawResponse: null,
+-		managedSettingsCompatibilityError: null,
+-		onDidChangeManagedSettingsCompatibilityError: Event.None,
+-		managedSettingsFreshness: MANAGED_SETTINGS_FRESHNESS_NOT_REQUIRED,
+-		onDidChangeManagedSettingsFreshness: Event.None,
+-		getDefaultAccount: async () => null,
+-		getDefaultAccountAuthenticationProvider: () => ({ id: 'test', name: 'Test', scopes: [], enterprise: false }),
+-		resolveGitHubUrl: (path: string) => `https://github.com/${path}`,
+-		setDefaultAccountProvider: () => { },
+-		refresh: async () => null,
+-		signIn: async () => null,
+-		signOut: async () => { },
+-		rememberMicrosoftAccount: async () => { },
+-		forgetMicrosoftAccount: async () => { },
+-	});
+ 
+ 	const overrideFocus = disposables instanceof FixtureDisposableStore ? disposables.overrideFocus : true;
+ 	defineInstance(IUserInteractionService, createFixtureUserInteractionService(overrideFocus));
+@@ -788,84 +746,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+ 
+ 	define(ITextModelService, FixtureTextModelService);
+ 
+-	defineInstance(IAgentFeedbackService, {
+-		_serviceBrand: undefined,
+-		onDidChangeFeedback: Event.None,
+-		onDidChangeFeedbackVisibility: Event.None,
+-		onDidChangeNavigation: Event.None,
+-		onDidChangeFeedbackScope: Event.None,
+-		activeFeedbackSessionResource: constObservable(AGENT_FEEDBACK_NEW_SESSION_RESOURCE),
+-		onDidAddFeedback: Event.None,
+-		onDidConvertFeedback: Event.None,
+-		onDidAddReply: Event.None,
+-		onDidSubmitFeedback: Event.None,
+-		onDidRevealSessionComment: Event.None,
+-		addFeedback: () => undefined!,
+-		removeFeedback: () => { },
+-		updateFeedback: () => { },
+-		updateFeedbackSourcePullRequest: () => { },
+-		acceptFeedback: () => { },
+-		addReply: () => { },
+-		getFeedback: () => [],
+-		isAgentHostSession: () => false,
+-		showFeedbackInEditor: () => { },
+-		hideFeedbackInEditor: () => { },
+-		getVisibleResolvedFeedbackIds: () => new Set(),
+-		hasLoadedFeedback: () => true,
+-		getSessionForFile: () => undefined,
+-		getChatChanges: () => [],
+-		getFeedbackSessionResource: () => undefined,
+-		registerFeedbackResourceScope: () => toDisposable(() => { }),
+-		getMostRecentSessionForResource: () => undefined,
+-		revealFeedback: async () => { },
+-		revealSessionComment: async () => { },
+-		getNextFeedback: () => undefined,
+-		getNextNavigableItem: () => undefined,
+-		setNavigationAnchor: () => { },
+-		getNavigationBearing: () => ({ activeIdx: -1, totalCount: 0 }),
+-		clearFeedback: () => { },
+-		markFeedbackSubmitted: () => { },
+-		submitFeedback: async () => false,
+-		addFeedbackAndSubmit: async () => { },
+-		setFeedbackResolved: async () => { },
+-	});
+-
+-	definePartialInstance(IChatEditingService, {
+-		_serviceBrand: undefined,
+-		editingSessionsObs: constObservable([]),
+-		startOrContinueGlobalEditingSession: () => undefined!,
+-		getEditingSession: () => undefined,
+-	});
+-
+-	definePartialInstance(ISessionsManagementService, {
+-		_serviceBrand: undefined,
+-		getSession: () => undefined,
+-		getSessions: () => [],
+-	});
+-
+-	definePartialInstance(ISessionsService, {
+-		_serviceBrand: undefined,
+-		// The main window's host, which shows no session.
+-		gridHost: new SessionHost({
+-			kind: SessionHostKind.MainWindow,
+-			parent: undefined,
+-			session: constObservable(undefined), chat: constObservable(undefined),
+-			contextKeyService: () => { throw new Error('The fixture grid host binds no context keys'); },
+-			windowId: constObservable(mainWindow.vscodeWindowId),
+-		}),
+-	});
+-
+-	// The real cache: it only reads and writes the (null) storage service, and
+-	// the changes pill it feeds reads it directly.
+-	define(ISessionChangesStatsCache, SessionChangesStatsCache);
+-
+-	definePartialInstance(ICodeReviewService, {
+-		_serviceBrand: undefined,
+-		getPRReviewState: () => constObservable({ kind: PRReviewStateKind.None }),
+-		resolvePRReviewThread: async () => { },
+-		markPRReviewCommentConverted: () => { },
+-	});
+-
+ 	definePartialInstance(IPreferencesService, {
+ 		_serviceBrand: undefined,
+ 		openSettings: async () => undefined,
+@@ -888,16 +768,7 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+ 		},
+ 	});
+ 
+-	// The Agents workbench is its own session host layout, with itself as the docked side pane. Unless a fixture defines
+-	// one, resolve the host layout to the fixture's workbench layout service the same way, when it is first used.
+-	if (!services.has(ISessionsHostLayoutService)) {
+-		services.set(ISessionsHostLayoutService, new Proxy({}, {
+-			get: (_target, property) => {
+-				const layout = instantiationService.get(IWorkbenchLayoutService);
+-				return property === 'sidePane' ? layout : Reflect.get(layout, property);
+-			}
+-		}) as ISessionsHostLayoutService);
+-	}
++
+ 
+ 	// Pass `_properDispose: true` so the underlying `InstantiationService`'s
+ 	// dispose runs, which disposes services it instantiated lazily from
+@@ -927,18 +798,6 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+  * Use with createEditorServices additionalServices option.
+  */
+ export function registerWorkbenchServices(registration: ServiceRegistration): void {
+-	registration.defineInstance(IManagedSettingsService, new NullManagedSettingsService());
+-	registration.define(IAgentHostModelSourceStatusService, AgentHostModelSourceStatusService);
+-	registration.define(IAgentHostModelRouterStatusService, AgentHostModelRouterStatusService);
+-	const accountPolicyGateService = {
+-		_serviceBrand: undefined,
+-		gateInfo: { state: AccountPolicyGateState.Inactive },
+-		onDidChangeGateInfo: Event.None,
+-		async whenInitialized(): Promise<void> { },
+-	};
+-	registration.defineInstance(IAccountPolicyGateService, accountPolicyGateService);
+-	// No chat windows: the command center's session widget asks for one only as the user picks a session
+-	registration.definePartialInstance(IChatWindowService, { getWindow: () => undefined });
+ 	registration.definePartialInstance(IUserDataProfileService, { currentProfile: toUserDataProfile('default', 'Default', URI.file('/fixture/profile'), URI.file('/fixture/cache')), onDidChangeCurrentProfile: Event.None });
+ 	registration.defineInstance(IContextMenuService, {
+ 		showContextMenu: () => { },
+@@ -980,21 +839,6 @@ export function registerWorkbenchServices(registration: ServiceRegistration): vo
+ 	// View panes render their title badge from the activity service; fixtures show none
+ 	registration.defineInstance(IActivityService, new TestActivityService());
+ 
+-	// No-op phone presenter so chat-input fixtures don't crash on
+-	// `chatPhoneInputPresenter.enabled.get()`. The real impl is in
+-	// `vs/sessions` and only attaches in the agents window — desktop
+-	// fixtures see the no-op (`enabled === false`, sheet calls resolve
+-	// immediately) which matches desktop runtime behavior.
+-	registration.defineInstance(IChatPhoneInputPresenter, {
+-		_serviceBrand: undefined,
+-		enabled: constObservable(false),
+-		registerSessionModelPicker: () => ({ dispose: () => { } }),
+-		getSessionModelPicker: () => undefined,
+-		showCombinedModeAndModelSheet: () => Promise.resolve(),
+-		setImpl: () => ({ dispose: () => { } }),
+-	});
+-
+-	// Chat-input fixtures use trusted workspace and folder state.
+ 	registration.defineInstance(IWorkspaceTrustManagementService, new class extends mock<IWorkspaceTrustManagementService>() {
+ 		override onDidChangeTrust = Event.None;
+ 		override onDidChangeTrustedFolders = Event.None;
+@@ -1006,9 +850,6 @@ export function registerWorkbenchServices(registration: ServiceRegistration): vo
+ 		override async requestWorkspaceTrust() { return true; }
+ 	}());
+ 
+-	// Chat inputs register themselves as paste targets while rendering; the real
+-	// service is a plain registry with no dependencies, so use it directly.
+-	registration.defineInstance(IChatPasteTargetService, new ChatPasteTargetService());
+ }
+ 
+ 
+--- a/src/vs/workbench/test/browser/parts/titlebar/commandCenterLabel.test.ts
++++ b/src/vs/workbench/test/browser/parts/titlebar/commandCenterLabel.test.ts
+@@ -25,16 +25,15 @@ suite('CommandCenterLabel', () => {
+ 		return { uri: URI.file('/work/repo.worktrees/feature'), label: 'feature', description, icon, providerId: 'test', builtIn: true };
+ 	}
+ 
+-	function createLabel(hovers: string[] = [], tooltip?: () => string | undefined, hoverContents?: Map<HTMLElement, () => string | HTMLElement | undefined>) {
++	function createLabel(hovers: string[] = []) {
+ 		const element = document.createElement('div');
+ 		const hoverService = new class extends mock<IHoverService>() {
+ 			override setupManagedHover(_delegate: IHoverDelegate, target: HTMLElement, content: string | HTMLElement | (() => string | HTMLElement | undefined)) {
+ 				hovers.push(String(content));
+-				hoverContents?.set(target, typeof content === 'function' ? content : () => content);
+ 				return toDisposable(() => hovers.push('disposed')) as ReturnType<IHoverService['setupManagedHover']>;
+ 			}
+ 		}();
+-		return { element, label: disposables.add(new CommandCenterLabel(element, hoverDelegate, tooltip, hoverService)) };
++		return { element, label: disposables.add(new CommandCenterLabel(element, hoverDelegate, hoverService)) };
+ 	}
+ 
+ 	test('renders the name, then the location icon and label, read once and described by the hover with the description', () => {
+@@ -79,67 +78,5 @@ suite('CommandCenterLabel', () => {
+ 		}, { hasLocation: false, aria: null, html: 'repo' });
+ 	});
+ 
+-	test('renders a session workspace title as the Agents window does, read as it and with hovers for truncated names', () => {
+-		const hovers: string[] = [];
+-		const { element, label } = createLabel(hovers);
+-		const render = () => ({
+-			aria: element.getAttribute('aria-label'),
+-			parts: [...element.querySelectorAll('[class^="agent-sessions-titlebar-"]:not([class$="-group"])')].map(part => `${part.className}${part.textContent ? ` ${part.textContent}` : ''}${part.ariaHidden ? ' (hidden)' : ''}`),
+-		});
+-
+-		label.update('isolate-the-workspace', createLocation(), { label: 'agent-host-protocol', icon: Codicon.repo, branch: 'agents/isolate-the-workspace' });
+-		const withBranch = render();
+-		label.update('vscode', undefined, { label: 'vscode', icon: Codicon.folderCompact, branch: undefined });
+-		const withoutBranch = render();
+-		label.update('repo', undefined);
+-		label.dispose();
+-
+-		assert.deepStrictEqual({ withBranch, withoutBranch, reset: element.innerHTML, hovers: hovers.length }, {
+-			withBranch: {
+-				aria: 'agent-host-protocol, branch agents/isolate-the-workspace',
+-				parts: [
+-					'agent-sessions-titlebar-workspace-icon codicon codicon-repo (hidden)',
+-					'agent-sessions-titlebar-workspace agent-host-protocol',
+-					'agent-sessions-titlebar-separator · (hidden)',
+-					'agent-sessions-titlebar-branch-icon codicon codicon-git-branch-compact (hidden)',
+-					'agent-sessions-titlebar-branch agents/isolate-the-workspace',
+-				],
+-			},
+-			withoutBranch: {
+-				aria: 'vscode',
+-				parts: ['agent-sessions-titlebar-workspace-icon codicon codicon-folder-compact (hidden)', 'agent-sessions-titlebar-workspace vscode'],
+-			},
+-			reset: 'repo',
+-			hovers: 6,
+-		});
+-	});
+-
+-	test('a session workspace title keeps the command center hover over names that fit, and shows truncated names in full', () => {
+-		const hoverContents = new Map<HTMLElement, () => string | HTMLElement | undefined>();
+-		const { element, label } = createLabel([], () => 'Open Quick Access (⌘P)', hoverContents);
+-		mainWindow.document.body.appendChild(element);
+-		disposables.add(toDisposable(() => element.remove()));
+-
+-		label.update('repo', undefined, { label: 'agent-host-protocol', icon: Codicon.repo, branch: 'agents/a-really-long-branch-name-that-will-not-fit' });
+-		const name = element.querySelector<HTMLElement>('.agent-sessions-titlebar-workspace')!;
+-		const branch = element.querySelector<HTMLElement>('.agent-sessions-titlebar-branch')!;
+-		branch.style.cssText = 'width: 40px; overflow: hidden; white-space: nowrap;';
+-
+-		assert.deepStrictEqual([hoverContents.get(name)?.(), hoverContents.get(branch)?.()], ['Open Quick Access (⌘P)', 'agents/a-really-long-branch-name-that-will-not-fit']);
+-	});
+-
+-	test('renders the workspace icon color and clears it when the workspace changes', () => {
+-		const { element, label } = createLabel();
+-		label.update('Personal', undefined, { label: 'Personal (Workspace)', icon: Codicon.beaker, color: 'var(--vscode-terminal-ansiBlue)', branch: undefined });
+-		const initial = element.querySelector<HTMLElement>('.codicon-beaker')?.style.color;
+-		label.update('Other', undefined, { label: 'Other (Workspace)', icon: Codicon.folder, branch: undefined });
+-
+-		assert.deepStrictEqual({
+-			initial,
+-			color: element.querySelector<HTMLElement>('.codicon-folder')?.style.color,
+-			aria: element.getAttribute('aria-label'),
+-			hidden: element.querySelector('.codicon-folder')?.getAttribute('aria-hidden'),
+-		}, { initial: 'var(--vscode-terminal-ansiBlue)', color: '', aria: 'Other (Workspace)', hidden: 'true' });
+-	});
+ });
+ 

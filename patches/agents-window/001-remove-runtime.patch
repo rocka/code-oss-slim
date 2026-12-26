@@ -1,0 +1,342 @@
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -51,8 +51,6 @@ import { ipcExtensionLockChannelName } from '../../platform/extensions/common/ex
+ import { ExtensionLockMainService, IExtensionLockMainService } from '../../platform/extensions/electron-main/extensionLockMainService.js';
+ import { IExternalTerminalMainService } from '../../platform/externalTerminal/electron-main/externalTerminal.js';
+ import { LinuxExternalTerminalService, MacExternalTerminalService, WindowsExternalTerminalService } from '../../platform/externalTerminal/node/externalTerminalService.js';
+-import { ISandboxHelperMainService } from '../../platform/sandbox/electron-main/sandboxHelperService.js';
+-import { SandboxHelperService } from '../../platform/sandbox/node/sandboxHelper.js';
+ import { LOCAL_FILE_SYSTEM_CHANNEL_NAME } from '../../platform/files/common/diskFileSystemProviderClient.js';
+ import { IFileService } from '../../platform/files/common/files.js';
+ import { DiskFileSystemProviderChannel } from '../../platform/files/electron-main/diskFileSystemProviderServer.js';
+@@ -116,9 +114,6 @@ import { IWorkspacesHistoryMainService, WorkspacesHistoryMainService } from '../
+ import { WorkspacesMainService } from '../../platform/workspaces/electron-main/workspacesMainService.js';
+ import { IWorkspacesManagementMainService, WorkspacesManagementMainService } from '../../platform/workspaces/electron-main/workspacesManagementMainService.js';
+ import { IPolicyService } from '../../platform/policy/common/policy.js';
+-import { INativeManagedSettingsService, IFileManagedSettingsService } from '../../platform/policy/common/copilotManagedSettings.js';
+-import { NativeManagedSettingsChannel } from '../../platform/policy/common/nativeManagedSettingsIpc.js';
+-import { FileManagedSettingsChannel } from '../../platform/policy/common/fileManagedSettingsIpc.js';
+ import { PolicyChannel } from '../../platform/policy/common/policyIpc.js';
+ import { IUserDataProfilesMainService } from '../../platform/userDataProfile/electron-main/userDataProfile.js';
+ import { IExtensionsProfileScannerService } from '../../platform/extensionManagement/common/extensionsProfileScannerService.js';
+@@ -138,21 +133,14 @@ import { ILocalPtyService, LocalReconnectConstants, TerminalIpcChannels, Termina
+ import { createLocalPtyChannel } from '../../platform/terminal/common/localPtyChannel.js';
+ import { ElectronPtyHostStarter } from '../../platform/terminal/electron-main/electronPtyHostStarter.js';
+ import { PtyHostService } from '../../platform/terminal/node/ptyHostService.js';
+-import { parseExternalOpenSessionLinkUri } from '../../platform/agentHost/common/openSessionLink.js';
+-import { ElectronAgentHostStarter } from '../../platform/agentHost/electron-main/electronAgentHostStarter.js';
+-import { AgentHostProcessManager } from '../../platform/agentHost/node/agentHostService.js';
+ import { NODE_REMOTE_RESOURCE_CHANNEL_NAME, NODE_REMOTE_RESOURCE_IPC_METHOD_NAME, NodeRemoteResourceResponse, NodeRemoteResourceRouter } from '../../platform/remote/common/electronRemoteResources.js';
+ import { Lazy } from '../../base/common/lazy.js';
+ import { IAuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/electron-main/auxiliaryWindows.js';
+ import { AuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/electron-main/auxiliaryWindowsMainService.js';
+ import { normalizeNFC } from '../../base/common/normalization.js';
+ import { ICSSDevelopmentService, CSSDevelopmentService } from '../../platform/cssDev/node/cssDevService.js';
+-import { INativeMcpDiscoveryHelperService, NativeMcpDiscoveryHelperChannelName } from '../../platform/mcp/common/nativeMcpDiscoveryHelper.js';
+-import { NativeMcpDiscoveryHelperService } from '../../platform/mcp/node/nativeMcpDiscoveryHelperService.js';
+ import { IWebContentExtractorService } from '../../platform/webContentExtractor/common/webContentExtractor.js';
+ import { NativeWebContentExtractorService } from '../../platform/webContentExtractor/electron-main/webContentExtractorService.js';
+-import { AgentNetworkFilterService, IAgentNetworkFilterService } from '../../platform/networkFilter/common/networkFilterService.js';
+-import { ITerminalSandboxService, NullTerminalSandboxService } from '../../platform/sandbox/common/terminalSandboxService.js';
+ import ErrorTelemetry from '../../platform/telemetry/electron-main/errorTelemetry.js';
+ import { IProtocolMainService } from '../../platform/protocol/electron-main/protocol.js';
+ import { createRemoteResourceRequestHandler } from '../../platform/protocol/electron-main/remoteResourceProtocol.js';
+@@ -762,17 +750,6 @@ export class CodeApplication extends Disposable {
+ 		// Error telemetry
+ 		appInstantiationService.invokeFunction(accessor => this._register(new ErrorTelemetry(accessor.get(ILogService), accessor.get(ITelemetryService))));
+ 
+-		// Agent Host
+-		// Always instantiate the starter + manager. They are cheap (the
+-		// constructors only register an IPC listener and emitters) and the agent
+-		// host utility process is spawned lazily on the first window connection
+-		// request. The renderer only requests a connection when the runtime is
+-		// available and AI features are enabled there, which the main process
+-		// cannot fully observe.
+-		const agentHostStarter = appInstantiationService.createInstance(ElectronAgentHostStarter, { machineId, sqmId, devDeviceId });
+-		// This manager self-disposes after its lifecycle join; CodeApplication disposes before later shutdown listeners run.
+-		const agentHostProcessManager = appInstantiationService.createInstance(AgentHostProcessManager, agentHostStarter, process.platform);
+-
+ 		// Metered connection telemetry
+ 		appInstantiationService.invokeFunction(accessor => {
+ 			(accessor.get(IMeteredConnectionService) as MeteredConnectionMainService).setTelemetryService(accessor.get(ITelemetryService));
+@@ -822,7 +799,6 @@ export class CodeApplication extends Disposable {
+ 				...windows.map(window => window.ready()),
+ 				sharedProcessReady,
+ 				appInstantiationService.invokeFunction(accessor => accessor.get(ILocalPtyService).getLatency()),
+-				agentHostProcessManager.start()
+ 			]);
+ 		}
+ 
+@@ -1094,15 +1070,6 @@ export class CodeApplication extends Disposable {
+ 	private async handleProtocolUrl(windowsMainService: IWindowsMainService, dialogMainService: IDialogMainService, urlService: IURLService, uri: URI, options?: IOpenURLOptions): Promise<boolean> {
+ 		this.logService.trace('app#handleProtocolUrl():', uri.toString(true), options);
+ 
+-		const agentSessionLink = parseExternalOpenSessionLinkUri(uri, this.productService.urlProtocol);
+-		if (agentSessionLink) {
+-			const windows = await windowsMainService.openAgentsWindow({
+-				context: OpenContext.LINK,
+-				cli: { ...this.environmentMainService.args },
+-			}, undefined, agentSessionLink, AgentsWindowOpenSource.Link);
+-			return windows.length > 0;
+-		}
+-
+ 		const newSessionLink = parseExternalAgentsWindowNewSessionLinkUri(uri, this.productService.urlProtocol);
+ 		if (newSessionLink) {
+ 			const windows = await windowsMainService.openAgentsWindow({
+@@ -1292,8 +1259,6 @@ export class CodeApplication extends Disposable {
+ 		services.set(IMeteredConnectionService, meteredConnectionService);
+ 
+ 		// Web Contents Extractor
+-		services.set(ITerminalSandboxService, new SyncDescriptor(NullTerminalSandboxService));
+-		services.set(IAgentNetworkFilterService, new SyncDescriptor(AgentNetworkFilterService, undefined, true));
+ 		services.set(IWebContentExtractorService, new SyncDescriptor(NativeWebContentExtractorService, undefined, false /* proxied to other processes */));
+ 
+ 		// Webview Manager
+@@ -1334,7 +1299,6 @@ export class CodeApplication extends Disposable {
+ 		} else if (isLinux) {
+ 			services.set(IExternalTerminalMainService, new SyncDescriptor(LinuxExternalTerminalService));
+ 		}
+-		services.set(ISandboxHelperMainService, new SyncDescriptor(SandboxHelperService));
+ 
+ 		// Backups
+ 		const backupMainService = new BackupMainService(this.environmentMainService, this.configurationService, this.logService, this.stateService);
+@@ -1374,12 +1338,6 @@ export class CodeApplication extends Disposable {
+ 		// Proxy Auth
+ 		services.set(IProxyAuthService, new SyncDescriptor(ProxyAuthService));
+ 
+-		// MCP
+-		services.set(INativeMcpDiscoveryHelperService, new SyncDescriptor(NativeMcpDiscoveryHelperService, [
+-			process.env,
+-			() => this.resolveShellEnvironment(this.environmentMainService.args, process.env, false),
+-		]));
+-
+ 		// Dev Only: CSS service (for ESM)
+ 		services.set(ICSSDevelopmentService, new SyncDescriptor(CSSDevelopmentService, undefined, true));
+ 
+@@ -1412,12 +1370,6 @@ export class CodeApplication extends Disposable {
+ 		mainProcessElectronServer.registerChannel('policy', policyChannel);
+ 		sharedProcessClient.then(client => client.registerChannel('policy', policyChannel));
+ 
+-		const nativeManagedSettingsChannel = disposables.add(new NativeManagedSettingsChannel(accessor.get(INativeManagedSettingsService)));
+-		mainProcessElectronServer.registerChannel('nativeManagedSettings', nativeManagedSettingsChannel);
+-
+-		const fileManagedSettingsChannel = disposables.add(new FileManagedSettingsChannel(accessor.get(IFileManagedSettingsService)));
+-		mainProcessElectronServer.registerChannel('fileManagedSettings', fileManagedSettingsChannel);
+-
+ 		// Local Files
+ 		const diskFileSystemProvider = this.fileService.getProvider(Schemas.file);
+ 		assertType(diskFileSystemProvider instanceof DiskFileSystemProvider);
+@@ -1523,14 +1475,6 @@ export class CodeApplication extends Disposable {
+ 		const externalTerminalChannel = ProxyChannel.fromService(accessor.get(IExternalTerminalMainService), disposables);
+ 		mainProcessElectronServer.registerChannel('externalTerminal', externalTerminalChannel);
+ 
+-		// Sandbox Helper
+-		const sandboxHelperChannel = ProxyChannel.fromService(accessor.get(ISandboxHelperMainService), disposables);
+-		mainProcessElectronServer.registerChannel('sandboxHelper', sandboxHelperChannel);
+-
+-		// MCP
+-		const mcpDiscoveryChannel = ProxyChannel.fromService(accessor.get(INativeMcpDiscoveryHelperService), disposables);
+-		mainProcessElectronServer.registerChannel(NativeMcpDiscoveryHelperChannelName, mcpDiscoveryChannel);
+-
+ 		// Logger
+ 		const loggerChannel = this._register(new LoggerChannel(accessor.get(ILoggerMainService)));
+ 		mainProcessElectronServer.registerChannel('logger', loggerChannel);
+@@ -1560,29 +1504,19 @@ export class CodeApplication extends Disposable {
+ 		const context = isLaunchedFromCli(process.env) ? OpenContext.CLI : OpenContext.DESKTOP;
+ 		const args = this.environmentMainService.args;
+ 
+-		// Handle agents window first based on context
+-		if (args['agents']) {
+-			return windowsMainService.openAgentsWindow({
+-				context,
+-				cli: args,
+-				initialStartup: true
+-			});
+-		}
+ 
+ 		// Then check for windows from protocol links to open
+ 		if (initialProtocolUrls) {
+ 			const agentsWindowProtocolUrlIndex = initialProtocolUrls.urls.findIndex(protocolUrl =>
+-				parseExternalOpenSessionLinkUri(protocolUrl.uri, this.productService.urlProtocol)
+-				|| parseExternalAgentsWindowNewSessionLinkUri(protocolUrl.uri, this.productService.urlProtocol));
++				parseExternalAgentsWindowNewSessionLinkUri(protocolUrl.uri, this.productService.urlProtocol));
+ 			if (agentsWindowProtocolUrlIndex >= 0) {
+ 				const [agentsWindowProtocolUrl] = initialProtocolUrls.urls.splice(agentsWindowProtocolUrlIndex, 1);
+-				const agentSessionLink = parseExternalOpenSessionLinkUri(agentsWindowProtocolUrl.uri, this.productService.urlProtocol);
+ 				const newSessionLink = parseExternalAgentsWindowNewSessionLinkUri(agentsWindowProtocolUrl.uri, this.productService.urlProtocol);
+ 				return windowsMainService.openAgentsWindow({
+ 					context: OpenContext.LINK,
+ 					cli: args,
+ 					initialStartup: true,
+-				}, newSessionLink?.workspaceUri, agentSessionLink, AgentsWindowOpenSource.Link, false, newSessionLink?.draft);
++				}, newSessionLink?.workspaceUri, undefined, AgentsWindowOpenSource.Link, false, newSessionLink?.draft);
+ 			}
+ 
+ 			// Openables can open as windows directly
+--- a/src/vs/platform/native/electron-main/nativeHostMainService.ts
++++ b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+@@ -36,7 +36,7 @@ import { IGPUProcessMainService } from '../../gpu/electron-main/gpuProcessMainSe
+ import { IProductService } from '../../product/common/productService.js';
+ import { IPartsSplash } from '../../theme/common/themeService.js';
+ import { IThemeMainService } from '../../theme/electron-main/themeMainService.js';
+-import { defaultWindowState, ICodeWindow, LoadReason } from '../../window/electron-main/window.js';
++import { defaultWindowState, ICodeWindow } from '../../window/electron-main/window.js';
+ import { AGENTS_LAUNCHER_IPC_CHANNEL, AgentsWindowOpenSource, IAgentsLauncherOptions, IColorScheme, IOpenedAuxiliaryWindow, IOpenedMainWindow, IOpenEmptyWindowOptions, IOpenWindowOptions, IPoint, IRectangle, IWindowFolderLocation, IWindowOpenable } from '../../window/common/window.js';
+ import { IFolderLocationsMainService } from '../../windows/electron-main/folderLocationsMainService.js';
+ import { defaultBrowserWindowOptions, isBackgroundThrottlingAllowed, isHiddenWindowMode, IWindowsMainService, OpenContext } from '../../windows/electron-main/windows.js';
+@@ -56,8 +56,6 @@ import { AuthInfo, Credentials, IRequestService } from '../../request/common/req
+ import { randomPath } from '../../../base/common/extpath.js';
+ import { CancellationToken, CancellationTokenSource } from '../../../base/common/cancellation.js';
+ import { GPUCompositingState } from './gpuCompositingState.js';
+-import { AgentHostEditorUpdate, AgentsWindowInvitationState, IAgentHostEditorState, IAgentsWindowInvitation } from '../../chat/common/agentsWindowInvitation.js';
+-import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
+ import { isOnBatteryPower, isPowerSaveBlockerStarted, onDidChangeOnBatteryPower, startPowerSaveBlocker, stopPowerSaveBlocker } from './power.js';
+ import { MouseMoveForwarder } from './mouseMoveForwarder.js';
+ import { isValidAssignmentContext } from '../../telemetry/common/assignmentContext.js';
+@@ -76,7 +74,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 	declare readonly _serviceBrand: undefined;
+ 
+ 	private readonly gpuCompositingState: GPUCompositingState;
+-	private readonly agentsWindowInvitations: AgentsWindowInvitationState;
+ 	/** The mouse move forwarders of windows that ignore mouse events, by window ID, see {@link needsMouseMoveForwarder}. */
+ 	private readonly mouseMoveForwarders = this._register(new DisposableMap<number>());
+ 
+@@ -97,15 +94,10 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 		@IInstantiationService private readonly instantiationService: IInstantiationService,
+ 		@IGlobalKeybindingsMainService private readonly globalKeybindingsMainService: IGlobalKeybindingsMainService,
+ 		@IGPUProcessMainService gpuProcessMainService: IGPUProcessMainService,
+-		@IApplicationStorageMainService private readonly applicationStorageService: IApplicationStorageMainService,
+ 	) {
+ 		super();
+ 
+ 		this.gpuCompositingState = this._register(new GPUCompositingState(gpuProcessMainService));
+-		this.agentsWindowInvitations = this._register(new AgentsWindowInvitationState(Date.now, applicationStorageService));
+-		this.onDidChangeAgentHostEditorState = this.agentsWindowInvitations.onDidChange;
+-		this._register(windowsMainService.onDidDestroyWindow(window => this.agentsWindowInvitations.resetWindow(window.id, false)));
+-		this._register(lifecycleMainService.onWillLoadWindow(event => this.agentsWindowInvitations.resetWindow(event.window.id, event.reason === LoadReason.RELOAD)));
+ 
+ 		// Events
+ 		{
+@@ -235,51 +227,12 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 
+ 	readonly onDidChangeDisplay: Event<void>;
+ 	readonly onDidChangeGPUCompositing: Event<boolean>;
+-	readonly onDidChangeAgentHostEditorState: Event<IAgentHostEditorState>;
+ 
+ 	//#endregion
+ 
+ 
+ 	//#region Window
+ 
+-	async getAgentHostEditorState(windowId: number | undefined, legacyEditorSessionCount: number): Promise<IAgentHostEditorState> {
+-		await this.applicationStorageService.whenReady;
+-		return this.agentsWindowInvitations.initialize(legacyEditorSessionCount);
+-	}
+-
+-	async updateAgentHostEditorState(windowId: number | undefined, update: AgentHostEditorUpdate): Promise<void> {
+-		await this.applicationStorageService.whenReady;
+-		const window = typeof windowId === 'number' ? this.windowsMainService.getWindowById(windowId) : undefined;
+-		if (window?.config?.isSessionsWindow && update.kind === 'request') {
+-			this.agentsWindowInvitations.update(undefined, update);
+-			return;
+-		}
+-		this.agentsWindowInvitations.update(this.getEditorWindowId(windowId), update);
+-	}
+-
+-	async claimAgentsWindowInvitation(windowId: number | undefined, resource: UriComponents, developerMode: boolean): Promise<IAgentsWindowInvitation | undefined> {
+-		await this.applicationStorageService.whenReady;
+-		return this.agentsWindowInvitations.claim(this.getEditorWindowId(windowId), URI.revive(resource), developerMode);
+-	}
+-
+-	async markAgentsWindowInvitationShown(windowId: number | undefined, id: string): Promise<void> {
+-		await this.applicationStorageService.whenReady;
+-		this.agentsWindowInvitations.markShown(this.getEditorWindowId(windowId), id);
+-	}
+-
+-	async releaseAgentsWindowInvitation(windowId: number | undefined, id: string): Promise<void> {
+-		await this.applicationStorageService.whenReady;
+-		this.agentsWindowInvitations.release(this.getEditorWindowId(windowId), id);
+-	}
+-
+-	private getEditorWindowId(windowId: number | undefined): number {
+-		const window = typeof windowId === 'number' ? this.windowsMainService.getWindowById(windowId) : undefined;
+-		if (!window || window.config?.isSessionsWindow) {
+-			throw new Error('Agent Host editor activity requires an editor window.');
+-		}
+-		return window.id;
+-	}
+-
+ 	getWindows(windowId: number | undefined, options: { includeAuxiliaryWindows: true }): Promise<Array<IOpenedMainWindow | IOpenedAuxiliaryWindow>>;
+ 	getWindows(windowId: number | undefined, options: { includeAuxiliaryWindows: false }): Promise<Array<IOpenedMainWindow>>;
+ 	async getWindows(windowId: number | undefined, options: { includeAuxiliaryWindows: boolean }): Promise<Array<IOpenedMainWindow | IOpenedAuxiliaryWindow>> {
+@@ -346,7 +299,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 
+ 	private async doOpenWindow(windowId: number | undefined, toOpen: IWindowOpenable[], options: IOpenWindowOptions = Object.create(null)): Promise<void> {
+ 		if (toOpen.length > 0) {
+-			const windows = await this.windowsMainService.open({
++			await this.windowsMainService.open({
+ 				context: OpenContext.API,
+ 				contextWindowId: windowId,
+ 				urisToOpen: toOpen,
+@@ -366,14 +319,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 				forceTempProfile: options.forceTempProfile,
+ 			});
+ 
+-			// Hand off a chat session to the opened window so it restores both the
+-			// folder and the session (e.g. the Agents window "Open in VS Code" flow).
+-			// Only meaningful when exactly one window is opened so the session is
+-			// not sent to an ambiguous target.
+-			const chatSessionToOpen = options.chatSessionToOpen;
+-			if (chatSessionToOpen && windows.length === 1) {
+-				windows[0].sendWhenReady('vscode:openChatSession', CancellationToken.None, URI.revive(chatSessionToOpen).toString());
+-			}
+ 		}
+ 	}
+ 
+--- a/src/vs/platform/windows/electron-main/windowImpl.ts
++++ b/src/vs/platform/windows/electron-main/windowImpl.ts
+@@ -1397,8 +1397,6 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
+ 		let windowUrl: string;
+ 		if (process.env.VSCODE_DEV && process.env.VSCODE_DEV_SERVER_URL) {
+ 			windowUrl = process.env.VSCODE_DEV_SERVER_URL; // support URL override for development
+-		} else if (configuration.isSessionsWindow) {
+-			windowUrl = FileAccess.asBrowserUri(`vs/sessions/electron-browser/sessions${this.environmentMainService.isBuilt ? '' : '-dev'}.html`).toString(true);
+ 		} else {
+ 			windowUrl = FileAccess.asBrowserUri(`vs/code/electron-browser/workbench/workbench${this.environmentMainService.isBuilt ? '' : '-dev'}.html`).toString(true);
+ 		}
+--- a/src/vs/platform/windows/electron-main/windowsMainService.ts
++++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
+@@ -303,18 +303,8 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 
+ 	async openAgentsWindow(openConfig: IOpenConfiguration, folderUri?: URI, reveal?: URI | 'new', source?: AgentsWindowOpenSource, folderUriIsDefault = false, draft?: IAgentsWindowDraft, onboardingSessionResource?: URI, revealRemoteAuthority?: string, workspace?: IAgentsWindowWorkspace): Promise<ICodeWindow[]> {
+ 		this.logService.trace('windowsManager#openAgentsWindow');
+-
+-		const existingWindows = this.getWindows();
+-		folderUri = await resolveAgentsWindowFolder(openConfig, folderUri, reveal === 'new' ? undefined : reveal, source, cli => this.doExtractPathsFromCLI(cli));
+-
+-		// Open in a new browser window with the agent sessions workspace
+-		const windows = await this.open(await this.ensureAgentsWindow(openConfig));
+-
+-		if (windows.length > 0) {
+-			sendAgentsWindowOpenIntent(windows[0], existingWindows.includes(windows[0]), openConfig, { folderUri, reveal, revealRemoteAuthority, source, folderUriIsDefault, draft, onboardingSessionResource, workspace });
+-		}
+-
+-		return windows;
++		this.logService.warn('windowsManager#openAgentsWindow: Agents Window is disabled in code-oss-slim; ignoring request.');
++		return [];
+ 	}
+ 
+ 	private async ensureAgentsWindow(openConfig: IOpenConfiguration): Promise<IOpenConfiguration> {
+@@ -567,11 +557,7 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 			return;
+ 		}
+ 
+-		if (chatSessionToOpen.kind === 'copilotCli') {
+-			window.sendWhenReady('vscode:openCopilotCliSession', CancellationToken.None, chatSessionToOpen.sessionId);
+-		} else {
+-			window.sendWhenReady('vscode:openChatSession', CancellationToken.None, chatSessionToOpen.resource);
+-		}
++		window.sendWhenReady('vscode:openChatSession', CancellationToken.None, chatSessionToOpen.resource);
+ 	}
+ 
+ 	private async doOpen(

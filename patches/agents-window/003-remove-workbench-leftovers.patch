@@ -1,0 +1,217 @@
+--- a/src/vs/platform/native/common/native.ts
++++ b/src/vs/platform/native/common/native.ts
+@@ -8,7 +8,6 @@ import { Event } from '../../../base/common/event.js';
+ import { URI, UriComponents } from '../../../base/common/uri.js';
+ import { MessageBoxOptions, MessageBoxReturnValue, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, SaveDialogOptions, SaveDialogReturnValue } from '../../../base/parts/sandbox/common/electronTypes.js';
+ import { ISerializableCommandAction } from '../../action/common/action.js';
+-import { AgentHostEditorUpdate, IAgentHostEditorState, IAgentsWindowInvitation } from '../../chat/common/agentsWindowInvitation.js';
+ import { INativeOpenDialogOptions } from '../../dialogs/common/dialogs.js';
+ import { createDecorator } from '../../instantiation/common/instantiation.js';
+ import { IV8Profile } from '../../profiling/common/profiling.js';
+@@ -307,7 +306,6 @@ export interface ICommonNativeHostService {
+ 
+ 	readonly onDidChangeDisplay: Event<void>;
+ 	readonly onDidChangeGPUCompositing: Event<boolean>;
+-	readonly onDidChangeAgentHostEditorState: Event<IAgentHostEditorState>;
+ 
+ 	readonly onDidSuspendOS: Event<void>;
+ 	readonly onDidResumeOS: Event<unknown>;
+@@ -344,11 +342,6 @@ export interface ICommonNativeHostService {
+ 	 */
+ 	showAgentsLauncher(options?: IAgentsLauncherOptions): Promise<void>;
+ 
+-	getAgentHostEditorState(legacyEditorSessionCount: number): Promise<IAgentHostEditorState>;
+-	updateAgentHostEditorState(update: AgentHostEditorUpdate): Promise<void>;
+-	claimAgentsWindowInvitation(resource: UriComponents, developerMode: boolean): Promise<IAgentsWindowInvitation | undefined>;
+-	markAgentsWindowInvitationShown(id: string): Promise<void>;
+-	releaseAgentsWindowInvitation(id: string): Promise<void>;
+ 
+ 	/**
+ 	 * Registers this window's set of system-wide (OS global) keybindings with the main process,
+--- a/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts
++++ b/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts
+@@ -16,8 +16,6 @@ import { basename, dirname, extUriBiasedIgnorePathCase, isEqual, originalFSPath
+ import { URI } from '../../../base/common/uri.js';
+ import { Promises } from '../../../base/node/pfs.js';
+ import { localize } from '../../../nls.js';
+-import { ChatAIDisabledSettingId } from '../../chat/common/chatSettings.js';
+-import { IConfigurationService } from '../../configuration/common/configuration.js';
+ import { createDecorator } from '../../instantiation/common/instantiation.js';
+ import { ILifecycleMainService, LifecycleMainPhase } from '../../lifecycle/electron-main/lifecycleMainService.js';
+ import { ILogService } from '../../log/common/log.js';
+@@ -62,8 +60,7 @@ export class WorkspacesHistoryMainService extends Disposable implements IWorkspa
+ 		@ILifecycleMainService private readonly lifecycleMainService: ILifecycleMainService,
+ 		@IApplicationStorageMainService private readonly applicationStorageMainService: IApplicationStorageMainService,
+ 		@IDialogMainService private readonly dialogMainService: IDialogMainService,
+-		@IEnvironmentMainService private readonly environmentMainService: IEnvironmentMainService,
+-		@IConfigurationService private readonly configurationService: IConfigurationService
++		@IEnvironmentMainService private readonly environmentMainService: IEnvironmentMainService
+ 	) {
+ 		super();
+ 
+@@ -368,11 +365,6 @@ export class WorkspacesHistoryMainService extends Disposable implements IWorkspa
+ 
+ 		await this.updateWindowsJumpList();
+ 		this._register(this.onDidChangeRecentlyOpened(() => this.updateWindowsJumpList()));
+-		this._register(this.configurationService.onDidChangeConfiguration(e => {
+-			if (e.affectsConfiguration(ChatAIDisabledSettingId)) {
+-				this.updateWindowsJumpList();
+-			}
+-		}));
+ 	}
+ 
+ 	private async updateWindowsJumpList(): Promise<void> {
+@@ -396,19 +388,6 @@ export class WorkspacesHistoryMainService extends Disposable implements IWorkspa
+ 			}
+ 		];
+ 
+-		// Agents Window (hidden when AI features are disabled)
+-		if (this.configurationService.getValue<boolean>(ChatAIDisabledSettingId) !== true) {
+-			tasks.push({
+-				type: 'task',
+-				title: localize('agentsWindow', "Agents Window"),
+-				description: localize('openAgentsWindowDesc', "Opens the Agents Window"),
+-				program: process.execPath,
+-				args: '--agents',
+-				iconPath: join(this.environmentMainService.appRoot, 'resources/win32/sessions.ico'),
+-				iconIndex: 0
+-			});
+-		}
+-
+ 		jumpList.push({
+ 			type: 'tasks',
+ 			items: tasks
+--- a/src/vs/workbench/services/userDataProfile/browser/userDataProfileManagement.ts
++++ b/src/vs/workbench/services/userDataProfile/browser/userDataProfileManagement.ts
+@@ -20,7 +20,6 @@ import { IUserDataProfile, IUserDataProfileOptions, IUserDataProfilesService, IU
+ import { IAnyWorkspaceIdentifier, isEmptyWorkspaceIdentifier, isSingleFolderWorkspaceIdentifier, isWorkspaceIdentifier, IWorkspaceContextService, toWorkspaceIdentifier } from '../../../../platform/workspace/common/workspace.js';
+ import { CONFIG_NEW_WINDOW_PROFILE } from '../../../common/configuration.js';
+ import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
+-import { IAgentsModeService } from '../../agentsMode/common/agentsMode.js';
+ import { IExtensionService } from '../../extensions/common/extensions.js';
+ import { IHostService } from '../../host/browser/host.js';
+ import { DidChangeUserDataProfileEvent, IProfileTemplateInfo, IUserDataProfileManagementService, IUserDataProfileService } from '../common/userDataProfile.js';
+@@ -41,7 +40,6 @@ export class UserDataProfileManagementService extends Disposable implements IUse
+ 		@IConfigurationService private readonly configurationService: IConfigurationService,
+ 		@IUriIdentityService private readonly uriIdentityService: IUriIdentityService,
+ 		@ILogService private readonly logService: ILogService,
+-		@IAgentsModeService private readonly agentsModeService: IAgentsModeService,
+ 	) {
+ 		super();
+ 		this._register(userDataProfileService.onDidChangeCurrentProfile(e => this.onDidChangeCurrentProfile(e)));
+@@ -72,12 +70,9 @@ export class UserDataProfileManagementService extends Disposable implements IUse
+ 		}
+ 	}
+ 
+-	/**
+-	 * The workspace the window's profile belongs to: the window's own workspace, also while it shows the workspace of a
+-	 * session in Agents mode.
+-	 */
++	/** The workspace the window's profile belongs to. */
+ 	private getWorkspaceIdentifier(): IAnyWorkspaceIdentifier {
+-		return this.agentsModeService.getWindowWorkspace() ?? toWorkspaceIdentifier(this.workspaceContextService.getWorkspace());
++		return toWorkspaceIdentifier(this.workspaceContextService.getWorkspace());
+ 	}
+ 
+ 	private getWorkspaceUri(): URI | undefined {
+--- a/src/vs/workbench/services/workspaces/electron-browser/workspaceEditingService.ts
++++ b/src/vs/workbench/services/workspaces/electron-browser/workspaceEditingService.ts
+@@ -11,7 +11,6 @@ import { hasWorkspaceFileExtension, isUntitledWorkspace, isWorkspaceIdentifier,
+ import { IJSONEditingService } from '../../configuration/common/jsonEditing.js';
+ import { IWorkspacesService } from '../../../../platform/workspaces/common/workspaces.js';
+ import { IStorageService } from '../../../../platform/storage/common/storage.js';
+-import { IAgentsModeService } from '../../agentsMode/common/agentsMode.js';
+ import { IExtensionService } from '../../extensions/common/extensions.js';
+ import { IWorkingCopyBackupService } from '../../workingCopy/common/workingCopyBackup.js';
+ import { ICommandService } from '../../../../platform/commands/common/commands.js';
+@@ -65,7 +64,6 @@ export class NativeWorkspaceEditingService extends AbstractWorkspaceEditingServi
+ 		@ILogService logService: ILogService,
+ 		@IWorkspaceFolderLocationService workspaceFolderLocationService: IWorkspaceFolderLocationService,
+ 		@IWorkspaceTrustEnablementService workspaceTrustEnablementService: IWorkspaceTrustEnablementService,
+-		@IAgentsModeService private readonly agentsModeService: IAgentsModeService,
+ 	) {
+ 		super(jsonEditingService, contextService, configurationService, notificationService, commandService, fileService, textFileService, workspacesService, environmentService, fileDialogService, dialogService, hostService, uriIdentityService, workspaceTrustManagementService, userDataProfilesService, userDataProfileService, logService, workspaceFolderLocationService, workspaceTrustEnablementService);
+ 
+@@ -179,43 +177,17 @@ export class NativeWorkspaceEditingService extends AbstractWorkspaceEditingServi
+ 		return true; // OK
+ 	}
+ 
+-	/**
+-	 * Leaves Agents mode, if the window is in it, and returns how to go back into it when the window does not enter the
+-	 * new workspace after all: entering initializes the configuration with the new workspace before the main process can
+-	 * decline it, so going back shows the window's own workspace again.
+-	 */
+-	private async leaveAgentsMode(): Promise<() => Promise<void>> {
+-		if (!this.agentsModeService.isActive) {
+-			return async () => { };
+-		}
+-		await this.agentsModeService.setActive(false);
+-		return async () => {
+-			try {
+-				await this.agentsModeService.reenter();
+-			} catch (error) {
+-				this.logService.error(error);
+-			}
+-		};
+-	}
+-
+ 	async enterWorkspace(workspaceUri: URI): Promise<void> {
+ 		const stopped = await this.extensionService.stopExtensionHosts(localize('restartExtensionHost.reason', "Opening a multi-root workspace"));
+ 		if (!stopped) {
+ 			return;
+ 		}
+ 
+-		let restoreAgentsMode: (() => Promise<void>) | undefined;
+-		let entered = false;
+ 		try {
+-			// The window shows its own workspace again before it enters the new one
+-			restoreAgentsMode = await this.leaveAgentsMode();
+-
+ 			const oldWorkspace = toWorkspaceIdentifier(this.contextService.getWorkspace());
+ 			const enterWorkspace = async () => {
+ 				const result = await this.doEnterWorkspace(workspaceUri);
+ 				if (result) {
+-					entered = true;
+-
+ 					// Migrate storage to new workspace
+ 					await this.storageService.switch(result.workspace, true /* preserve data */);
+ 
+@@ -234,14 +206,8 @@ export class NativeWorkspaceEditingService extends AbstractWorkspaceEditingServi
+ 			if (result) {
+ 				// Fire event to allow participants to join
+ 				await this.fireDidEnterWorkspace(oldWorkspace, result.workspace);
+-			} else {
+-				await restoreAgentsMode(); // the window stays in its workspace
+ 			}
+ 		} catch (error) {
+-			// Once the main process entered the new workspace, the window must not go back into the mode of the old one
+-			if (!entered) {
+-				await restoreAgentsMode?.();
+-			}
+ 			try {
+ 				await this.extensionService.startExtensionHosts();
+ 			} catch (restartError) {
+--- a/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
++++ b/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
+@@ -13,7 +13,6 @@ import { URI, UriComponents } from '../../../base/common/uri.js';
+ import { IModelService } from '../../../editor/common/services/model.js';
+ import { ModelService } from '../../../editor/common/services/modelService.js';
+ import { TestConfigurationService } from '../../../platform/configuration/test/common/testConfigurationService.js';
+-import { IAgentHostEditorState, IAgentsWindowInvitation } from '../../../platform/chat/common/agentsWindowInvitation.js';
+ import { IContextKeyService } from '../../../platform/contextkey/common/contextkey.js';
+ import { IFileDialogService, INativeOpenDialogOptions } from '../../../platform/dialogs/common/dialogs.js';
+ import { IEnvironmentService, INativeEnvironmentService } from '../../../platform/environment/common/environment.js';
+@@ -108,13 +107,6 @@ export class TestNativeHostService implements INativeHostService {
+ 	async openAgentsWindow(_options?: { folderUri?: UriComponents; sessionResource?: UriComponents }): Promise<void> { }
+ 	async showAgentsLauncher(): Promise<void> { }
+ 
+-	readonly onDidChangeAgentHostEditorState = Event.None;
+-	async getAgentHostEditorState(): Promise<IAgentHostEditorState> { return { revision: 0, editorSessionCount: 0, sessions: [], lastShown: undefined, lastCopilotHarnessIntroductionSessionCount: undefined, invitation: undefined }; }
+-	async updateAgentHostEditorState(): Promise<void> { }
+-	async claimAgentsWindowInvitation(): Promise<IAgentsWindowInvitation | undefined> { return undefined; }
+-	async markAgentsWindowInvitationShown(): Promise<void> { }
+-	async releaseAgentsWindowInvitation(): Promise<void> { }
+-
+ 	async syncSystemWideKeybindings(_keybindings: INativeSystemWideKeybinding[]): Promise<INativeSystemWideKeybindingResult> { return { failed: [] }; }
+ 
+ 	async toggleFullScreen(): Promise<void> { }

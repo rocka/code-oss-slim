@@ -1,0 +1,281 @@
+--- a/src/vs/base/browser/ui/actionbar/actionbar.css
++++ b/src/vs/base/browser/ui/actionbar/actionbar.css
+@@ -136,7 +136,7 @@ editor header and the New button of the Chat view title, so that they all look t
+ 	padding: 0 5px;
+ 	line-height: 22px;
+ 	outline-offset: 1px;
+-	border-radius: 4px 0 0 4px;
++	border-radius: var(--vscode-cornerRadius-small) 0 0 var(--vscode-cornerRadius-small);
+ 	overflow: hidden;
+ 	white-space: nowrap;
+ 	text-overflow: ellipsis;
+@@ -158,12 +158,12 @@ editor header and the New button of the Chat view title, so that they all look t
+ 	padding: 0 2px;
+ 	line-height: 22px;
+ 	outline-offset: 1px;
+-	border-radius: 0 4px 4px 0;
++	border-radius: 0 var(--vscode-cornerRadius-small) var(--vscode-cornerRadius-small) 0;
+ }
+ 
+ .monaco-action-bar .actions-container .action-item.action-dropdown-item.filled-split-button.empty > .action-label.filled-label {
+ 	margin-right: 2px;
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ }
+ 
+ /* Filled label buttons and split buttons, such as those of the Extensions editor. A split button opts in with a filled
+--- a/src/vs/base/browser/ui/button/button.css
++++ b/src/vs/base/browser/ui/button/button.css
+@@ -8,7 +8,7 @@
+ 	display: flex;
+ 	width: 100%;
+ 	padding: 4px 8px;
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ 	text-align: center;
+ 	cursor: pointer;
+ 	justify-content: center;
+@@ -113,7 +113,7 @@
+ .monaco-button-dropdown > .monaco-button.monaco-dropdown-button {
+ 	border: 1px solid var(--vscode-button-border, transparent);
+ 	border-left-width: 0 !important;
+-	border-radius: 0 4px 4px 0;
++	border-radius: 0 var(--vscode-cornerRadius-small) var(--vscode-cornerRadius-small) 0;
+ 	padding: 0 4px;
+ 	display: flex;
+ 	align-items: center;
+@@ -124,7 +124,7 @@
+ }
+ 
+ .monaco-button-dropdown > .monaco-button.monaco-text-button {
+-	border-radius: 4px 0 0 4px;
++	border-radius: var(--vscode-cornerRadius-small) 0 0 var(--vscode-cornerRadius-small);
+ }
+ 
+ .monaco-description-button {
+--- a/src/vs/base/browser/ui/inputbox/inputBox.css
++++ b/src/vs/base/browser/ui/inputbox/inputBox.css
+@@ -8,7 +8,7 @@
+ 	display: block;
+ 	padding: 0;
+ 	box-sizing:	border-box;
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ 
+ 	/* Customizable */
+ 	font-size: inherit;
+--- a/src/vs/editor/browser/viewParts/selections/selections.css
++++ b/src/vs/editor/browser/viewParts/selections/selections.css
+@@ -19,10 +19,10 @@
+ 	background-color: var(--vscode-editor-inactiveSelectionBackground);
+ }
+ 
+-.monaco-editor			.top-left-radius		{ border-top-left-radius: 3px; }
+-.monaco-editor			.bottom-left-radius		{ border-bottom-left-radius: 3px; }
+-.monaco-editor			.top-right-radius		{ border-top-right-radius: 3px; }
+-.monaco-editor			.bottom-right-radius	{ border-bottom-right-radius: 3px; }
++.monaco-editor			.top-left-radius		{ border-top-left-radius: var(--vscode-cornerRadius-editorSelection, 3px); }
++.monaco-editor			.bottom-left-radius		{ border-bottom-left-radius: var(--vscode-cornerRadius-editorSelection, 3px); }
++.monaco-editor			.top-right-radius		{ border-top-right-radius: var(--vscode-cornerRadius-editorSelection, 3px); }
++.monaco-editor			.bottom-right-radius	{ border-bottom-right-radius: var(--vscode-cornerRadius-editorSelection, 3px); }
+ 
+ .monaco-editor.hc-black .top-left-radius		{ border-top-left-radius: 0; }
+ .monaco-editor.hc-black .bottom-left-radius		{ border-bottom-left-radius: 0; }
+--- a/src/vs/platform/quickinput/browser/media/quickInput.css
++++ b/src/vs/platform/quickinput/browser/media/quickInput.css
+@@ -284,7 +284,7 @@
+ }
+ 
+ .quick-input-list .monaco-list-row {
+-	border-radius: 3px;
++	border-radius: var(--vscode-cornerRadius-listRow, 3px);
+ }
+ 
+ .quick-input-list .monaco-list-row[data-index="0"] .quick-input-list-entry.quick-input-list-separator-border {
+--- a/src/vs/platform/theme/common/sizes/baseSizes.ts
++++ b/src/vs/platform/theme/common/sizes/baseSizes.ts
+@@ -87,9 +87,13 @@ export const codiconFontSizeCompact = registerSize('codiconFontSize.compact',
+ 
+ // ------ Corner Radii
+ 
++const controlCornerRadiusCustomization = { minimum: 0, maximum: 16 };
++
+ export const cornerRadiusMedium = registerSize('cornerRadius.medium',
+ 	sizeForAllThemes(6, 'px'),
+-	nls.localize('cornerRadiusMedium', "Base corner radius for UI elements."));
++	nls.localize('cornerRadiusMedium', "Base corner radius for UI elements."),
++	undefined,
++	controlCornerRadiusCustomization);
+ 
+ export const cornerRadiusXSmall = registerSize('cornerRadius.xSmall',
+ 	sizeForAllThemes(2, 'px'),
+@@ -97,20 +101,38 @@ export const cornerRadiusXSmall = registerSize('cornerRadius.xSmall',
+ 
+ export const cornerRadiusSmall = registerSize('cornerRadius.small',
+ 	sizeForAllThemes(4, 'px'),
+-	nls.localize('cornerRadiusSmall', "Small corner radius for compact UI elements."));
++	nls.localize('cornerRadiusSmall', "Small corner radius for compact UI elements."),
++	undefined,
++	controlCornerRadiusCustomization);
+ 
+ export const cornerRadiusLarge = registerSize('cornerRadius.large',
+ 	sizeForAllThemes(8, 'px'),
+-	nls.localize('cornerRadiusLarge', "Large corner radius for prominent UI elements."));
++	nls.localize('cornerRadiusLarge', "Large corner radius for prominent UI elements."),
++	undefined,
++	controlCornerRadiusCustomization);
+ 
+ export const cornerRadiusXLarge = registerSize('cornerRadius.xLarge',
+ 	sizeForAllThemes(12, 'px'),
+-	nls.localize('cornerRadiusXLarge', "Extra large corner radius for very prominent UI elements."));
++	nls.localize('cornerRadiusXLarge', "Extra large corner radius for very prominent UI elements."),
++	undefined,
++	controlCornerRadiusCustomization);
+ 
+ export const cornerRadiusCircle = registerSize('cornerRadius.circle',
+ 	sizeForAllThemes(9999, 'px'),
+ 	nls.localize('cornerRadiusCircle', "Circular corner radius for fully rounded UI elements."));
+ 
++export const cornerRadiusEditorSelection = registerSize('cornerRadius.editorSelection',
++	sizeForAllThemes(3, 'px'),
++	nls.localize('cornerRadiusEditorSelection', "Corner radius for rounded editor selections."),
++	undefined,
++	controlCornerRadiusCustomization);
++
++export const cornerRadiusListRow = registerSize('cornerRadius.listRow',
++	sizeForAllThemes(3, 'px'),
++	nls.localize('cornerRadiusListRow', "Corner radius for list and tree rows."),
++	undefined,
++	controlCornerRadiusCustomization);
++
+ // ------ Stroke Thickness
+ 
+ export const strokeThickness = registerSize('strokeThickness',
+--- a/src/vs/platform/theme/test/common/sizeRegistry.test.ts
++++ b/src/vs/platform/theme/test/common/sizeRegistry.test.ts
+@@ -26,7 +26,7 @@ suite('Size Registry', () => {
+ 			panels: resolve({ 'panels.cornerRadius': 6 }),
+ 			component: resolve({ 'panels.cornerRadius': 4, 'primarySideBar.cornerRadius': 2 }),
+ 			rail: resolve({ 'primarySideBar.cornerRadius': 2, 'activityBar.cornerRadius': 0 }),
+-			primitiveOverrideIgnored: resolve({ 'cornerRadius.large': 0 }),
++			primitiveOverrideIgnored: resolve({ strokeThickness: 2 }),
+ 			removedDefaultIgnored: resolve({ 'default.cornerRadius': 0 }),
+ 		}, {
+ 			defaults: [8, 8, 8, 8, 8],
+@@ -64,7 +64,7 @@ suite('Size Registry', () => {
+ 				minimum: properties[toolsPanelCornerRadius].minimum,
+ 				maximum: properties[toolsPanelCornerRadius].maximum,
+ 			},
+-			primitive: properties[cornerRadiusLarge],
++			primitive: { type: properties[cornerRadiusLarge].type, minimum: properties[cornerRadiusLarge].minimum, maximum: properties[cornerRadiusLarge].maximum },
+ 		}, {
+ 			additionalProperties: false,
+ 			names: [
+@@ -75,6 +75,12 @@ suite('Size Registry', () => {
+ 				'agentsWindow.panels.spacing',
+ 				'agentsWindow.secondarySideBar.cornerRadius',
+ 				'agentsWindow.toolsPanel.cornerRadius',
++				'cornerRadius.editorSelection',
++				'cornerRadius.large',
++				'cornerRadius.listRow',
++				'cornerRadius.medium',
++				'cornerRadius.small',
++				'cornerRadius.xLarge',
+ 				'editorArea.cornerRadius',
+ 				'panels.cornerRadius',
+ 				'panels.spacing',
+@@ -83,7 +89,7 @@ suite('Size Registry', () => {
+ 				'toolsPanel.cornerRadius',
+ 			],
+ 			panel: { type: 'integer', minimum: 0, maximum: 8 },
+-			primitive: undefined,
++			primitive: { type: 'integer', minimum: 0, maximum: 16 },
+ 		});
+ 	});
+ 
+--- a/src/vs/workbench/contrib/codeEditor/browser/suggestEnabledInput/suggestEnabledInput.css
++++ b/src/vs/workbench/contrib/codeEditor/browser/suggestEnabledInput/suggestEnabledInput.css
+@@ -5,7 +5,7 @@
+ 
+ .suggest-input-container {
+ 	padding: 2px 6px;
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ }
+ 
+ .suggest-input-container .monaco-editor-background,
+--- a/src/vs/workbench/contrib/extensions/browser/media/extensionEditor.css
++++ b/src/vs/workbench/contrib/extensions/browser/media/extensionEditor.css
+@@ -254,7 +254,7 @@
+ 
+ /* Single install. Split install buttons get their geometry from the filled split buttons of actionbar.css */
+ .extension-editor > .header > .details > .actions-status-container > .monaco-action-bar > .actions-container > .action-item:not(.action-dropdown-item) > .extension-action.label {
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ }
+ 
+ .extension-editor > .header > .details > .actions-status-container > .monaco-action-bar > .actions-container > .action-item > .action-label.extension-status {
+--- a/src/vs/workbench/contrib/scm/browser/media/scm.css
++++ b/src/vs/workbench/contrib/scm/browser/media/scm.css
+@@ -436,11 +436,11 @@
+ }
+ 
+ .scm-view .scm-editor-container .monaco-editor {
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ }
+ 
+ .scm-view .scm-editor-container .monaco-editor .overflow-guard {
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ }
+ 
+ .scm-view .scm-editor {
+@@ -451,7 +451,7 @@
+ 	box-sizing: border-box;
+ 	border: 1px solid var(--vscode-input-border, transparent);
+ 	background-color: var(--vscode-input-background);
+-	border-radius: 4px;
++	border-radius: var(--vscode-cornerRadius-small);
+ }
+ 
+ /* Repository notice: a neutral card above the input, bordered like the input, with its
+--- a/src/vs/workbench/services/themes/README.md
++++ b/src/vs/workbench/services/themes/README.md
+@@ -16,9 +16,13 @@
+ }
+ ```
+ 
++## Control corner radii
++
++`cornerRadius.small`, `cornerRadius.medium`, `cornerRadius.large`, `cornerRadius.xLarge`, `cornerRadius.editorSelection`, and `cornerRadius.listRow` are integer values from 0 through 16 pixels. They customize button, input and hover-action corners (small/medium), suggestion and pop-up corners (large), quick-input corners (xLarge), rounded editor selections, and list rows respectively. They are independent of the panel corner tokens above.
++
+ ## Resolution layers
+ 
+-1. **Primitives** define the built-in scale, such as `cornerRadius.large`. They are not user-customizable.
++1. **Primitives** define the built-in scale, such as `cornerRadius.circle`. They are not user-customizable; the control corner radii listed above are the exceptions.
+ 2. **Shared defaults** establish a common panel appearance with `panels.cornerRadius` and `agentsWindow.panels.cornerRadius`.
+ 3. **Named areas** inherit a shared default and can be overridden independently.
+ 
+--- a/src/vs/workbench/services/themes/common/themeConfiguration.ts
++++ b/src/vs/workbench/services/themes/common/themeConfiguration.ts
+@@ -145,7 +145,7 @@ const themeSettingsConfiguration: IConfigurationNode = {
+ 			type: 'object',
+ 			default: {},
+ 			allOf: [{ $ref: sizeCustomizationsSchemaId }],
+-			description: nls.localize('sizeCustomizations', "Customizes panel corners and inter-panel spacing in pixels. Use panels.cornerRadius (0-8) for shared panel corners, with individual area overrides. Use panels.spacing (0-16) for panel gaps. Agents window panels also support agentsWindow overrides. Compact layouts remain gapless, and joined edges remain square. Controls, pop-ups, native operating system surfaces, and window-edge gutters are unchanged."),
++			description: nls.localize('sizeCustomizations', "Customizes panel corners, inter-panel spacing, and control corner radii in pixels. Use panels.cornerRadius (0-8) for shared panel corners, with individual area overrides. Use panels.spacing (0-16) for panel gaps. Agents window panels also support agentsWindow overrides. Use cornerRadius.small, cornerRadius.editorSelection, and cornerRadius.listRow (0-16) for buttons and inputs, editor selections, and list rows. Compact layouts remain gapless, and joined edges remain square. Other controls, pop-ups, native operating system surfaces, and window-edge gutters are unchanged."),
+ 		},
+ 		[ThemeSettings.PRODUCT_ICON_THEME]: productIconThemeSettingSchema
+ 	}
+--- a/src/vs/workbench/services/themes/test/browser/workbenchSizeService.test.ts
++++ b/src/vs/workbench/services/themes/test/browser/workbenchSizeService.test.ts
+@@ -83,7 +83,7 @@ suite('WorkbenchSizeService', () => {
+ 			warnings: log.warnings.length,
+ 			attribution: log.warnings.every(message => message.includes(SIZE_CUSTOMIZATIONS_SETTING)),
+ 		}, {
+-			values: [0, 5, 5, 5], warnings: 9, attribution: true,
++			values: [0, 5, 5, 5], warnings: 8, attribution: true,
+ 		});
+ 	});
+ 

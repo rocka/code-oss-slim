@@ -1,0 +1,33 @@
+--- a/extensions/theme-defaults/themes/dark_vs.json
++++ b/extensions/theme-defaults/themes/dark_vs.json
+@@ -6,7 +6,6 @@
+ 		"editor.background": "#1E1E1E",
+ 		"editor.foreground": "#D4D4D4",
+ 		"editorGroupHeader.connectedTabsBackground": "#303031",
+-		"editorGroupHeader.tabsBorder": "#303031",
+ 		"editor.inactiveSelectionBackground": "#3A3D41",
+ 		"editorIndentGuide.background1": "#404040",
+ 		"editorIndentGuide.activeBackground1": "#707070",
+--- a/extensions/theme-defaults/themes/light_vs.json
++++ b/extensions/theme-defaults/themes/light_vs.json
+@@ -6,7 +6,6 @@
+ 		"editor.background": "#FFFFFF",
+ 		"editor.foreground": "#000000",
+ 		"editorGroupHeader.connectedTabsBackground": "#E8E8E8",
+-		"editorGroupHeader.tabsBorder": "#D8D8D8",
+ 		"editor.inactiveSelectionBackground": "#E5EBF1",
+ 		"editorIndentGuide.background1": "#D3D3D3",
+ 		"editorIndentGuide.activeBackground1": "#939393",
+--- a/src/vs/workbench/services/themes/common/workbenchThemeService.ts
++++ b/src/vs/workbench/services/themes/common/workbenchThemeService.ts
+@@ -40,8 +40,8 @@ export enum ThemeSettings {
+ }
+ 
+ export namespace ThemeSettingDefaults {
+-	export const COLOR_THEME_DARK = 'Dark 2026';
+-	export const COLOR_THEME_LIGHT = 'Light 2026';
++	export const COLOR_THEME_DARK = 'Dark+';
++	export const COLOR_THEME_LIGHT = 'Light+';
+ 	export const COLOR_THEME_HC_DARK = 'Default High Contrast';
+ 	export const COLOR_THEME_HC_LIGHT = 'Default High Contrast Light';
+ 

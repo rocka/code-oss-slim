@@ -10,7 +10,7 @@
  import './browser/workbench.contribution.js';
 --- /dev/null
 +++ b/src/vs/workbench/contrib/codeOssSlim/browser/slimDefaults.contribution.ts
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,18 @@
 +/*---------------------------------------------------------------------------------------------
 + *  code-oss-slim
 + *  Registers distribution default settings for the slim build.
@@ -27,8 +27,5 @@
 +		'workbench.startupEditor': 'none',
 +		'workbench.layoutControl.enabled': false,
 +		'workbench.editor.useModal': 'off',
-+		'workbench.colorTheme': 'Light+',
-+		'workbench.preferredDarkColorTheme': 'Dark+',
-+		'workbench.preferredLightColorTheme': 'Light+',
 +	}
 +}]);

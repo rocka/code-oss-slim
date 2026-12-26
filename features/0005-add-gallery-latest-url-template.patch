@@ -1,0 +1,29 @@
+--- a/src/vs/base/common/product.ts
++++ b/src/vs/base/common/product.ts
+@@ -145,6 +145,7 @@ export interface IProductConfiguration {
+ 		readonly serviceUrl: string;
+ 		readonly controlUrl: string;
+ 		readonly extensionUrlTemplate: string;
++		readonly latestUrlTemplate?: string;
+ 		readonly resourceUrlTemplate: string;
+ 		readonly nlsBaseUrl: string;
+ 		readonly accessSKUs?: string[];
+--- a/src/vs/platform/extensionManagement/common/extensionGalleryManifestService.ts
++++ b/src/vs/platform/extensionManagement/common/extensionGalleryManifestService.ts
+@@ -12,6 +12,7 @@ import { FilterType, SortBy } from './extensionManagement.js';
+ type ExtensionGalleryConfig = {
+ 	readonly serviceUrl: string;
+ 	readonly itemUrl: string;
++	readonly latestUrlTemplate?: string;
+ 	readonly publisherUrl: string;
+ 	readonly resourceUrlTemplate: string;
+ 	readonly extensionUrlTemplate: string;
+@@ -47,7 +48,7 @@ export class ExtensionGalleryManifestService extends Disposable implements IExte
+ 				type: ExtensionGalleryResourceType.ExtensionQueryService
+ 			},
+ 			{
+-				id: `${extensionsGallery.serviceUrl}/vscode/{publisher}/{name}/latest`,
++				id: extensionsGallery.latestUrlTemplate ?? `${extensionsGallery.serviceUrl}/vscode/{publisher}/{name}/latest`,
+ 				type: ExtensionGalleryResourceType.ExtensionLatestVersionUri
+ 			},
+ 			{

@@ -1,9 +1,15 @@
+# build outputs (gulp writes VSCode-<plat>-<arch> next to the vscode/ clone)
+/VSCode-*/
+*.zip
+*.dmg
+*.deb
+*.rpm
+
+# misc
+.DS_Store
 node_modules/
 *.log
 
-/VSCode-*/
+# local-only notes, not for the repo
+/PENDING-default-settings.md
 *.tar.gz
-*.zip
-*.deb
-*.rpm
-*.dmg

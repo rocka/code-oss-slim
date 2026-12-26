@@ -1,13 +1,17 @@
 {
   "name": "code-oss-slim",
-  "version": "1.131.0-slim.1",
+  "version": "1.151.1-slim.1",
   "private": true,
   "description": "Build scripts for a slim Code - OSS distribution.",
   "type": "module",
   "scripts": {
     "source:sync": "zx scripts/sync-source.mjs",
     "source:prepare": "zx scripts/prepare.mjs",
+    "patch:export": "zx scripts/export-patch.mjs",
+    "patch:normalize": "zx scripts/normalize-patches.mjs",
+    "patch:check": "zx scripts/normalize-patches.mjs --check",
     "build:product": "zx scripts/build.mjs",
+    "build:reh": "zx scripts/build-reh.mjs",
     "postpack": "zx scripts/postpack.mjs",
     "audit": "zx scripts/audit-product.mjs"
   },

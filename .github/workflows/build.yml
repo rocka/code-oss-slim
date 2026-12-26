@@ -103,10 +103,21 @@ jobs:
         shell: bash
         run: npm run source:sync -- "${{ inputs.tag }}"
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+          run_install: false
+
       - name: Setup VS Code Node
         uses: actions/setup-node@v5
         with:
           node-version-file: vscode/.nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            vscode/pnpm-lock.yaml
+            vscode/remote/pnpm-lock.yaml
+            vscode/build/pnpm-lock.yaml
 
       - name: Prepare source
         shell: bash
@@ -117,58 +128,18 @@ jobs:
           fi
           npm run source:prepare -- "${args[@]}"
 
-      - name: Compute target node_modules cache key
-        id: nm-key
-        shell: bash
-        working-directory: vscode
-        run: |
-          mkdir -p .build
-          node build/azure-pipelines/common/computeNodeModulesCacheKey.ts \
-            ${{ matrix.vscode_platform }} ${{ matrix.vscode_arch }} "$(node -p process.arch)" \
-            > .build/packagelockhash
-          HASH=$(cat .build/packagelockhash)
-          echo "key=node-modules-${{ runner.os }}-${{ matrix.vscode_platform }}-${{ matrix.vscode_arch }}-$HASH" >> "$GITHUB_OUTPUT"
-
-      - name: Restore target node_modules cache
-        id: nm-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: vscode/.build/node_modules_cache
-          key: ${{ steps.nm-key.outputs.key }}
-
-      - name: Extract target node_modules cache
-        if: steps.nm-cache.outputs.cache-hit == 'true'
-        shell: bash
-        working-directory: vscode
-        run: ./.github/workflows/node_modules_cache/cache.sh extract
-
       - name: Install target dependencies
-        if: steps.nm-cache.outputs.cache-hit != 'true'
         shell: bash
         working-directory: vscode
         env:
-          # older versions of @vscode/ripgrep need GITHUB_TOKEN to download platform binary
-          # https://github.com/microsoft/vscode-ripgrep/blob/v1.17.1/lib/postinstall.js#L107
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           npm_config_arch: ${{ matrix.vscode_arch }}
-        run: npm ci
-
-      - name: Archive target node_modules cache
-        if: steps.nm-cache.outputs.cache-hit != 'true'
-        shell: bash
-        working-directory: vscode
-        run: ./.github/workflows/node_modules_cache/cache.sh archive
-
-      - name: Save target node_modules cache
-        if: steps.nm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: vscode/.build/node_modules_cache
-          key: ${{ steps.nm-key.outputs.key }}
+        run: pnpm install --no-frozen-lockfile
 
       - name: Build target
         shell: bash
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SKIP_NPM_INSTALL: "1"
         run: npm run build:product -- ${{ matrix.vscode_platform }} ${{ matrix.vscode_arch }}
 

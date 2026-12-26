@@ -40,18 +40,19 @@ if (workflowTag && workflowTag !== distributionBaseVersion) {
   throw new Error(`Tag ${workflowTag} does not match package.json version ${distributionBaseVersion}`);
 }
 const slimTag = workflowTag || await slimTagForHead(distributionBaseVersion);
-const slimCommit = (await $`git rev-parse HEAD`).stdout.trim();
-const releaseVersion = slimTag ? distributionBaseVersion : `${distributionBaseVersion}.dev.g${slimCommit.substring(0, 7)}`;
+const slimFullCommit = (await $`git rev-parse HEAD`).stdout.trim();
+const slimCommit = (await $`git rev-parse --short=12 HEAD`).stdout.trim();
+const releaseVersion = slimTag ? distributionBaseVersion : `${distributionBaseVersion}.dev.g${slimCommit}`;
 
 await writeGithubOutput({
   tag: sourceLabel,
   commit,
-  slim_commit: slimCommit,
+  slim_commit: slimFullCommit,
   upstream_version: upstreamVersion,
   release_version: releaseVersion,
 });
 await writeGithubEnv({
-  BUILD_SOURCEVERSION: slimCommit,
+  BUILD_SOURCEVERSION: slimFullCommit,
   UPSTREAM_VERSION: upstreamVersion,
   RELEASE_VERSION: releaseVersion,
 });
